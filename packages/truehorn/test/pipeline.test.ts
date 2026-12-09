@@ -46,6 +46,9 @@ const OPINION = `I have lived in Riverton for twenty years, and frankly the city
 We should have built better levees long ago. It is shameful that leaders ignored the warnings.
 You deserve better than this incompetent, reckless planning. I'm tired of excuses.`
 
+const BATTERY = `A battery maker said on Tuesday it will build a $1.4 billion sodium-ion cell factory near Columbus, Ohio, creating 1,200 jobs.
+Production is scheduled to begin in 2028, the company said, and rates of hiring will rise next year.`
+
 const ELECTION = `The city council voted 7 to 2 on Tuesday to approve a new transit budget of $45 million.
 The plan adds 12 new bus routes starting in March, council members said.`
 
@@ -130,13 +133,14 @@ describe('stories and corroboration', () => {
     make('npr', 'Riverton floods: at least 12 dead as rescuers search homes', FLOOD_NPR, 'https://npr.test/2026/flood', 1),
     make('cbs', 'Riverton flash flooding kills 20, hospital officials say', FLOOD_CBS, 'https://cbs.test/news/riverton-flood', 2),
     make('local', 'Riverton flash floods: our leaders failed us', OPINION, 'https://local.test/opinion/riverton', 3),
-    make('bbc', 'Council approves $45 million transit budget', ELECTION, 'https://bbc.test/news/transit', 1)
+    make('bbc', 'Council approves $45 million transit budget', ELECTION, 'https://bbc.test/news/transit', 1),
+    make('npr', 'New sodium battery plant to open in Ohio with 1,200 jobs', BATTERY, 'https://npr.test/battery', 2)
   ]
   const stories = buildStories(arts, SOURCES)
   const flood = stories.find((s) => s.articleIds.length >= 3)!
 
   it('clusters the flood coverage and keeps the transit story apart', () => {
-    expect(stories.length).toBe(2)
+    expect(stories.length).toBe(3)
     expect(flood).toBeTruthy()
     expect(flood.articleIds).toHaveLength(4)
   })

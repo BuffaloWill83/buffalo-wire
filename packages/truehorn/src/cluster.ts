@@ -41,6 +41,14 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
     members: number[]
     centroid: Vec
     newest: number
+    /** title words of all members, to require a shared headline topic */
+    titleWords: Map<string, number>
+  }
+  const titleToks = sorted.map((a) => new Set(contentTokens(a.title)))
+  const sharedTitle = (c: C, i: number) => {
+    let n = 0
+    for (const t of titleToks[i]) if (c.titleWords.has(t)) n++
+    return n
   }
   const clusters: C[] = []
   sorted.forEach((a, i) => {
@@ -56,6 +64,7 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
     let bestSim = threshold
     for (const c of clusters) {
       if (a.publishedAt - c.newest > windowMs) continue
+      if (sharedTitle(c, i) < 2) continue
       const s = cosine(vecs[i], c.centroid)
       if (s > bestSim) {
         bestSim = s
@@ -63,11 +72,16 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
       }
     }
     if (best) add(best, i)
-    else clusters.push({ members: [i], centroid: new Map(vecs[i]), newest: a.publishedAt })
+    else {
+      const c: C = { members: [], centroid: new Map(), newest: a.publishedAt, titleWords: new Map() }
+      clusters.push(c)
+      add(c, i)
+    }
   })
 
   function add(c: C, i: number) {
     c.members.push(i)
+    for (const t of titleToks[i]) c.titleWords.set(t, (c.titleWords.get(t) ?? 0) + 1)
     c.newest = Math.max(c.newest, sorted[i].publishedAt)
     const n = c.members.length
     const next: Vec = new Map()
