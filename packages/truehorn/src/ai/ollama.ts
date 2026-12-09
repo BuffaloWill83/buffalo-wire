@@ -70,9 +70,9 @@ export class OllamaProvider implements ModelProvider {
       .map((f) => `- [${f.status}] ${f.text}`)
       .join('\n')
     const excerpt = articleTexts.map((t) => t.slice(0, 2500)).join('\n---\n').slice(0, 9000)
-    const prompt = `You write short, neutral "why it matters" notes for a news reader.
-Use ONLY the information below. Do not add opinions, predictions you cannot support, or facts not in the text.
-If the text doesn't say why it matters, say what is known and what is still unclear.
+    const prompt = `You are the analysis module of a news reader. Use ONLY the information below.
+Do not invent facts, numbers, names or quotes. If the text does not support a section, write "Not enough information."
+Keep each section to 1-3 plain sentences. Neutral tone, no opinions.
 
 Headline: ${story.title}
 Summary:
@@ -82,7 +82,11 @@ ${facts || '(none)'}
 Article excerpts:
 ${excerpt}
 
-Write 2-3 plain sentences: who is affected and what changes, then one line starting "Still unclear:".`
+Answer with exactly these four headings, each on its own line, followed by its text:
+WHY IT MATTERS:
+IMPACT:
+BACKGROUND:
+POSSIBLE OUTCOMES:`
     return this.generate(prompt)
   }
 
@@ -97,4 +101,37 @@ Write 2-3 plain sentences: who is affected and what changes, then one line start
     if (!res.ok) throw new Error(`Ollama embed error ${res.status}`)
     return ((await res.json()) as { embeddings: number[][] }).embeddings
   }
+}
+
+export interface AnalysisSections {
+  whyItMatters?: string
+  impact?: string
+  background?: string
+  outcomes?: string
+  raw: string
+}
+
+/** Split the model's note into the four labeled sections (tolerant of formatting). */
+export function parseAnalysis(note: string): AnalysisSections {
+  const out: AnalysisSections = { raw: note }
+  const keys: Record<string, keyof Omit<AnalysisSections, 'raw'>> = {
+    'WHY IT MATTERS': 'whyItMatters',
+    IMPACT: 'impact',
+    BACKGROUND: 'background',
+    'POSSIBLE OUTCOMES': 'outcomes'
+  }
+  let cur: keyof Omit<AnalysisSections, 'raw'> | null = null
+  const buf: Partial<Record<string, string[]>> = {}
+  for (const line of note.split('\n')) {
+    const m = line.match(/^[\s*#_-]*(WHY IT MATTERS|IMPACT|BACKGROUND|POSSIBLE OUTCOMES)[\s*_]*:[\s*_]*(.*)$/i)
+    if (m) {
+      cur = keys[m[1].toUpperCase()]
+      buf[cur] = m[2] ? [m[2]] : []
+    } else if (cur) buf[cur]!.push(line)
+  }
+  for (const [k, lines] of Object.entries(buf)) {
+    const text = (lines ?? []).join('\n').replace(/\*\*/g, '').trim()
+    if (text) out[k as keyof Omit<AnalysisSections, 'raw'>] = text
+  }
+  return out
 }

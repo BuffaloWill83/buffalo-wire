@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { bw, type AiStatus, type Settings } from '../api'
+import { bw, type AiStatus, type Settings, type ThemeMode } from '../api'
+import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
 
-export function SettingsPage() {
+export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void }) {
   const [s, setS] = useState<Settings | null>(null)
   const [ai, setAi] = useState<AiStatus | null>(null)
   const [saved, setSaved] = useState(false)
@@ -23,7 +24,9 @@ export function SettingsPage() {
     setS(next)
     setSaved(true)
     setTimeout(() => setSaved(false), 1800)
-    setAi(await bw().aiStatus(true))
+    const st = await bw().aiStatus(true)
+    setAi(st)
+    onAi(st)
   }
 
   return (
@@ -31,6 +34,35 @@ export function SettingsPage() {
       <header className="masthead">
         <h1 className="page-title">Settings</h1>
       </header>
+
+      <div className="panel">
+        <div className="panel-title">Appearance</div>
+        <Row label="Theme" hint="Matte dark is the default. Light mode uses the same layout.">
+          <div className="segmented">
+            {(['dark', 'light', 'system'] as ThemeMode[]).map((m) => (
+              <button
+                key={m}
+                className={s.theme === m ? 'on' : ''}
+                onClick={async () => {
+                  setS({ ...s, theme: m })
+                  await bw().saveSettings({ ...s, theme: m, ai: { ...s.ai, models: models.split(',') } })
+                  window.dispatchEvent(new CustomEvent('bw-theme', { detail: m }))
+                }}
+              >
+                <Icon name={m === 'light' ? 'sun' : m === 'dark' ? 'moon' : 'settings'} size={14} /> {m === 'system' ? 'Match Windows' : m[0].toUpperCase() + m.slice(1)}
+              </button>
+            ))}
+          </div>
+        </Row>
+      </div>
+
+      <div className="panel">
+        <div className="panel-title">Personalize</div>
+        <Row label="Sources" hint="Feeds, owners and official sources."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'sources' })}>Manage sources</button></Row>
+        <Row label="Interests" hint="Topics to move up or down."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'interests' })}>Edit interests</button></Row>
+        <Row label="Categories" hint="Follow, hide and reorder."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'categories' })}>Edit categories</button></Row>
+        <Row label="Projects" hint="What Project Radar watches for."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'radar' })}>Edit projects</button></Row>
+      </div>
 
       <div className="panel">
         <div className="panel-title">Reading</div>
@@ -64,7 +96,7 @@ export function SettingsPage() {
             )}
           </div>
           <span className="grow" />
-          <button className="btn btn-sm" onClick={async () => setAi(await bw().aiStatus(true))}>Re-check</button>
+          <button className="btn btn-quiet btn-sm" onClick={async () => setAi(await bw().aiStatus(true))}>Re-check</button>
         </div>
         <Row label="Use Ollama when available">
           <Switch checked={s.ai.enabled} onChange={(v) => setS({ ...s, ai: { ...s.ai, enabled: v } })} />
@@ -77,8 +109,9 @@ export function SettingsPage() {
         </Row>
       </div>
 
+      <p className="meta-text">Buffalo Wire is a Buffalo Studios product, powered by the Truehorn engine.</p>
       <div className="save-bar">
-        <button className="btn btn-primary" onClick={save}>Save changes</button>
+        <button className="btn btn-accent" onClick={save}>Save changes</button>
         {saved && <span className="saved"><Icon name="check" size={14} /> Saved</span>}
       </div>
     </div>

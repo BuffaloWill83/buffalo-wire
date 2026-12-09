@@ -13,6 +13,7 @@ export interface Extracted {
   /** schema.org type said this is opinion/review/satire etc. */
   schemaOpinion: boolean
   canonical: string | null
+  imageUrl: string | null
 }
 
 function meta(doc: Document, ...names: string[]): string {
@@ -58,6 +59,14 @@ export function extractArticle(html: string, url: string): Extracted {
   const section = ld.section || meta(document, 'article:section', 'parsely-section', 'section', 'og:article:section', 'category')
   const date = ld.date || meta(document, 'article:published_time', 'datePublished', 'pubdate', 'date', 'parsely-pub-date')
   const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null
+  let imageUrl: string | null = meta(document, 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src', 'thumbnailUrl') || null
+  if (imageUrl) {
+    try {
+      imageUrl = new URL(imageUrl, url).toString()
+    } catch {
+      imageUrl = null
+    }
+  }
   let title = meta(document, 'og:title') || document.title || ''
   let text = ''
   let byline = ld.author || meta(document, 'author', 'article:author', 'byl', 'parsely-author')
@@ -78,7 +87,6 @@ export function extractArticle(html: string, url: string): Extracted {
     /* fall through with empty text */
   }
   const t = date ? Date.parse(date) : NaN
-  void url
   return {
     title: normalizeWhitespace(title),
     text,
@@ -86,6 +94,7 @@ export function extractArticle(html: string, url: string): Extracted {
     section,
     publishedAt: Number.isFinite(t) ? t : null,
     schemaOpinion: ld.types.some((x) => /Opinion|Review|Satir|BlogPosting/i.test(x)),
-    canonical
+    canonical,
+    imageUrl
   }
 }

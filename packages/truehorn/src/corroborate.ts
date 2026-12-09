@@ -7,6 +7,7 @@ import { officialAttributions } from './facts'
 import { summarize } from './summarize'
 import { topKeywords } from './cluster'
 import { contentTokens, hash32 } from './text'
+import { storyKinds } from './topics'
 
 interface Support {
   /** independence key (owner group) */
@@ -175,7 +176,9 @@ export function buildStory(articles: Article[], sources: Map<string, Source>): S
     facts: uniqueFacts.slice(0, 15),
     badge,
     keywords: topKeywords(articles),
-    opinionShare: articles.filter((a) => a.opinion.isOpinion).length / articles.length
+    opinionShare: articles.filter((a) => a.opinion.isOpinion).length / articles.length,
+    imageUrl: (titleArticle.imageUrl ? titleArticle : basis.find((a) => a.imageUrl) ?? articles.find((a) => a.imageUrl))?.imageUrl,
+    kinds: storyKinds({ title: titleArticle.title, summary }, articles)
   }
 }
 

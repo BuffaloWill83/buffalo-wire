@@ -20,6 +20,19 @@ const api = {
   aiStatus: (force?: boolean) => invoke('aiStatus', force),
   impactNote: (id: string, regen?: boolean) => invoke('impactNote', id, regen),
   openExternal: (url: string) => invoke('openExternal', url),
+  home: () => invoke('home'),
+  latest: () => invoke('latest'),
+  radar: () => invoke('radar'),
+  projects: () => invoke('projects'),
+  saveProject: (p: unknown) => invoke('saveProject', p),
+  deleteProject: (id: string) => invoke('deleteProject', id),
+  setSaved: (id: string, on: boolean) => invoke('setSaved', id, on),
+  saved: () => invoke('saved'),
+  history: () => invoke('history'),
+  clearHistory: () => invoke('clearHistory'),
+  openStory: (id: string) => invoke('openStory', id),
+  appInfo: () => invoke('appInfo'),
+  setTitleBar: (light: boolean) => invoke('setTitleBar', light),
   on: (channel: 'progress' | 'refreshed' | 'error', cb: (payload: unknown) => void) => {
     const fn = (_e: unknown, p: unknown) => cb(p)
     ipcRenderer.on(channel, fn)

@@ -1,42 +1,66 @@
-import { useEffect, useState } from 'react'
-import { ago, bw, errMsg, type Progress } from './api'
+import { useCallback, useEffect, useState } from 'react'
+import { ago, bw, errMsg, type AiStatus, type HomeData, type Progress, type ThemeMode } from './api'
 import { Icon, Logo } from './components/Icon'
-import { Today } from './pages/Today'
+import { IntelPanel } from './components/IntelPanel'
+import { NAV, type Route } from './nav'
+import { Home } from './pages/Home'
 import { StoryView } from './pages/StoryView'
 import { Search } from './pages/Search'
 import { Sources } from './pages/Sources'
 import { Interests } from './pages/Interests'
 import { SettingsPage } from './pages/Settings'
+import { Radar } from './pages/Radar'
+import { Discover } from './pages/Discover'
+import { Briefing } from './pages/Briefing'
+import { Breaking } from './pages/Breaking'
+import { LiveMonitor } from './pages/LiveMonitor'
+import { Categories } from './pages/Categories'
+import { SavedPage } from './pages/Saved'
+import { Truehorn } from './pages/Truehorn'
+import { Planned } from './pages/Planned'
 
-export type Page = 'today' | 'search' | 'sources' | 'interests' | 'settings'
-
-const NAV: [Page, string, string][] = [
-  ['today', 'Today', 'today'],
-  ['search', 'Search', 'search'],
-  ['interests', 'Interests', 'interests'],
-  ['sources', 'Sources', 'sources'],
-  ['settings', 'Settings', 'settings']
-]
+function applyTheme(mode: ThemeMode) {
+  const light = mode === 'light' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
+  document.documentElement.dataset.theme = light ? 'light' : 'dark'
+  void bw().setTitleBar(light)
+}
 
 export function App() {
-  const [page, setPage] = useState<Page>('today')
-  const [storyId, setStoryId] = useState<string | null>(null)
+  const [route, setRoute] = useState<Route>({ page: 'home' })
   const [progress, setProgress] = useState<Progress | null>(null)
   const [lastRefresh, setLastRefresh] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [home, setHome] = useState<HomeData | null>(null)
+  const [ai, setAi] = useState<AiStatus | null>(null)
+  const [collapsed, setCollapsed] = useState(localStorage.getItem('bw.sidebar') === 'collapsed')
+  const [panelOpen, setPanelOpen] = useState(localStorage.getItem('bw.panel') !== 'closed')
+  const [q, setQ] = useState('')
   const [, tick] = useState(0)
 
+  const go = useCallback((r: Route) => {
+    setRoute(r)
+    if (r.storyId) void bw().openStory(r.storyId)
+    document.querySelector('.content')?.scrollTo({ top: 0 })
+  }, [])
+
   useEffect(() => {
+    void bw().settings().then((s) => applyTheme(s.theme))
+    const mq = window.matchMedia('(prefers-color-scheme: light)')
+    const onMq = () => void bw().settings().then((s) => s.theme === 'system' && applyTheme('system'))
+    mq.addEventListener('change', onMq)
+    const onTheme = (e: Event) => applyTheme((e as CustomEvent<ThemeMode>).detail)
+    window.addEventListener('bw-theme', onTheme)
     void bw().status().then((s) => {
       setLastRefresh(s.lastRefresh)
       if (s.refreshing) setProgress({ phase: 'feeds', done: 0, total: 1 })
     })
+    void bw().aiStatus().then(setAi)
     const offs = [
       bw().on('progress', (p) => setProgress(p as Progress)),
       bw().on('refreshed', (r) => {
         const errors = (r as { errors?: number }).errors ?? 0
-        setError(errors ? `${errors} feed${errors === 1 ? '' : 's'} couldn't be reached` : null)
+        setError(errors ? `${errors} feed${errors === 1 ? '' : 's'} unreachable` : null)
         setProgress(null)
         setLastRefresh(Date.now())
         setVersion((v) => v + 1)
@@ -50,8 +74,14 @@ export function App() {
     return () => {
       offs.forEach((f) => f())
       clearInterval(t)
+      mq.removeEventListener('change', onMq)
+      window.removeEventListener('bw-theme', onTheme)
     }
   }, [])
+
+  useEffect(() => {
+    void bw().home().then(setHome)
+  }, [version])
 
   const refresh = async () => {
     setProgress({ phase: 'feeds', done: 0, total: 1 })
@@ -64,6 +94,15 @@ export function App() {
     }
   }
 
+  const toggleSidebar = () => {
+    localStorage.setItem('bw.sidebar', collapsed ? 'open' : 'collapsed')
+    setCollapsed(!collapsed)
+  }
+  const togglePanel = () => {
+    localStorage.setItem('bw.panel', panelOpen ? 'closed' : 'open')
+    setPanelOpen(!panelOpen)
+  }
+
   const pct = progress
     ? progress.phase === 'feeds'
       ? (progress.done / Math.max(1, progress.total)) * 30
@@ -71,77 +110,116 @@ export function App() {
         ? 30 + (progress.done / Math.max(1, progress.total)) * 60
         : 95
     : 0
-  const progressText = progress
+  const phaseText = progress
     ? progress.phase === 'feeds'
-      ? `Checking feeds · ${progress.done}/${progress.total}`
+      ? `Checking feeds ${progress.done}/${progress.total}`
       : progress.phase === 'articles'
-        ? `Reading articles · ${progress.done}/${progress.total}`
-        : 'Cross-checking stories…'
+        ? `Reading articles ${progress.done}/${progress.total}`
+        : 'Cross-checking stories'
     : null
 
-  const go = (p: Page) => {
-    setStoryId(null)
-    setPage(p)
-  }
+  const breaking = home?.breaking ?? []
+  const alerts = home?.radar.length ?? 0
+  const showPanel = panelOpen && !route.storyId && ['home', 'briefing', 'discover', 'breaking', 'live'].includes(route.page)
+
+  const page = (() => {
+    if (route.storyId) return <StoryView id={route.storyId} go={go} onBack={() => setRoute({ ...route, storyId: null })} />
+    switch (route.page) {
+      case 'home': return <Home data={home} go={go} refreshing={!!progress} lastRefresh={lastRefresh} />
+      case 'briefing': return <Briefing data={home} go={go} />
+      case 'breaking': return <Breaking data={home} go={go} />
+      case 'discover': return <Discover data={home} go={go} />
+      case 'radar': return <Radar go={go} version={version} />
+      case 'live': return <LiveMonitor go={go} version={version} />
+      case 'categories': return <Categories go={go} category={route.category} version={version} />
+      case 'saved': return <SavedPage kind="saved" go={go} />
+      case 'history': return <SavedPage kind="history" go={go} />
+      case 'truehorn': return <Truehorn ai={ai} lastRefresh={lastRefresh} go={go} />
+      case 'settings': return <SettingsPage go={go} onAi={setAi} />
+      case 'search': return <Search go={go} initial={route.query ?? ''} />
+      case 'sources': return <Sources />
+      case 'interests': return <Interests />
+      case 'opportunities': return <Planned title="Opportunities" icon="opportunities" what="Truehorn will surface potential business openings, useful tools and under-covered developments from smaller publications, developer communities, repositories and research sources." now="Until then, Discover and Project Radar already pick up releases, development news and matches to your projects." go={go} />
+      case 'rumors': return <Planned title="Rumor Watch" icon="rumor" what="Each tracked claim will show its first report, original source, supporting and contradictory evidence, a timeline, the source's track record and a status (Unverified, Developing, Partially confirmed, Confirmed, Disputed, Debunked, Unresolved), with history kept so you can see how sources performed." now="Today, single-source claims and disputed numbers are already labeled on every story." go={go} />
+    }
+  })()
 
   return (
-    <div className="shell">
-      <div className="titlebar">
-        <div className="titlebar-brand">
-          <Logo size={20} />
-          <span>Buffalo Wire</span>
-        </div>
-        {progress && (
-          <div className="titlebar-progress">
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: `${pct}%` }} />
-            </div>
-            <span>{progressText}</span>
+    <div className={'shell' + (collapsed ? ' collapsed' : '')}>
+      <header className="topbar">
+        <div className="topbar-brand">
+          <Logo size={24} />
+          <div className="wordmark">
+            <span className="wm-name">Buffalo Wire</span>
+            <span className="wm-by">Buffalo Studios</span>
           </div>
-        )}
-      </div>
+        </div>
+        <form className="omnisearch" onSubmit={(e) => (e.preventDefault(), q.trim() && go({ page: 'search', query: q }))}>
+          <Icon name="search" size={16} />
+          <input placeholder="Search stories, people, places, projects…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <kbd>Enter</kbd>
+        </form>
+        <div className="topbar-actions">
+          {breaking.length > 0 && (
+            <button className="breaking-pill" onClick={() => go({ page: 'breaking' })} title="Stories spreading fast across independent outlets">
+              <i /> {breaking.length} breaking
+            </button>
+          )}
+          <button className="icon-btn" title={`${alerts} Project Radar match${alerts === 1 ? '' : 'es'}`} onClick={() => go({ page: 'radar' })}>
+            <Icon name="bell" />
+            {alerts > 0 && <span className="dot-count">{alerts > 9 ? '9+' : alerts}</span>}
+          </button>
+          <div className="th-status" title={ai?.activeModel ? `Local AI: ${ai.activeModel}` : 'Local AI not connected (optional)'} onClick={() => go({ page: 'truehorn' })}>
+            <span className={'status-dot' + (error ? ' bad' : progress ? ' busy' : '')} />
+            <span className="th-label">Truehorn</span>
+            <span className="meta-text">{progress ? phaseText : error ?? `updated ${ago(lastRefresh)}`}</span>
+          </div>
+          <button className="profile" title="Profile and settings" onClick={() => go({ page: 'settings' })}>
+            <Icon name="user" size={16} />
+          </button>
+        </div>
+        {progress && <div className="topbar-progress" style={{ width: `${pct}%` }} />}
+      </header>
+
       <div className="body">
         <aside className="sidebar">
           <nav>
             {NAV.map(([p, label, icon]) => (
-              <button key={p} className={'nav' + (page === p && !storyId ? ' active' : '')} onClick={() => go(p)}>
+              <button key={p} className={'nav' + (route.page === p && !route.storyId ? ' active' : '')} onClick={() => go({ page: p })} title={collapsed ? label : undefined}>
                 <Icon name={icon} />
-                <span>{label}</span>
+                <span className="nav-label">{label}</span>
+                {p === 'breaking' && breaking.length > 0 && <span className="nav-count live">{breaking.length}</span>}
+                {p === 'radar' && alerts > 0 && <span className="nav-count">{alerts}</span>}
               </button>
             ))}
           </nav>
           <div className="sidebar-foot">
-            <button className="btn btn-primary btn-block" disabled={!!progress} onClick={refresh}>
-              <Icon name="refresh" size={16} className={progress ? 'spin' : ''} />
-              {progress ? 'Refreshing' : 'Refresh'}
+            <button className="btn btn-accent btn-block" disabled={!!progress} onClick={refresh} title="Refresh now">
+              <Icon name="refresh" size={15} className={progress ? 'spin' : ''} />
+              <span className="nav-label">{progress ? 'Refreshing' : 'Refresh now'}</span>
             </button>
-            <div className="status-line">
-              <span className={'status-dot' + (error ? ' bad' : progress ? ' busy' : '')} />
-              {error ? (
-                <button className="link-quiet" onClick={() => go('sources')}>{error}</button>
-              ) : (
-                <span>Updated {ago(lastRefresh)}</span>
-              )}
-            </div>
+            <button className="collapse-btn" onClick={toggleSidebar} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+              <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
+              <span className="nav-label">Collapse</span>
+            </button>
           </div>
         </aside>
+
         <main className="content">
-          <div className="content-inner" key={storyId ?? page}>
-            {storyId ? (
-              <StoryView id={storyId} onBack={() => setStoryId(null)} />
-            ) : page === 'today' ? (
-              <Today version={version} onOpen={setStoryId} refreshing={!!progress} lastRefresh={lastRefresh} />
-            ) : page === 'search' ? (
-              <Search onOpen={setStoryId} />
-            ) : page === 'sources' ? (
-              <Sources />
-            ) : page === 'interests' ? (
-              <Interests />
-            ) : (
-              <SettingsPage />
-            )}
+          <div className="content-inner" key={(route.storyId ?? '') + route.page + (route.category ?? '') + (route.query ?? '')}>
+            {page}
           </div>
         </main>
+
+        {!route.storyId && ['home', 'briefing', 'discover', 'breaking', 'live'].includes(route.page) && (
+          showPanel ? (
+            <IntelPanel data={home} go={go} onClose={togglePanel} ai={ai} />
+          ) : (
+            <button className="panel-reopen" onClick={togglePanel} title="Show intelligence panel">
+              <Icon name="panel" size={16} />
+            </button>
+          )
+        )}
       </div>
     </div>
   )

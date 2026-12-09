@@ -1,69 +1,118 @@
 /*
- * Buffalo Wire design tokens.
- * Every color, font, radius, shadow and spacing value the UI uses lives here,
- * so a new visual design can be dropped in by editing this one file.
+ * Buffalo Wire design tokens — Buffalo Studios identity.
+ * Matte charcoal/black surfaces, Buffalo bronze, copper and amber accents.
+ * Every color, font, radius, shadow and spacing value lives here; a new design can be applied
+ * by editing this file. Light mode overrides the same tokens under [data-theme='light'].
  */
 :root {
   /* Type */
   --font-ui: 'Inter Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --font-headline: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
   --font-mono: 'Cascadia Code', Consolas, monospace;
+  --text-2xs: 10.5px;
   --text-xs: 11.5px;
-  --text-sm: 13px;
-  --text-md: 14.5px;
-  --text-lg: 17px;
-  --head-card: 20px;
-  --head-hero: 30px;
-  --head-page: 36px;
+  --text-sm: 12.5px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --head-sm: 16px;
+  --head-card: 19px;
+  --head-lead: 36px;
+  --head-page: 30px;
+  --head-article: 42px;
 
-  /* Surfaces (dark) */
-  --bg: #0e1014;
-  --bg-elev: #13161b;
-  --surface: #181c22;
-  --surface-2: #1e232b;
-  --surface-hover: #222833;
-  --line: #262c36;
-  --line-strong: #353d4a;
+  /* Matte surfaces */
+  --bg: #0c0c0c;
+  --bg-elev: #121211;
+  --surface: #171615;
+  --surface-2: #1e1d1b;
+  --surface-hover: #242220;
+  --line: #2a2825;
+  --line-strong: #3a3733;
+  --image-bg: #1a1816;
 
   /* Text */
-  --text: #eceef2;
-  --text-2: #b9c0cb;
-  --text-3: #7f8896;
+  --text: #efebe5;
+  --text-2: #c2bbb1;
+  --text-3: #8a8378;
+  --text-4: #615b53;
 
-  /* Brand */
-  --brand: #f0a93b;
-  --brand-2: #e0722f;
-  --brand-ink: #1b1206;
-  --brand-soft: rgba(240, 169, 59, 0.12);
-  --brand-gradient: linear-gradient(135deg, #f6c35b 0%, #f0a93b 45%, #e0722f 100%);
+  /* Buffalo accents */
+  --bronze: #b8834f;
+  --copper: #c56d3a;
+  --amber: #e9a53c;
+  --accent: var(--amber);
+  --accent-ink: #1a1206;
+  --accent-soft: rgba(233, 165, 60, 0.11);
+  --bronze-soft: rgba(184, 131, 79, 0.14);
 
-  /* Status */
-  --ok: #43c08a;
-  --ok-soft: rgba(67, 192, 138, 0.12);
-  --ok-line: rgba(67, 192, 138, 0.35);
-  --warn: #e3b048;
-  --warn-soft: rgba(227, 176, 72, 0.12);
-  --warn-line: rgba(227, 176, 72, 0.35);
-  --bad: #ef6f5e;
-  --bad-soft: rgba(239, 111, 94, 0.12);
-  --bad-line: rgba(239, 111, 94, 0.4);
-  --info: #6aa8f0;
-  --info-soft: rgba(106, 168, 240, 0.12);
-  --opinion: #b996ef;
-  --opinion-soft: rgba(185, 150, 239, 0.13);
+  /* Evidence states */
+  --ok: #4fb987;
+  --ok-soft: rgba(79, 185, 135, 0.11);
+  --ok-line: rgba(79, 185, 135, 0.32);
+  --warn: #d9a54a;
+  --warn-soft: rgba(217, 165, 74, 0.11);
+  --warn-line: rgba(217, 165, 74, 0.32);
+  --bad: #e2705f;
+  --bad-soft: rgba(226, 112, 95, 0.11);
+  --bad-line: rgba(226, 112, 95, 0.36);
+  --info: #79a7d8;
+  --info-soft: rgba(121, 167, 216, 0.11);
+  --analysis: #a993d6;
+  --analysis-soft: rgba(169, 147, 214, 0.11);
+  --live: #e4574a;
 
-  /* Shape & depth */
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  /* Shape & depth: restrained */
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius: 6px;
   --radius-pill: 999px;
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.3);
-  --ring: 0 0 0 3px rgba(240, 169, 59, 0.35);
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --ring: 0 0 0 2px rgba(233, 165, 60, 0.45);
 
   /* Layout */
-  --sidebar-w: 232px;
-  --titlebar-h: 40px;
-  --content-max: 860px;
+  --topbar-h: 48px;
+  --sidebar-w: 216px;
+  --sidebar-w-collapsed: 60px;
+  --panel-w: 312px;
+  --content-max: 1180px;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: #f4f1ec;
+  --bg-elev: #ece8e1;
+  --surface: #fbfaf7;
+  --surface-2: #f1ede6;
+  --surface-hover: #e9e4dc;
+  --line: #ddd6cb;
+  --line-strong: #c9c0b3;
+  --image-bg: #e6e0d6;
+  --text: #1b1916;
+  --text-2: #45403a;
+  --text-3: #756d63;
+  --text-4: #a39a8e;
+  --bronze: #8f5f2f;
+  --copper: #a5532a;
+  --amber: #b9771a;
+  --accent-ink: #fffaf2;
+  --accent-soft: rgba(185, 119, 26, 0.1);
+  --bronze-soft: rgba(143, 95, 47, 0.1);
+  --ok: #2c8a5e;
+  --ok-soft: rgba(44, 138, 94, 0.09);
+  --ok-line: rgba(44, 138, 94, 0.3);
+  --warn: #9c6d12;
+  --warn-soft: rgba(156, 109, 18, 0.09);
+  --warn-line: rgba(156, 109, 18, 0.3);
+  --bad: #b8432f;
+  --bad-soft: rgba(184, 67, 47, 0.08);
+  --bad-line: rgba(184, 67, 47, 0.32);
+  --info: #2f6aa6;
+  --info-soft: rgba(47, 106, 166, 0.08);
+  --analysis: #6a4fb0;
+  --analysis-soft: rgba(106, 79, 176, 0.08);
+  --shadow-2: 0 10px 30px rgba(60, 45, 25, 0.12);
+  --ring: 0 0 0 2px rgba(185, 119, 26, 0.4);
+  color-scheme: light;
 }

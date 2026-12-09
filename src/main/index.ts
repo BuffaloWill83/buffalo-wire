@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { Db } from './db'
@@ -21,17 +21,18 @@ function schedule(): void {
 }
 
 function createWindow(): void {
+  const area = screen.getPrimaryDisplay().workAreaSize
   win = new BrowserWindow({
-    width: 1280,
-    height: 860,
+    width: Math.min(1560, area.width),
+    height: Math.min(980, area.height),
     minWidth: 900,
     minHeight: 600,
     title: 'Buffalo Wire',
-    backgroundColor: '#0e1014',
+    backgroundColor: '#101010',
     autoHideMenuBar: true,
     // Frameless look with native Windows min/max/close buttons drawn over the app's own title bar.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#0e1014', symbolColor: '#b9c0cb', height: 40 },
+    titleBarOverlay: { color: '#101010', symbolColor: '#b8b2a8', height: 48 },
     ...(existsSync(ICON) ? { icon: ICON } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -80,6 +81,13 @@ app.whenReady().then(() => {
   handle('removeInterest', (term: string) => db.removeInterest(term))
   handle('feedback', (id: string, v: 1 | -1 | 0) => db.feedback(id, v))
   handle('settings', () => db.getSettings())
+  handle('setTitleBar', (light: boolean) => {
+    try {
+      win?.setTitleBarOverlay?.(light ? { color: '#f4f1ec', symbolColor: '#3a3631', height: 48 } : { color: '#101010', symbolColor: '#b8b2a8', height: 48 })
+    } catch {
+      /* not supported on this platform */
+    }
+  })
   handle('saveSettings', (s) => {
     const out = service.saveSettings(s as never)
     schedule()
@@ -87,6 +95,18 @@ app.whenReady().then(() => {
   })
   handle('aiStatus', (force?: boolean) => service.aiStatus(!!force))
   handle('impactNote', (id: string, regen?: boolean) => service.impactNote(id, !!regen))
+  handle('home', () => service.home())
+  handle('latest', () => service.latest())
+  handle('radar', () => service.radar())
+  handle('projects', () => db.listProjects())
+  handle('saveProject', (p) => db.saveProject(p as never))
+  handle('deleteProject', (id: string) => db.deleteProject(id))
+  handle('setSaved', (id: string, on: boolean) => service.setSaved(id, on))
+  handle('saved', () => db.listSaved())
+  handle('history', () => db.listHistory())
+  handle('clearHistory', () => db.clearHistory())
+  handle('openStory', (id: string) => service.openStory(id))
+  handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion() }))
   handle('openExternal', (url: string) => {
     if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
   })
@@ -99,6 +119,14 @@ app.whenReady().then(() => {
       if (process.env.BW_SCREENSHOT_CLICK) {
         await win!.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(process.env.BW_SCREENSHOT_CLICK)})?.click()`)
         await new Promise((r) => setTimeout(r, 1500))
+      }
+      if (process.env.BW_SCREENSHOT_SCROLL) {
+        await win!.webContents.executeJavaScript(`document.querySelector('.content').scrollTop = ${Number(process.env.BW_SCREENSHOT_SCROLL)}`)
+        await new Promise((r) => setTimeout(r, 600))
+      }
+      if (process.env.BW_SCREENSHOT_THEME) {
+        await win!.webContents.executeJavaScript(`document.documentElement.dataset.theme = ${JSON.stringify(process.env.BW_SCREENSHOT_THEME)}`)
+        await new Promise((r) => setTimeout(r, 400))
       }
       const img = await win!.webContents.capturePage()
       const { writeFileSync } = await import('node:fs')

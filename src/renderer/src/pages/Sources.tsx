@@ -90,8 +90,8 @@ export function Sources() {
           <input type="checkbox" checked={form.official} onChange={(e) => setForm({ ...form, official: e.target.checked })} /> Official source
         </label>
         <div className="row">
-          <button className="btn btn-primary">{form.id ? 'Save' : 'Add'}</button>
-          {form.id && <button type="button" className="btn" onClick={() => setForm(BLANK)}>Cancel</button>}
+          <button className="btn btn-accent">{form.id ? 'Save' : 'Add'}</button>
+          {form.id && <button type="button" className="btn btn-quiet" onClick={() => setForm(BLANK)}>Cancel</button>}
         </div>
       </form>
       {err && <p className="error">{err}</p>}

@@ -19,6 +19,7 @@ export interface FeedItem {
   publishedAt: number | null
   categories: string[]
   author?: string
+  imageUrl?: string
 }
 
 export interface OpinionVerdict {
@@ -64,6 +65,8 @@ export interface Article {
   minhash: number[]
   /** id of the earlier article this one is a near-copy of (wire syndication). */
   duplicateOf?: string | null
+  /** Lead photo from the feed or page (og:image). */
+  imageUrl?: string
 }
 
 export type FactStatus = 'corroborated' | 'single-source' | 'conflicting'
@@ -97,4 +100,9 @@ export interface Story {
   keywords: string[]
   /** Share of member articles flagged as opinion (0..1). */
   opinionShare: number
+  imageUrl?: string
+  /** Dashboard sections this story belongs to. */
+  kinds: StoryKind[]
 }
+
+export type StoryKind = 'release' | 'review' | 'development'

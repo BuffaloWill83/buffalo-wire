@@ -1,0 +1,88 @@
+import { ago, type AiStatus, type HomeData } from '../api'
+import type { Go } from '../nav'
+import { Icon } from './Icon'
+import { LiveTag } from './Bits'
+
+/** Right-hand intelligence panel. Shows only real, computed information. */
+export function IntelPanel({ data, go, onClose, ai }: { data: HomeData | null; go: Go; onClose: () => void; ai: AiStatus | null }) {
+  const live = data?.live ?? []
+  const radar = data?.radar ?? []
+  const topics = data?.trending ?? []
+  const dev = data?.development ?? []
+  return (
+    <aside className="intel">
+      <div className="intel-head">
+        <span className="intel-title">Intelligence</span>
+        <button className="icon-btn" onClick={onClose} title="Hide panel"><Icon name="panel" size={16} /></button>
+      </div>
+
+      <section className="intel-sec">
+        <div className="intel-label"><span className="pulse" /> Live developments</div>
+        {live.length === 0 ? (
+          <p className="intel-empty">Nothing updated in the last hour.</p>
+        ) : (
+          <ol className="tl">
+            {live.slice(0, 6).map((s) => (
+              <li key={s.id} onClick={() => go({ page: 'home', storyId: s.id })}>
+                <span className="tl-time">{ago(s.lastUpdated)}</span>
+                <span className="tl-title">{s.title}</span>
+                <span className="tl-meta">{s.category} · {s.independentOutlets} {s.independentOutlets === 1 ? 'outlet' : 'outlets'}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section className="intel-sec">
+        <div className="intel-label"><Icon name="radar" size={13} /> Project Radar</div>
+        {radar.length === 0 ? (
+          <p className="intel-empty">No matches for your projects yet.</p>
+        ) : (
+          radar.slice(0, 4).map((h) => (
+            <button key={h.project.id + h.story.id} className="intel-item" onClick={() => go({ page: 'home', storyId: h.story.id })}>
+              <span className="intel-kicker">{h.project.name}</span>
+              <span className="intel-item-title">{h.story.title}</span>
+              <span className="meta-text">matched: {h.matchedKeywords.join(', ')}</span>
+            </button>
+          ))
+        )}
+        {radar.length > 4 && <button className="link-btn" onClick={() => go({ page: 'radar' })}>All {radar.length} matches <Icon name="chevronRight" size={13} /></button>}
+      </section>
+
+      <section className="intel-sec">
+        <div className="intel-label"><Icon name="trend" size={13} /> Emerging topics</div>
+        {topics.length === 0 ? (
+          <p className="intel-empty">Needs a few refreshes of history to spot rising topics.</p>
+        ) : (
+          <div className="topic-list">
+            {topics.slice(0, 6).map((t) => (
+              <button key={t.term} className="topic-row" onClick={() => go({ page: 'search', query: t.term })}>
+                <span>{t.term}</span>
+                <span className="meta-text">{t.outlets} outlets</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="intel-sec">
+        <div className="intel-label"><Icon name="opportunities" size={13} /> In development</div>
+        {dev.length === 0 ? (
+          <p className="intel-empty">No upcoming or in-progress items spotted.</p>
+        ) : (
+          dev.slice(0, 3).map((s) => (
+            <button key={s.id} className="intel-item" onClick={() => go({ page: 'home', storyId: s.id })}>
+              <span className="intel-item-title">{s.title}</span>
+              <span className="meta-text"><LiveTag s={s} /> {s.category} · {ago(s.lastUpdated)}</span>
+            </button>
+          ))
+        )}
+      </section>
+
+      <section className="intel-sec intel-foot">
+        <div className="meta-text">Rumor Watch, Opportunities and Upcoming events aren't built yet, so nothing is shown for them.</div>
+        <div className="meta-text">{ai?.activeModel ? `Local AI: ${ai.activeModel}` : 'Local AI: off (optional)'}</div>
+      </section>
+    </aside>
+  )
+}

@@ -1,16 +1,75 @@
-import type { Article, Interest, ModelStatus, Progress, Source, Story } from 'truehorn'
+import type { Article, EmergingTopic, Interest, ModelStatus, Progress, Source, Story } from 'truehorn'
 
 export interface StoryCard extends Story {
   rank: number
   matched: string[]
   feedback: number
   sourceNames: string[]
+  category: string
+  saved: boolean
+  live: boolean
+  developing: boolean
+  breaking: boolean
+}
+export interface Project {
+  id: string
+  name: string
+  description: string
+  keywords: string[]
+  paused: boolean
+}
+export interface RadarHit {
+  project: { id: string; name: string }
+  story: StoryCard
+  matchedKeywords: string[]
+}
+export interface HomeData {
+  lead: StoryCard | null
+  developing: StoryCard[]
+  briefing: StoryCard[]
+  trending: EmergingTopic[]
+  categories: { name: string; stories: StoryCard[] }[]
+  discoveries: StoryCard[]
+  verified: StoryCard[]
+  radar: RadarHit[]
+  releases: StoryCard[]
+  reviews: StoryCard[]
+  development: StoryCard[]
+  live: StoryCard[]
+  breaking: StoryCard[]
+  totals: { stories: number; corroborated: number; conflicting: number; outlets: number }
+  demo: boolean
+}
+export type SavedStory = Story & { at: number }
+export type ThemeMode = 'dark' | 'light' | 'system'
+export interface CategoryPref {
+  name: string
+  hidden: boolean
+  followed: boolean
+}
+export interface Note {
+  note: string
+  model: string
+  sections: { whyItMatters?: string; impact?: string; background?: string; outcomes?: string; raw: string }
+}
+export interface WireItem {
+  id: string
+  title: string
+  url: string
+  sourceName: string
+  category: string
+  publishedAt: number
+  isOpinion: boolean
+  storyId: string | null
 }
 export interface StoryDetail {
   story: Story
   articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean })[]
-  note: { note: string; model: string } | null
+  note: Note | null
   feedback: number
+  saved: boolean
+  related: { id: string; title: string; badge: Story['badge']; lastUpdated: number }[]
+  category?: string
 }
 export interface SearchHit {
   id: string
@@ -26,6 +85,8 @@ export interface SearchHit {
 }
 export type SourceRow = Source & { lastFetched: number | null; lastError: string | null }
 export interface Settings {
+  theme: ThemeMode
+  categories: CategoryPref[]
   refreshMinutes: number
   hideOpinion: boolean
   extractPages: boolean
@@ -33,7 +94,7 @@ export interface Settings {
   ai: { enabled: boolean; baseUrl: string; models: string[] }
 }
 export type AiStatus = ModelStatus & { enabled: boolean }
-export type { Progress, Story, Interest }
+export type { Progress, Story, Interest, EmergingTopic }
 
 interface Bw {
   stories(q: { hideOpinion?: boolean; onlyCorroborated?: boolean; category?: string }): Promise<StoryCard[]>
@@ -51,8 +112,21 @@ interface Bw {
   settings(): Promise<Settings>
   saveSettings(s: Settings): Promise<Settings>
   aiStatus(force?: boolean): Promise<AiStatus>
-  impactNote(id: string, regen?: boolean): Promise<{ note: string; model: string }>
+  impactNote(id: string, regen?: boolean): Promise<Note>
   openExternal(url: string): Promise<void>
+  home(): Promise<HomeData>
+  latest(): Promise<WireItem[]>
+  radar(): Promise<RadarHit[]>
+  projects(): Promise<Project[]>
+  saveProject(p: Project): Promise<Project>
+  deleteProject(id: string): Promise<void>
+  setSaved(id: string, on: boolean): Promise<void>
+  saved(): Promise<SavedStory[]>
+  history(): Promise<SavedStory[]>
+  clearHistory(): Promise<void>
+  openStory(id: string): Promise<void>
+  appInfo(): Promise<{ demo: boolean; version: string }>
+  setTitleBar(light: boolean): Promise<void>
   on(channel: 'progress' | 'refreshed' | 'error', cb: (payload: unknown) => void): () => void
 }
 
@@ -87,6 +161,10 @@ export function hueFor(s: string): number {
 
 export function todayLabel(): string {
   return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
+export function clockTime(t: number): string {
+  return new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 export function badgeTone(b: string): 'ok' | 'warn' | 'bad' {

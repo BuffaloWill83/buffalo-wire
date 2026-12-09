@@ -32,7 +32,7 @@ export function Interests() {
           <option value={-0.5}>Less</option>
           <option value={-1}>Hide-ish</option>
         </select>
-        <button className="btn btn-primary">Add</button>
+        <button className="btn btn-accent">Add</button>
       </form>
       <div className="section-label">Yours</div>
       <div className="chips">

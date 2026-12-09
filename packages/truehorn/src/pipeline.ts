@@ -97,7 +97,8 @@ export function processItem(item: FeedItem, html: string | null, now = Date.now(
     facts: extractFacts(text),
     simhash: simhash(title + ' ' + lead),
     minhash: minhash(text),
-    duplicateOf: null
+    duplicateOf: null,
+    imageUrl: ex?.imageUrl || item.imageUrl || undefined
   }
 }
 

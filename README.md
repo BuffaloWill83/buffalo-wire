@@ -1,6 +1,7 @@
 # Buffalo Wire
 
-A personal, facts-first news reader for Windows. It pulls articles from RSS feeds, reads the full
+A Buffalo Studios product. A facts-first news and intelligence reader for Windows, powered by the
+Truehorn engine. It pulls articles from RSS feeds, reads the full
 article text, flags opinion pieces, writes short extractive summaries, and cross-checks numbers and
 quotes across independent outlets. Each story gets a **Corroborated**, **Single source** or
 **Conflicting** badge.
@@ -102,9 +103,26 @@ RSS feeds ──► fetch article page ──► Readability text extraction
 Accuracy is good enough to be useful, not perfect: the opinion filter and fact matcher are rules and
 word lists, so expect some misses. Every badge links back to the outlets so you can check.
 
+## Screens (v0.3)
+
+Home (lead story, developing strip, briefing, trending topics, project matches, category sections,
+releases/reviews/development, discoveries), My Briefing, Breaking News, Discover, Project Radar,
+Live Monitor, Categories (follow/hide/reorder), Saved Articles, Reading History, Truehorn Intelligence
+(engine status and capabilities) and Settings (dark/light/match Windows). A collapsible
+intelligence panel on the right shows live developments, Project Radar matches, emerging topics and
+in-development items.
+
+The article screen separates **Verified facts** (same value from independent owners), **Reported
+claims** (one outlet), **Disputed** items, **Analysis** (optional local model, clearly labeled) and
+**Speculation** (possible outcomes, never styled as fact), with an Investigate view per claim, a
+coverage timeline and a source comparison table.
+
+Opportunities and Rumor Watch are shown as "planned" screens with no sample data. Scheduled
+briefings, maps, scores and weather alerts are planned too.
+
 ## Changing the look
 
-All colors, fonts, spacing, radii and shadows are tokens in `src/renderer/src/theme.css`, so a new
+All colors, fonts, spacing, radii and shadows are tokens in `src/renderer/src/theme.css` (dark and light), so a new
 visual design can be applied there without touching components. Component styles are in
 `src/renderer/src/styles.css`. The logo is `build/icon.svg` (regenerate the PNG with
 `npx electron scripts/render-icon.cjs`, then make `build/icon.ico` from it). Fonts (Inter and

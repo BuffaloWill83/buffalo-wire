@@ -1,10 +1,14 @@
-import { hueFor } from '../api'
+import { useState } from 'react'
+import { ago, hueFor, type StoryCard } from '../api'
+import type { Story } from 'truehorn'
+import { Badge } from './Badge'
+import { Icon } from './Icon'
 
-const GENERIC = new Set(['the', 'news', 'world', 'online', 'times', 'daily', 'us', 'canada', '&', 'and', 'of'])
+const GENERIC = new Set(['the', 'news', 'world', 'online', 'times', 'daily', 'us', 'canada', '&', 'and', 'of', 'front', 'page'])
 
 /** "AP News" -> AP, "BBC World" -> BBC, "New York Times" -> NY, "Ars Technica" -> AT */
 export function initialsFor(name: string): string {
-  const words = name.replace(/\(.*?\)/g, '').split(/[\s-]+/).filter(Boolean)
+  const words = name.replace(/\(.*?\)|:.*/g, '').split(/[\s-]+/).filter(Boolean)
   const acronym = words.find((w) => /^[A-Z0-9]{2,4}$/.test(w))
   if (acronym) return acronym.slice(0, 3)
   const core = words.filter((w) => !GENERIC.has(w.toLowerCase()))
@@ -13,7 +17,6 @@ export function initialsFor(name: string): string {
   return use.slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 }
 
-/** Colored initials for an outlet. */
 export function SourceAvatar({ name, size = 22, official }: { name: string; size?: number; official?: boolean }) {
   const initials = initialsFor(name)
   const h = hueFor(name)
@@ -21,44 +24,110 @@ export function SourceAvatar({ name, size = 22, official }: { name: string; size
     <span
       className={'avatar' + (official ? ' avatar-official' : '')}
       title={name + (official ? ' (official source)' : '')}
-      style={{ width: size, height: size, fontSize: size * (initials.length > 2 ? 0.32 : 0.4), background: `hsl(${h} 45% 22%)`, color: `hsl(${h} 70% 78%)` }}
+      style={{ width: size, height: size, fontSize: size * (initials.length > 2 ? 0.32 : 0.4), ['--h' as string]: h }}
     >
       {initials}
     </span>
   )
 }
 
-export function AvatarStack({ names, max = 5, official = [] }: { names: string[]; max?: number; official?: string[] }) {
+export function AvatarStack({ names, max = 4 }: { names: string[]; max?: number }) {
   const uniq = [...new Set(names)]
   return (
     <span className="avatar-stack">
-      {uniq.slice(0, max).map((n) => (
-        <SourceAvatar key={n} name={n} official={official.includes(n)} />
-      ))}
+      {uniq.slice(0, max).map((n) => <SourceAvatar key={n} name={n} size={20} />)}
       {uniq.length > max && <span className="avatar avatar-more">+{uniq.length - max}</span>}
     </span>
   )
 }
 
-/** Five-segment meter showing how many independent outlets agree. */
-export function Meter({ value, max = 5, tone }: { value: number; max?: number; tone: 'ok' | 'warn' | 'bad' }) {
+/**
+ * Story photograph. Falls back to a typeset plate (category + monogram) when the outlet
+ * provided no image or it fails to load, so layouts never show broken images.
+ */
+export function StoryImage({ story, ratio = '16 / 9', className }: { story: Pick<Story, 'imageUrl' | 'title'> & { category?: string }; ratio?: string; className?: string }) {
+  const [failed, setFailed] = useState(false)
+  const show = story.imageUrl && !failed
   return (
-    <span className={`meter meter-${tone}`} title={`${value} independent outlet${value === 1 ? '' : 's'}`}>
-      {Array.from({ length: max }, (_, i) => (
-        <i key={i} className={i < value ? 'on' : ''} />
-      ))}
-    </span>
+    <div className={'story-image ' + (className ?? '')} style={{ aspectRatio: ratio }}>
+      {show ? (
+        <img src={story.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      ) : (
+        <div className="plate">
+          <span className="plate-kicker">{story.category ?? 'News'}</span>
+          <span className="plate-mark">{plateWord(story.title, story.category)}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** A proper noun from the headline (not its first word), else the category: "Riverton", "Godot". */
+function plateWord(title: string, category?: string): string {
+  const words = title.split(/\s+/).slice(1).map((w) => w.replace(/[^A-Za-z0-9.+-]/g, ''))
+  const skip = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Today|After|Before|With|From|Says|Over)$/
+  const proper = words.filter((w) => /^[A-Z][a-zA-Z0-9.+-]{2,}$/.test(w) && !skip.test(w)).sort((a, b) => b.length - a.length)[0]
+  return (proper ?? category ?? 'News').slice(0, 14)
+}
+
+export function LiveTag({ s }: { s: Pick<StoryCard, 'live' | 'developing' | 'breaking'> }) {
+  if (s.breaking) return <span className="live-tag breaking"><i /> Breaking</span>
+  if (s.live) return <span className="live-tag"><i /> Live</span>
+  if (s.developing) return <span className="live-tag developing"><i /> Developing</span>
+  return null
+}
+
+export function Kicker({ children }: { children: React.ReactNode }) {
+  return <span className="kicker">{children}</span>
+}
+
+export function StoryMeta({ s, compact }: { s: StoryCard; compact?: boolean }) {
+  return (
+    <div className="story-meta">
+      <Badge kind={s.badge} small />
+      {!compact && (
+        <span className="meta-text">
+          {s.independentOutlets} {s.independentOutlets === 1 ? 'outlet' : 'outlets'}
+          {s.officialSources > 0 && <> · {s.officialSources} official</>}
+        </span>
+      )}
+      <span className="meta-text">· {ago(s.lastUpdated)}</span>
+    </div>
+  )
+}
+
+export function SectionHead({ title, icon, action, note }: { title: string; icon?: string; action?: React.ReactNode; note?: string }) {
+  return (
+    <div className="section-head">
+      <h2 className="section-title">
+        {icon && <Icon name={icon} size={16} />} {title}
+      </h2>
+      {note && <span className="meta-text">{note}</span>}
+      <span className="grow" />
+      {action}
+    </div>
+  )
+}
+
+export function Empty({ icon = 'dot', title, children }: { icon?: string; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="empty">
+      <div className="empty-icon"><Icon name={icon} size={22} /></div>
+      <h3>{title}</h3>
+      {children && <p>{children}</p>}
+    </div>
   )
 }
 
 export function Skeleton({ lines = 3, hero }: { lines?: number; hero?: boolean }) {
   return (
-    <div className={'card skeleton' + (hero ? ' hero' : '')}>
-      <div className="sk sk-chip" />
-      <div className={'sk sk-title' + (hero ? ' big' : '')} />
-      {Array.from({ length: lines }, (_, i) => (
-        <div key={i} className="sk sk-line" style={{ width: `${92 - i * 14}%` }} />
-      ))}
+    <div className={'skeleton' + (hero ? ' hero' : '')}>
+      {hero && <div className="sk sk-img" />}
+      <div>
+        <div className="sk sk-chip" />
+        <div className={'sk sk-title' + (hero ? ' big' : '')} />
+        {Array.from({ length: lines }, (_, i) => <div key={i} className="sk sk-line" style={{ width: `${92 - i * 14}%` }} />)}
+      </div>
     </div>
   )
 }

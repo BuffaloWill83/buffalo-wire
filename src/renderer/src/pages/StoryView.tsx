@@ -1,43 +1,54 @@
 import { useEffect, useState } from 'react'
-import { ago, bw, errMsg, type AiStatus, type StoryDetail } from '../api'
-import { Badge } from '../components/Badge'
-import { SourceAvatar } from '../components/Bits'
+import type { StoryFact } from 'truehorn'
+import { ago, bw, clockTime, errMsg, type AiStatus, type Note, type RadarHit, type StoryDetail } from '../api'
+import type { Go } from '../nav'
+import { Badge, Evidence } from '../components/Badge'
+import { Kicker, SourceAvatar, StoryImage } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
-export function StoryView({ id, onBack }: { id: string; onBack: () => void }) {
+type Art = StoryDetail['articles'][number]
+
+export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () => void }) {
   const [d, setD] = useState<StoryDetail | null | undefined>(undefined)
   const [ai, setAi] = useState<AiStatus | null>(null)
-  const [note, setNote] = useState<{ note: string; model: string } | null>(null)
+  const [note, setNote] = useState<Note | null>(null)
   const [noteBusy, setNoteBusy] = useState(false)
   const [noteErr, setNoteErr] = useState<string | null>(null)
   const [reading, setReading] = useState<string | null>(null)
+  const [investigate, setInvestigate] = useState<number | null>(null)
   const [feedback, setFeedback] = useState(0)
+  const [saved, setSaved] = useState(false)
+  const [radar, setRadar] = useState<RadarHit[]>([])
 
   useEffect(() => {
     void bw().story(id).then((x) => {
       setD(x)
       setNote(x?.note ?? null)
       setFeedback(x?.feedback ?? 0)
+      setSaved(!!x?.saved)
     })
     void bw().aiStatus().then(setAi)
+    void bw().radar().then((r) => setRadar(r.filter((h) => h.story.id === id)))
   }, [id])
 
   if (d === undefined) return <div className="page" />
   if (d === null)
     return (
       <div className="page">
-        <button className="back" onClick={onBack}><Icon name="back" size={16} /> Today</button>
-        <div className="empty"><h3>This story was rebuilt</h3><p>A refresh regrouped the coverage. Go back and open it again.</p></div>
+        <button className="back" onClick={onBack}><Icon name="back" size={16} /> Back</button>
+        <div className="empty"><h3>This story was regrouped</h3><p>A refresh rebuilt the coverage. Go back and open it again.</p></div>
       </div>
     )
 
   const { story, articles } = d
   const name = (sid: string) => articles.find((a) => a.sourceId === sid)?.sourceName ?? sid
   const news = articles.filter((a) => !a.opinion.isOpinion)
-  const opinion = articles.filter((a) => a.opinion.isOpinion)
-  const nCorr = story.facts.filter((f) => f.status === 'corroborated').length
-  const nConf = story.facts.filter((f) => f.status === 'conflicting').length
-  const nSingle = story.facts.length - nCorr - nConf
+  const byTime = [...articles].sort((a, b) => a.publishedAt - b.publishedAt)
+  const leadArt = news[0] ?? articles[0]
+  const verified = story.facts.filter((f) => f.status === 'corroborated')
+  const disputed = story.facts.filter((f) => f.status === 'conflicting')
+  const reported = story.facts.filter((f) => f.status === 'single-source')
+  const category = d.category
 
   const makeNote = async (regen = false) => {
     setNoteBusy(true)
@@ -55,140 +66,274 @@ export function StoryView({ id, onBack }: { id: string; onBack: () => void }) {
     await bw().feedback(id, next)
     setFeedback(next)
   }
+  const toggleSave = async () => {
+    await bw().setSaved(id, !saved)
+    setSaved(!saved)
+  }
 
+  let factIndex = 0
+  const factBlock = (title: string, kind: 'verified' | 'disputed' | 'reported', list: StoryFact[], hint: string) =>
+    list.length > 0 && (
+      <div className="ev-group">
+        <div className="ev-head"><Evidence kind={kind} /> <span className="meta-text">{list.length} · {hint}</span></div>
+        {list.map((f) => {
+          const i = factIndex++
+          const open = investigate === i
+          return (
+            <div key={i} className={`claim claim-${kind}`}>
+              <div className={'claim-text' + (f.kind === 'quote' ? ' quote' : '')}>{f.text}</div>
+              <div className="claim-meta">
+                {f.sourceIds.map((sid) => <span key={sid} className="claim-src"><SourceAvatar name={name(sid)} size={16} /> {name(sid)}</span>)}
+                {f.official && <span className="tag tag-official"><Icon name="shield" size={11} /> official</span>}
+                <span className="grow" />
+                <button className="link-btn" onClick={() => setInvestigate(open ? null : i)}>{open ? 'Close' : 'Investigate'}</button>
+              </div>
+              {f.conflicts?.map((c, j) => (
+                <div key={j} className="conflict"><Icon name="alert" size={13} /> {c.sourceIds.map(name).join(', ')} reported <b>{c.text}</b></div>
+              ))}
+              {open && <Investigate fact={f} articles={articles} onRead={(aid) => setReading(aid)} />}
+            </div>
+          )
+        })}
+      </div>
+    )
+
+  const s = note?.sections
   return (
-    <div className="page story">
-      <div className="story-top">
-        <button className="back" onClick={onBack}><Icon name="back" size={16} /> Today</button>
-        <div className="vote">
-          <button className={'icon-btn' + (feedback > 0 ? ' on' : '')} title="More like this" onClick={() => vote(1)}><Icon name="up" size={16} /></button>
-          <button className={'icon-btn' + (feedback < 0 ? ' on' : '')} title="Less like this" onClick={() => vote(-1)}><Icon name="down" size={16} /></button>
+    <div className="page article">
+      <div className="article-bar">
+        <button className="back" onClick={onBack}><Icon name="back" size={16} /> Back</button>
+        <span className="grow" />
+        <button className={'btn btn-quiet' + (saved ? ' on' : '')} onClick={toggleSave}><Icon name="saved" size={15} /> {saved ? 'Saved' : 'Save'}</button>
+        <button className={'icon-btn' + (feedback > 0 ? ' on' : '')} title="More like this" onClick={() => vote(1)}><Icon name="up" size={16} /></button>
+        <button className={'icon-btn' + (feedback < 0 ? ' on' : '')} title="Less like this" onClick={() => vote(-1)}><Icon name="down" size={16} /></button>
+      </div>
+
+      <header className="article-head">
+        <div className="lead-kickers">
+          {category && <Kicker>{category}</Kicker>}
+          <Badge kind={story.badge} small />
         </div>
-      </div>
-
-      <div className="card-meta">
-        <Badge kind={story.badge} />
-        <span className="meta-text">First reported {ago(story.firstSeen)} · updated {ago(story.lastUpdated)}</span>
-      </div>
-      <h1 className="story-headline">{story.title}</h1>
-
-      <div className="stats">
-        <Stat label="Independent outlets" value={story.independentOutlets} tone={story.independentOutlets >= 2 ? 'ok' : 'warn'} />
-        <Stat label="Official sources" value={story.officialSources} tone={story.officialSources ? 'info' : undefined} />
-        <Stat label="Facts confirmed" value={nCorr} tone={nCorr ? 'ok' : undefined} />
-        <Stat label="Facts disputed" value={nConf} tone={nConf ? 'bad' : undefined} />
-      </div>
-
-      <section className="brief">
-        <div className="section-label">The brief</div>
-        {story.summary.length ? (
-          <ul>{story.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
-        ) : (
-          <p className="muted">Not enough article text to summarize yet.</p>
-        )}
-      </section>
-
-      {ai?.enabled && ai.activeModel && (
-        <section className="ai-card">
-          <div className="ai-head">
-            <span className="ai-title"><Icon name="spark" size={16} /> Why it matters</span>
-            <span className="meta-text">Local AI · {note?.model ?? ai.activeModel} · can be wrong</span>
+        <h1 className="article-headline">{story.title}</h1>
+        <div className="byline">
+          {leadArt && <SourceAvatar name={leadArt.sourceName} size={26} official={leadArt.official} />}
+          <div>
+            <div className="byline-main">
+              {leadArt?.sourceName}{leadArt?.byline ? <> · <span className="muted">{leadArt.byline}</span></> : null}
+              {articles.length > 1 && <span className="muted"> and {new Set(articles.map((a) => a.sourceId)).size - 1} more</span>}
+            </div>
+            <div className="meta-text">First published {clockTime(story.firstSeen)} · Last updated {clockTime(story.lastUpdated)} ({ago(story.lastUpdated)})</div>
           </div>
-          {note ? (
-            <>
-              <p className="pre">{note.note}</p>
-              <button className="btn btn-ghost btn-sm" disabled={noteBusy} onClick={() => makeNote(true)}>{noteBusy ? 'Thinking…' : 'Regenerate'}</button>
-            </>
-          ) : (
-            <button className="btn btn-sm" disabled={noteBusy} onClick={() => makeNote()}>
-              {noteBusy ? 'Thinking… (the first run can take a minute)' : 'Write an impact note'}
-            </button>
-          )}
-          {noteErr && <p className="error-text">{noteErr}</p>}
-        </section>
-      )}
-
-      <section>
-        <div className="section-head">
-          <div className="section-label">Facts checked across outlets</div>
-          {story.facts.length > 0 && (
-            <span className="meta-text">{nCorr} confirmed · {nConf} disputed · {nSingle} single-source</span>
-          )}
+          <span className="grow" />
+          {leadArt && <button className="btn btn-quiet" onClick={() => bw().openExternal(leadArt.url)}><Icon name="external" size={14} /> Original source</button>}
         </div>
-        {story.facts.length === 0 ? (
-          <p className="muted">No numbers or quotes found to check yet.</p>
-        ) : (
-          <div className="facts">
-            {story.facts.map((f, i) => (
-              <div key={i} className={`fact fact-${f.status}`}>
-                <div className="fact-rail"><Icon name={f.status === 'corroborated' ? 'check' : f.status === 'conflicting' ? 'alert' : 'dot'} size={14} /></div>
-                <div className="fact-body">
-                  <div className={'fact-text' + (f.kind === 'quote' ? ' quote' : '')}>{f.text}</div>
-                  <div className="fact-sources">
-                    {f.sourceIds.map((sid) => (
-                      <span key={sid} className="fact-source"><SourceAvatar name={name(sid)} size={16} /> {name(sid)}</span>
-                    ))}
-                    {f.official && <span className="tag tag-official"><Icon name="shield" size={11} /> official</span>}
-                  </div>
-                  {f.conflicts?.map((c, j) => (
-                    <div key={j} className="conflict">
-                      <Icon name="alert" size={13} /> {c.sourceIds.map(name).join(', ')} reported <b>{c.text}</b>
-                    </div>
-                  ))}
+      </header>
+
+      {story.imageUrl && <StoryImage story={{ ...story, category }} ratio="21 / 9" className="article-image" />}
+
+      <div className="article-grid">
+        <div className="article-main">
+          <section>
+            <h2 className="section-title">Summary</h2>
+            {story.summary.length ? (
+              <ul className="summary-list">{story.summary.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            ) : <p className="muted">Not enough article text to summarize yet.</p>}
+            <p className="meta-text">Extracted from the coverage, not rewritten.</p>
+          </section>
+
+          <section>
+            <h2 className="section-title">Important facts</h2>
+            {story.facts.length === 0 ? (
+              <p className="muted">No numbers or attributed quotes found to check yet.</p>
+            ) : (
+              <>
+                {factBlock('Verified facts', 'verified', verified, 'same value from independent outlets')}
+                {factBlock('Disputed', 'disputed', disputed, 'outlets disagree')}
+                {factBlock('Reported claims', 'reported', reported, 'one outlet so far')}
+              </>
+            )}
+          </section>
+
+          <section className="analysis">
+            <h2 className="section-title"><Evidence kind="analysis" /> Truehorn analysis</h2>
+            {!ai?.enabled || !ai?.activeModel ? (
+              <div className="unavailable">
+                <b>Not available.</b> Why it matters, impact, background and possible outcomes need the optional local model (Ollama). Truehorn leaves them empty rather than guessing.
+                <button className="link-btn" onClick={() => go({ page: 'settings' })}>Set up local AI <Icon name="chevronRight" size={13} /></button>
+              </div>
+            ) : !note ? (
+              <div className="unavailable">
+                Generated on request by {ai.activeModel} on this PC, from this story's text only.
+                <button className="btn btn-quiet" disabled={noteBusy} onClick={() => makeNote()}>{noteBusy ? 'Analyzing… (first run can take a minute)' : 'Generate analysis'}</button>
+              </div>
+            ) : (
+              <>
+                <AnalysisPart title="Why it matters" text={s?.whyItMatters} />
+                <AnalysisPart title="Actual impact" text={s?.impact} />
+                <AnalysisPart title="Background and context" text={s?.background} />
+                <div className="analysis-part speculation">
+                  <div className="ap-title"><Evidence kind="speculation" /> Potential future outcomes</div>
+                  <p>{s?.outcomes ?? 'Not enough information.'}</p>
                 </div>
+                {!s?.whyItMatters && !s?.impact && <p className="pre">{note.note}</p>}
+                <div className="meta-text">Model: {note.model} · may be wrong · <button className="link-btn" disabled={noteBusy} onClick={() => makeNote(true)}>{noteBusy ? 'Analyzing…' : 'Regenerate'}</button></div>
+              </>
+            )}
+            {noteErr && <p className="error-text">{noteErr}</p>}
+          </section>
+
+          <section>
+            <h2 className="section-title"><Icon name="timeline" size={16} /> Story development timeline</h2>
+            <ol className="timeline">
+              {byTime.map((a) => (
+                <li key={a.id} className={a.opinion.isOpinion ? 'is-opinion' : ''}>
+                  <span className="tl-dot" />
+                  <div className="tl-when">{clockTime(a.publishedAt)}</div>
+                  <div className="tl-what">
+                    <span className="tl-src"><SourceAvatar name={a.sourceName} size={16} /> {a.sourceName}</span>
+                    <span className="tl-head">{a.title}</span>
+                    <span className="tl-tags">
+                      {a.opinion.isOpinion && <span className="tag tag-opinion" title={a.opinion.reasons.join('\n')}>Opinion</span>}
+                      {a.duplicateOf && <span className="tag" title="Same text as another outlet; not counted as independent">Wire copy</span>}
+                      {a.textFromFeed && <span className="tag" title="Full page couldn't be read">Feed text</span>}
+                      <button className="link-btn" onClick={() => setReading(reading === a.id ? null : a.id)}>{reading === a.id ? 'Close' : 'Read here'}</button>
+                      <button className="link-btn" onClick={() => bw().openExternal(a.url)}>Original <Icon name="external" size={11} /></button>
+                    </span>
+                    {reading === a.id && <Reader a={a} />}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section>
+            <h2 className="section-title"><Icon name="compare" size={16} /> Source comparison</h2>
+            <SourceTable articles={articles} facts={story.facts} />
+          </section>
+        </div>
+
+        <aside className="article-rail">
+          <div className="rail-box">
+            <div className="rail-title">At a glance</div>
+            <div className="glance">
+              <Glance n={story.independentOutlets} label="independent outlets" tone={story.independentOutlets >= 2 ? 'ok' : 'warn'} />
+              <Glance n={story.officialSources} label="official sources" tone={story.officialSources ? 'info' : undefined} />
+              <Glance n={verified.length} label="verified facts" tone={verified.length ? 'ok' : undefined} />
+              <Glance n={disputed.length} label="disputed" tone={disputed.length ? 'bad' : undefined} />
+              <Glance n={reported.length} label="reported claims" />
+              <Glance n={articles.filter((a) => a.opinion.isOpinion).length} label="opinion pieces" />
+            </div>
+          </div>
+
+          <div className="rail-box">
+            <div className="rail-title"><Icon name="radar" size={13} /> Project connections</div>
+            {radar.length === 0 ? <p className="meta-text">No monitored project mentions this story.</p> : radar.map((h) => (
+              <div key={h.project.id} className="rail-item">
+                <b>{h.project.name}</b>
+                <span className="meta-text">mentions {h.matchedKeywords.map((k) => `“${k}”`).join(', ')}</span>
               </div>
             ))}
           </div>
-        )}
-      </section>
 
-      <section>
-        <div className="section-head">
-          <div className="section-label">Coverage</div>
-          <span className="meta-text">{news.length} news{opinion.length ? ` · ${opinion.length} opinion` : ''}</span>
-        </div>
-        <div className="coverage">
-          {[...news, ...opinion].map((a) => (
-            <div key={a.id} className={'cov' + (a.opinion.isOpinion ? ' cov-opinion' : '')}>
-              <SourceAvatar name={a.sourceName} size={32} official={a.official} />
-              <div className="cov-main">
-                <div className="cov-head">
-                  <b>{a.sourceName}</b>
-                  <span className="meta-text">{ago(a.publishedAt)}</span>
-                  {a.official && <span className="tag tag-official"><Icon name="shield" size={11} /> official</span>}
-                  {a.opinion.isOpinion && <span className="tag tag-opinion" title={a.opinion.reasons.join('\n')}>Opinion · {Math.round(a.opinion.score * 100)}%</span>}
-                  {a.duplicateOf && <span className="tag" title="Same text as another outlet (wire copy). Not counted as independent.">Wire copy</span>}
-                  {a.textFromFeed && <span className="tag" title="The full page couldn't be read, so this uses the feed's description.">Feed text</span>}
-                </div>
-                <div className="cov-title">{a.title}</div>
-                {a.opinion.isOpinion && a.opinion.reasons.length > 0 && <div className="meta-text">Flagged because: {a.opinion.reasons.join('; ')}</div>}
-                <div className="cov-actions">
-                  <button className="btn btn-ghost btn-sm" onClick={() => setReading(reading === a.id ? null : a.id)}>
-                    <Icon name="book" size={14} /> {reading === a.id ? 'Close' : 'Read here'}
-                  </button>
-                  <button className="btn btn-ghost btn-sm" onClick={() => bw().openExternal(a.url)}>
-                    <Icon name="external" size={14} /> Original
-                  </button>
-                </div>
-                {reading === a.id && (
-                  <div className="reader">
-                    {a.text.split('\n').map((p, i) => <p key={i}>{p}</p>)}
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
+          <div className="rail-box">
+            <div className="rail-title">Related stories</div>
+            {d.related.length === 0 ? <p className="meta-text">None right now.</p> : d.related.map((r) => (
+              <button key={r.id} className="rail-link" onClick={() => go({ page: 'home', storyId: r.id })}>
+                <span>{r.title}</span>
+                <span className="meta-text"><Badge kind={r.badge} small /> {ago(r.lastUpdated)}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="rail-box legend">
+            <div className="rail-title">How to read the labels</div>
+            <div><Evidence kind="verified" /> <span className="meta-text">Same value from 2+ independent owners.</span></div>
+            <div><Evidence kind="reported" /> <span className="meta-text">Attributed, one outlet so far.</span></div>
+            <div><Evidence kind="disputed" /> <span className="meta-text">Independent outlets disagree.</span></div>
+            <div><Evidence kind="analysis" /> <span className="meta-text">Local AI interpretation.</span></div>
+            <div><Evidence kind="speculation" /> <span className="meta-text">Hasn't happened. Never a fact.</span></div>
+          </div>
+        </aside>
+      </div>
     </div>
   )
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: 'ok' | 'bad' | 'warn' | 'info' }) {
+function AnalysisPart({ title, text }: { title: string; text?: string }) {
   return (
-    <div className={'stat' + (tone ? ` stat-${tone}` : '')}>
-      <div className="stat-value">{value}</div>
-      <div className="stat-label">{label}</div>
+    <div className="analysis-part">
+      <div className="ap-title">{title}</div>
+      <p>{text ?? 'Not enough information.'}</p>
+    </div>
+  )
+}
+
+function Glance({ n, label, tone }: { n: number; label: string; tone?: 'ok' | 'bad' | 'warn' | 'info' }) {
+  return (
+    <div className={'glance-item' + (tone ? ` t-${tone}` : '')}>
+      <span className="glance-n">{n}</span>
+      <span className="glance-l">{label}</span>
+    </div>
+  )
+}
+
+function Reader({ a }: { a: Art }) {
+  return (
+    <div className="reader">
+      {a.byline && <div className="meta-text">By {a.byline}</div>}
+      {a.text.split('\n').map((p, i) => <p key={i}>{p}</p>)}
+    </div>
+  )
+}
+
+/** Show exactly where a claim came from: each outlet's sentence that contains it. */
+function Investigate({ fact, articles, onRead }: { fact: StoryFact; articles: Art[]; onRead: (id: string) => void }) {
+  const ids = new Set([...fact.sourceIds, ...(fact.conflicts ?? []).flatMap((c) => c.sourceIds)])
+  const rows = articles.filter((a) => ids.has(a.sourceId) && !a.opinion.isOpinion)
+  const needle = fact.text.replace(/^…|…$/g, '').slice(0, 40)
+  return (
+    <div className="investigate">
+      {rows.map((a) => {
+        const sentence = a.text.split(/(?<=[.!?])\s+/).find((x) => x.includes(needle)) ?? a.facts.find((f) => fact.text.includes(f.text) || f.sentence.includes(needle))?.sentence
+        const disagrees = fact.conflicts?.some((c) => c.sourceIds.includes(a.sourceId))
+        return (
+          <div key={a.id} className={'inv-row' + (disagrees ? ' inv-bad' : '')}>
+            <div className="inv-src"><SourceAvatar name={a.sourceName} size={16} /> {a.sourceName} {disagrees ? <Evidence kind="disputed" compact /> : <Evidence kind="reported" compact />}</div>
+            <div className="inv-text">{sentence ?? a.title}</div>
+            <button className="link-btn" onClick={() => onRead(a.id)}>Read article</button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function SourceTable({ articles, facts }: { articles: Art[]; facts: StoryFact[] }) {
+  const sources = [...new Map(articles.map((a) => [a.sourceId, a])).values()]
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr><th>Outlet</th><th>Published</th><th>Type</th><th>Facts reported</th><th>Agrees</th><th>Disputes</th></tr>
+        </thead>
+        <tbody>
+          {sources.map((a) => {
+            const reported = facts.filter((f) => f.sourceIds.includes(a.sourceId)).length
+            const agrees = facts.filter((f) => f.status === 'corroborated' && f.sourceIds.includes(a.sourceId)).length
+            const disputes = facts.filter((f) => f.conflicts?.some((c) => c.sourceIds.includes(a.sourceId))).length
+            return (
+              <tr key={a.sourceId}>
+                <td><span className="src-cell"><SourceAvatar name={a.sourceName} size={20} official={a.official} /> {a.sourceName}</span></td>
+                <td className="meta-text">{clockTime(a.publishedAt)}</td>
+                <td>{a.opinion.isOpinion ? <span className="tag tag-opinion">Opinion</span> : a.duplicateOf ? <span className="tag">Wire copy</span> : a.official ? <span className="tag tag-official">Official</span> : <span className="tag">News</span>}</td>
+                <td className="num">{reported}</td>
+                <td className="num c-ok">{agrees || '–'}</td>
+                <td className="num c-bad">{disputes || '–'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }
