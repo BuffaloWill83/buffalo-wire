@@ -96,7 +96,7 @@ export interface CatchUp {
   rumorChanges: { title: string; status: string }[]; radarCount: number
 }
 export type SavedStory = Story & { at: number }
-export type ThemeMode = 'dark' | 'light' | 'system' | 'black' | 'contrast' | 'dusk' | 'steel' | 'wabash' | 'ember' | 'paper'
+export type ThemeMode = 'dark' | 'light' | 'system' | 'black' | 'contrast' | 'dusk' | 'steel' | 'wabash' | 'ember' | 'paper' | 'coderain'
 export interface CategoryPref {
   name: string
   hidden: boolean

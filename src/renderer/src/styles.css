@@ -884,3 +884,25 @@ input[type='number'] { width: 80px; }
 .setting-row:has(.theme-picker) .setting-control { width: 100%; }
 .theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; width: 100%; }
 .theme-card { width: auto; }
+
+/* ===== Code Rain theme ===== */
+.content.has-rain { container-type: size; position: relative; }
+.rain-wrap { position: sticky; top: 0; height: 100cqh; margin-bottom: -100cqh; pointer-events: none; z-index: 0; overflow: hidden; }
+.content.has-rain > :not(.rain-wrap) { position: relative; z-index: 1; }
+.content.has-rain > .new-pill { position: sticky; z-index: 20; }
+.code-rain { position: absolute; inset: 0; display: block; }
+.code-rain.faint { opacity: 0.11; }
+.code-rain.splash { opacity: 0.32; }
+.splash > .splash-rain { position: absolute; inset: 0; z-index: 0; }
+[data-palette='coderain'] .splash { background-image: none !important; background: #020503; }
+[data-palette='coderain'] .splash::before { background: radial-gradient(ellipse at 50% 45%, rgba(2,5,3,0.2) 0%, rgba(2,5,3,0.85) 70%); z-index: 1; }
+[data-palette='coderain'] .splash > :not(.splash-rain) { z-index: 2; }
+[data-palette='coderain'] .splash-word { color: #c9f5d6; font-family: var(--font-headline); letter-spacing: 0.02em; }
+[data-palette='coderain'] .splash-tag { color: #3ddc84; }
+[data-palette='coderain'] .splash-by { color: #3e6b4b; }
+[data-palette='coderain'] .splash-icon { filter: drop-shadow(0 18px 40px rgba(0,0,0,0.6)) drop-shadow(0 0 26px rgba(61,220,132,0.16)); }
+[data-palette='coderain'] h1, [data-palette='coderain'] h2, [data-palette='coderain'] h3 { letter-spacing: -0.01em; }
+@media (prefers-reduced-motion: reduce) { .code-rain.faint { opacity: 0.07; } }
+/* Long reading stays in the proportional UI font; monospace is for headlines only. */
+[data-palette='coderain'] .summary-list li, [data-palette='coderain'] .reader p, [data-palette='coderain'] .claim-text.quote { font-family: var(--font-ui); }
+[data-palette='coderain'] .lead-headline, [data-palette='coderain'] .article-headline { letter-spacing: -0.02em; }

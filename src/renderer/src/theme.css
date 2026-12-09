@@ -236,3 +236,13 @@
   --glass: rgba(251, 247, 240, 0.62); --glass-strong: rgba(247, 242, 233, 0.76); --glass-base: #efe7da; --glass-base-native: rgba(243, 237, 226, 0.72);
   --ambient-a: rgba(190, 140, 80, 0.14); --ambient-b: rgba(150, 110, 70, 0.08); --image-bg: #ebe1d1;
 }
+/* Code Rain: an original terminal look. Black, phosphor green, monospace headlines.
+   Green is kept muted (no neon glow) so long reading stays comfortable. */
+[data-palette='coderain'] {
+  --bg: #020503; --bg-elev: #040905; --surface: #07100a; --surface-2: #0b170e; --surface-hover: #102014;
+  --line: #12261a; --line-strong: #1c3a26; --text: #c9f5d6; --text-2: #96d9aa; --text-3: #5f9f72; --text-4: #3e6b4b;
+  --amber: #3ddc84; --bronze: #2fb56b; --accent-ink: #011006; --accent-soft: rgba(61, 220, 132, 0.12); --bronze-soft: rgba(47, 181, 107, 0.14);
+  --glass: rgba(8, 26, 14, 0.5); --glass-strong: rgba(4, 16, 8, 0.66); --glass-base: #010402; --glass-base-native: rgba(2, 6, 3, 0.8);
+  --ambient-a: rgba(40, 200, 110, 0.12); --ambient-b: rgba(20, 120, 60, 0.08); --image-bg: #07100a;
+  --font-headline: 'Cascadia Code', Consolas, 'Courier New', monospace;
+}

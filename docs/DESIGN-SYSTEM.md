@@ -144,7 +144,10 @@ Behind the panes there is a very faint bronze and copper ambient light (`--ambie
 ## 12. Themes and motion
 
 - **Themes:** Buffalo Bronze (default), Light, Pure Black, High Contrast, Prairie Dusk, Midnight Steel, Wabash, Ember,
-  Paper, Match Windows. Each is a `[data-palette]` block in `theme.css`; glass is remembered per theme; any accent overrides.
+  Paper, Code Rain, Match Windows. Each is a `[data-palette]` block in `theme.css`; glass is remembered per theme; any accent overrides.
+- Code Rain is an original terminal look: black, muted phosphor green, monospace headlines (body text stays in the UI font),
+  green-tinted glass, and a faint falling-characters canvas (`components/CodeRain.tsx`) on the splash and behind Home only.
+  It runs at about 18 fps, pauses when the window is hidden, and draws one still frame under reduced motion.
   Stampede and Hoofprint palettes are to be added from those projects' colors.
 - **Motion:** View Transitions crossfade page and theme changes (0.28 s); an opened story's photo morphs into the
   article header (`story-photo`, 0.42 s); the intelligence panel slides in and out; "N new stories" pill after a refresh;

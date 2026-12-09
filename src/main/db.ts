@@ -53,7 +53,7 @@ export interface Rumor {
   cues: string[]
 }
 
-export type ThemeMode = 'dark' | 'light' | 'system' | 'black' | 'contrast' | 'dusk' | 'steel' | 'wabash' | 'ember' | 'paper'
+export type ThemeMode = 'dark' | 'light' | 'system' | 'black' | 'contrast' | 'dusk' | 'steel' | 'wabash' | 'ember' | 'paper' | 'coderain'
 
 /** A place the user follows: local feeds, weather alerts (US) and a Home section. */
 export interface Place {

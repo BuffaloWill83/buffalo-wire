@@ -4,6 +4,7 @@ import { ago, bw, errMsg, type AiStatus, type HomeData, type Progress, type Sett
 import { Icon } from './components/Icon'
 import { BrandMark, Splash } from './components/BrandMark'
 import { WeatherPill } from './components/Weather'
+import { CodeRain, useCodeRainActive } from './components/CodeRain'
 import { Welcome } from './pages/Welcome'
 import { IntelPanel } from './components/IntelPanel'
 import { NAV, type Route } from './nav'
@@ -75,6 +76,7 @@ export function App() {
   const [q, setQ] = useState('')
   const [weather, setWeather] = useState<WeatherData | null>(null)
   const [splash, setSplash] = useState(true)
+  const rainOn = useCodeRainActive()
   const [revealing, setRevealing] = useState(false)
   const [setupDone, setSetupDone] = useState<boolean | null>(null)
   const [, tick] = useState(0)
@@ -241,8 +243,9 @@ export function App() {
     )
 
   return (
+    <>
+    {overlay}
     <div className={'shell' + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
-      {overlay}
       <header className="topbar">
         <div className="topbar-brand">
           <BrandMark size={24} />
@@ -308,7 +311,8 @@ export function App() {
           </div>
         </aside>
 
-        <main className="content">
+        <main className={'content' + (rainOn && route.page === 'home' && !route.storyId ? ' has-rain' : '')}>
+          {rainOn && route.page === 'home' && !route.storyId && <div className="rain-wrap"><CodeRain /></div>}
           {newCount > 0 && (
             <button className="new-pill" onClick={showNew}><Icon name="refresh" size={13} /> {newCount} new {newCount === 1 ? 'story' : 'stories'}</button>
           )}
@@ -329,5 +333,6 @@ export function App() {
         )}
       </div>
     </div>
+    </>
   )
 }
