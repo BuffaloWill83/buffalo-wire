@@ -311,8 +311,8 @@ export function App() {
           </div>
         </aside>
 
-        <main className={'content' + (rainOn && route.page === 'home' && !route.storyId ? ' has-rain' : '')}>
-          {rainOn && route.page === 'home' && !route.storyId && <div className="rain-wrap"><CodeRain /></div>}
+        <main className={'content' + (rainOn ? ' has-rain' + (route.storyId ? ' rain-reading' : '') : '')}>
+          {rainOn && <div className="rain-wrap"><CodeRain /></div>}
           {newCount > 0 && (
             <button className="new-pill" onClick={showNew}><Icon name="refresh" size={13} /> {newCount} new {newCount === 1 ? 'story' : 'stories'}</button>
           )}

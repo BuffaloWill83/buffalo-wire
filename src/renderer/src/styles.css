@@ -906,3 +906,6 @@ input[type='number'] { width: 80px; }
 /* Long reading stays in the proportional UI font; monospace is for headlines only. */
 [data-palette='coderain'] .summary-list li, [data-palette='coderain'] .reader p, [data-palette='coderain'] .claim-text.quote { font-family: var(--font-ui); }
 [data-palette='coderain'] .lead-headline, [data-palette='coderain'] .article-headline { letter-spacing: -0.02em; }
+/* Rain runs behind every page; on an open story it drops back further so the article reads cleanly. */
+.code-rain { transition: opacity 0.4s var(--ease); }
+.content.rain-reading .code-rain.faint { opacity: 0.06; }
