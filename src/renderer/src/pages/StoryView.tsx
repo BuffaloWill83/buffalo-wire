@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { StoryFact } from 'truehorn'
-import { ago, bw, clockTime, errMsg, type AiStatus, type Note, type RadarHit, type StoryDetail } from '../api'
+import { ago, bw, clockTime, errMsg, type AiStatus, type Note, type OutletKind, type RadarHit, type StoryDetail } from '../api'
 import type { Go } from '../nav'
 import { Badge, Evidence, RumorStatusPill, StoryBadge } from '../components/Badge'
 import { Kicker, SourceAvatar, StoryImage } from '../components/Bits'
@@ -19,6 +19,14 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   const [feedback, setFeedback] = useState(0)
   const [saved, setSaved] = useState(false)
   const [following, setFollowing] = useState(false)
+  const [readingMode, setReadingMode] = useState(false)
+  useEffect(() => {
+    document.documentElement.classList.toggle('reading', readingMode)
+    if (!readingMode) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setReadingMode(false)
+    window.addEventListener('keydown', onKey)
+    return () => (window.removeEventListener('keydown', onKey), document.documentElement.classList.remove('reading'))
+  }, [readingMode])
   const [radar, setRadar] = useState<RadarHit[]>([])
 
   useEffect(() => {
@@ -108,6 +116,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
       <div className="article-bar">
         <button className="back" onClick={onBack}><Icon name="back" size={16} /> Back</button>
         <span className="grow" />
+        <button className="btn btn-quiet" title="Hide everything but the article (Esc to leave)" onClick={() => setReadingMode(true)}><Icon name="briefing" size={15} /> Reading mode</button>
         <button className={'btn btn-quiet' + (following ? ' on' : '')} title="Get an alert when new details are confirmed or a rumor's status changes" onClick={async () => (await bw().follow(id, !following), setFollowing(!following))}><Icon name="bell" size={15} /> {following ? 'Following' : 'Follow story'}</button>
         <button className={'btn btn-quiet' + (saved ? ' on' : '')} onClick={toggleSave}><Icon name="saved" size={15} /> {saved ? 'Saved' : 'Save'}</button>
         <button className={'icon-btn' + (feedback > 0 ? ' on' : '')} title="More like this" onClick={() => vote(1)}><Icon name="up" size={16} /></button>
@@ -206,6 +215,9 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
                     <span className="tl-src"><SourceAvatar name={a.sourceName} size={16} /> {a.sourceName}</span>
                     <span className="tl-head">{a.title}</span>
                     <span className="tl-tags">
+                      {a.id === byTime[0]?.id && <span className="tag tag-interest">First report</span>}
+                      {a.official && a.id === byTime.find((x) => x.official)?.id && <span className="tag tag-official">Official confirmation</span>}
+                      <span className="tag">{a.kind}</span>
                       {a.opinion.isOpinion && <span className="tag tag-opinion" title={a.opinion.reasons.join('\n')}>Opinion</span>}
                       {a.duplicateOf && <span className="tag" title="Same text as another outlet; not counted as independent">Wire copy</span>}
                       {a.textFromFeed && <span className="tag" title="Full page couldn't be read">Feed text</span>}
@@ -239,6 +251,11 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
           </div>
 
           <div className="rail-box">
+            <div className="rail-title">Source balance</div>
+            <Balance balance={d.balance ?? []} />
+          </div>
+
+          <div className="rail-box">
             <div className="rail-title"><Icon name="radar" size={13} /> Project connections</div>
             {radar.length === 0 ? <p className="meta-text">No monitored project mentions this story.</p> : radar.map((h) => (
               <div key={h.project.id} className="rail-item">
@@ -268,6 +285,29 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
           </div>
         </aside>
       </div>
+    </div>
+  )
+}
+
+const KIND_ORDER: OutletKind[] = ['Official', 'Wire service', 'National', 'International', 'Local', 'Specialist', 'Community']
+
+/** Which kinds of outlets covered the story, so one-sided coverage is easy to spot. */
+function Balance({ balance }: { balance: StoryDetail['balance'] }) {
+  const total = balance.reduce((n, b) => n + b.outlets.length, 0)
+  if (!total) return <p className="meta-text">No outlets yet.</p>
+  const sorted = [...balance].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind))
+  const confirming = balance.filter((b) => b.kind !== 'Community')
+  return (
+    <div className="balance">
+      <div className="balance-bar">
+        {sorted.map((b) => <i key={b.kind} className={'bk-' + KIND_ORDER.indexOf(b.kind)} style={{ flex: b.outlets.length }} title={`${b.kind}: ${b.outlets.join(', ')}`} />)}
+      </div>
+      <ul className="balance-list">
+        {sorted.map((b) => (
+          <li key={b.kind}><i className={'bk-' + KIND_ORDER.indexOf(b.kind)} /><span>{b.kind}</span><span className="meta-text" title={b.outlets.join(', ')}>{b.outlets.length}</span></li>
+        ))}
+      </ul>
+      {confirming.length === 1 && total > 1 && <p className="meta-text warn-text">All coverage so far is from {confirming[0].kind.toLowerCase()} outlets.</p>}
     </div>
   )
 }

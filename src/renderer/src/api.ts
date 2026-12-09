@@ -88,9 +88,15 @@ export interface HomeData {
   opportunities: Opportunity[]
   demo: boolean
   followedIds: string[]
+  places: { place: Place; stories: StoryCard[] }[]
+}
+export type OutletKind = 'Official' | 'Wire service' | 'National' | 'International' | 'Local' | 'Specialist' | 'Community'
+export interface CatchUp {
+  since: number; newStories: StoryCard[]; newCount: number; updatedCount: number; newlyVerified: number
+  rumorChanges: { title: string; status: string }[]; radarCount: number
 }
 export type SavedStory = Story & { at: number }
-export type ThemeMode = 'dark' | 'light' | 'system'
+export type ThemeMode = 'dark' | 'light' | 'system' | 'black' | 'contrast'
 export interface CategoryPref {
   name: string
   hidden: boolean
@@ -113,7 +119,8 @@ export interface WireItem {
 }
 export interface StoryDetail {
   story: Story
-  articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean })[]
+  articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean; kind: OutletKind })[]
+  balance: { kind: OutletKind; outlets: string[] }[]
   note: Note | null
   feedback: number
   saved: boolean
@@ -148,7 +155,7 @@ export interface Settings {
   blockedSources: string[]
   customCategories: CustomCategory[]
   sports: { leagues: string[]; teams: string[] }
-  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean }
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean }
   closeToTray: boolean
   startWithWindows: boolean
   briefings: { morning: string; evening: string }
@@ -156,7 +163,14 @@ export interface Settings {
   backup: { enabled: boolean; keep: number; folder: string | null }
   updateUrl: string
   setupDone: boolean
+  accent: string | null
+  glassByTheme: Partial<Record<ThemeMode, boolean>>
+  density: 'roomy' | 'compact'
+  places: Place[]
+  muteWords: string[]
+  watches: string[]
 }
+export interface Place { id: string; name: string; lat: number | null; lon: number | null; keywords: string[]; country: string; sources: string[] }
 export type FeedHealth = 'ok' | 'failing' | 'error' | 'stale' | 'waiting' | 'off'
 export interface SourceHealthRow { id: string; health: FeedHealth; note: string; newest: number | null }
 export interface WeatherAlert {
@@ -230,7 +244,11 @@ interface Bw {
   follow(id: string, on: boolean): Promise<void>
   followed(): Promise<FollowedRow[]>
   weather(force?: boolean): Promise<WeatherData>
-  geocode(q: string): Promise<{ place: string; lat: number; lon: number }[]>
+  geocode(q: string, anyCountry?: boolean): Promise<{ place: string; lat: number; lon: number; country: string }[]>
+  catchUp(): Promise<CatchUp | null>
+  dismissCatchUp(): Promise<void>
+  addPlace(p: { name: string; lat: number | null; lon: number | null; country: string }): Promise<Settings>
+  removePlace(id: string): Promise<Settings>
   aiSetup(): Promise<boolean>
   backups(): Promise<BackupInfo>
   backupNow(): Promise<string>
@@ -240,7 +258,7 @@ interface Bw {
   installUpdate(): Promise<void>
   brand(): Promise<BrandInfo>
   openBrandFolder(): Promise<string>
-  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update', cb: (payload: unknown) => void): () => void
+  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away', cb: (payload: unknown) => void): () => void
 }
 
 declare global {

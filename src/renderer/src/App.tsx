@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ago, bw, errMsg, type AiStatus, type HomeData, type Progress, type ThemeMode, type WeatherData } from './api'
+import { ago, bw, errMsg, type AiStatus, type HomeData, type Progress, type Settings, type ThemeMode, type WeatherData } from './api'
 import { Icon } from './components/Icon'
 import { BrandMark, Splash } from './components/BrandMark'
 import { WeatherPill } from './components/Weather'
@@ -31,8 +31,25 @@ function applyGlass(on: boolean) {
 
 function applyTheme(mode: ThemeMode) {
   const light = mode === 'light' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
-  document.documentElement.dataset.theme = light ? 'light' : 'dark'
+  const el = document.documentElement
+  el.dataset.theme = light ? 'light' : 'dark'
+  el.dataset.palette = mode === 'black' || mode === 'contrast' ? mode : 'bronze'
   void bw().setTitleBar(light)
+}
+
+/** Theme, accent, glass and density from settings. */
+export function applyLook(s: Settings) {
+  applyTheme(s.theme)
+  applyGlass(s.glassByTheme?.[s.theme] ?? s.glass)
+  const el = document.documentElement
+  if (s.accent) {
+    el.dataset.accent = 'custom'
+    el.style.setProperty('--accent-custom', s.accent)
+  } else {
+    delete el.dataset.accent
+    el.style.removeProperty('--accent-custom')
+  }
+  el.dataset.density = s.density ?? 'roomy'
 }
 
 export function App() {
@@ -59,8 +76,7 @@ export function App() {
 
   useEffect(() => {
     void bw().settings().then((s) => {
-      applyGlass(s.glass)
-      applyTheme(s.theme)
+      applyLook(s)
       setSetupDone(s.setupDone)
       if (s.weather.enabled) void bw().weather().then(setWeather).catch(() => null)
     })
@@ -69,6 +85,8 @@ export function App() {
       applyGlass((e as CustomEvent<boolean>).detail)
       void bw().settings().then((s) => applyTheme(s.theme))
     }
+    const onLook = () => void bw().settings().then(applyLook)
+    window.addEventListener('bw-look', onLook)
     window.addEventListener('bw-glass', onGlass)
     const mq = window.matchMedia('(prefers-color-scheme: light)')
     const onMq = () => void bw().settings().then((s) => s.theme === 'system' && applyTheme('system'))
@@ -103,6 +121,7 @@ export function App() {
       mq.removeEventListener('change', onMq)
       window.removeEventListener('bw-theme', onTheme)
       window.removeEventListener('bw-glass', onGlass)
+      window.removeEventListener('bw-look', onLook)
     }
   }, [go])
 

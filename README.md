@@ -90,12 +90,20 @@ to keep it somewhere else, e.g. `E:\BuffaloWire\data`.
   run is silent so you don't get a burst of old alerts. Each kind can be turned off in Settings.
 - **Briefings:** morning and evening (default 7:00 and 18:00) notifications that open My Briefing.
 - **Start with Windows:** off by default; starts hidden in the tray.
-- **Weather:** National Weather Service forecast and alerts for your place (default Buffalo, NY).
+- **Weather:** National Weather Service forecast and alerts for your place (default Terre Haute, IN; NWS alerts for Vigo County).
 - **Backups:** one copy of the database a day (keeps 7) in `%APPDATA%\Buffalo Wire\backups`.
   Settings → Backups can restore one; the current data is kept as `buffalo-wire.before-restore.db`.
 - **Sources:** paste a site, feed, `r/subreddit`, `github.com/owner/repo` (release notes) or a
   YouTube `@handle` on the Sources page. Reddit and YouTube are *community* sources: they surface
   leads but never count as confirmation. The Health column flags feeds that fail or go quiet.
+- **My Places:** Terre Haute, IN is the default place: Tribune-Star, WTHI News 10, MyWabashValley
+  (WTWO/WAWV), a Google News search for Terre Haute and r/TerreHaute, plus NWS alerts for Vigo County.
+  The local feed addresses could not be tested from the build machine; Sources → Health shows any
+  that fail on the first run. Add more places (any city, state or country) in Settings → My Places.
+- **Reading tools:** themes (Buffalo Bronze, Light, Pure Black, High Contrast, Match Windows) with a
+  custom accent and glass per theme; compact or roomy layout; reading mode on any article (Esc to
+  leave); mute words; saved searches that alert ("Alert me" on Search); "While you were away" after
+  two hours or more away; source balance and a timeline on every story.
 - **Project Radar:** your own projects (BISON, Dead Reckoning, WonderHome, …) start with no
   keywords, so they can't match anything until you add a few on the Project Radar page.
 

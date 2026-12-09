@@ -25,7 +25,7 @@ export function Interests() {
       </header>
       <p className="muted lead-text">Stories matching these move up (or down, for “less”). ▲/▼ on stories also teaches it.</p>
       <form className="row" onSubmit={add}>
-        <input className="grow" placeholder="Topic, place, team, company… e.g. Buffalo Bills" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <input className="grow" placeholder="Topic, place, team, company… e.g. Indianapolis Colts" value={term} onChange={(e) => setTerm(e.target.value)} />
         <select value={weight} onChange={(e) => setWeight(Number(e.target.value))}>
           <option value={2}>Much more</option>
           <option value={1}>More</option>

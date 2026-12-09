@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
-import type { Db, Followed, Project, Rumor, SearchHit, Settings } from './db'
+import type { Db, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
 export interface StoryCard extends Story {
@@ -95,7 +95,7 @@ export interface WeatherData {
 /** A desktop notification to show. `route` is where clicking it goes. */
 export interface AppAlert {
   key: string
-  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds'
+  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds' | 'watches'
   title: string
   body: string
   route: { page: string; storyId?: string }
@@ -131,11 +131,27 @@ export interface HomeData {
   followedIds: string[]
   opportunities: Opportunity[]
   demo: boolean
+  places: { place: Place; stories: StoryCard[] }[]
+}
+
+export type OutletKind = 'Official' | 'Wire service' | 'National' | 'International' | 'Local' | 'Specialist' | 'Community'
+
+/** What changed since the window was last in use. */
+export interface CatchUp {
+  since: number
+  newStories: StoryCard[]
+  newCount: number
+  updatedCount: number
+  newlyVerified: number
+  rumorChanges: { title: string; status: string }[]
+  radarCount: number
 }
 
 export interface StoryDetail {
   story: Story
-  articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean })[]
+  articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean; kind: OutletKind })[]
+  /** Which kinds of outlets covered this story (one count per outlet). */
+  balance: { kind: OutletKind; outlets: string[] }[]
   note: { note: string; model: string; sections: AnalysisSections } | null
   feedback: number
   saved: boolean
@@ -143,6 +159,20 @@ export interface StoryDetail {
   category?: string
   rumor?: Rumor
   followed: boolean
+}
+
+const WIRES = new Set(['Associated Press', 'Reuters', 'Agence France-Presse'])
+const INTERNATIONAL = new Set(['BBC', 'Guardian Media Group', 'Al Jazeera Media Network', 'Deutsche Welle', 'France Médias Monde', 'CBC/Radio-Canada', 'United Nations', 'WHO'])
+const GENERAL = new Set(['World', 'United States', 'Politics', 'Business', 'Finance'])
+export function outletKind(src: Source | undefined): OutletKind {
+  if (!src) return 'National'
+  if (src.community) return 'Community'
+  if (src.official) return 'Official'
+  if (WIRES.has(src.owner)) return 'Wire service'
+  if (src.category === 'Local') return 'Local'
+  if (INTERNATIONAL.has(src.owner)) return 'International'
+  if (src.category && !GENERAL.has(src.category)) return 'Specialist'
+  return 'National'
 }
 
 export interface StoryQuery {
@@ -161,15 +191,15 @@ function demoWeather(place: string): WeatherData {
     error: null,
     alerts: [
       {
-        id: 'demo-lake-effect',
-        event: 'Lake Effect Snow Warning',
-        headline: 'Lake Effect Snow Warning until Thursday 7:00 PM (illustrative sample)',
+        id: 'demo-winter-weather',
+        event: 'Winter Weather Advisory',
+        headline: 'Winter Weather Advisory until Thursday 7:00 PM (illustrative sample)',
         severity: 'Moderate',
         urgency: 'Expected',
         areas: 'Sample County',
         effective: now - 2 * 3600_000,
         ends: now + 30 * 3600_000,
-        description: 'Illustrative sample alert for demo mode. Heavy lake effect snow expected; total accumulations of 1 to 2 feet in the most persistent bands.',
+        description: 'Illustrative sample alert for demo mode. Snow and patchy freezing drizzle expected; total accumulations of 1 to 3 inches.',
         instruction: 'Illustrative sample. Real alerts come from the National Weather Service when online.',
         sender: 'National Weather Service (sample)'
       }
@@ -178,7 +208,7 @@ function demoWeather(place: string): WeatherData {
       place,
       periods: [
         { name: 'Tonight', temperature: 24, unit: 'F', short: 'Snow showers', detail: '', wind: '15 mph WSW', isDaytime: false },
-        { name: 'Thursday', temperature: 29, unit: 'F', short: 'Lake effect snow', detail: '', wind: '20 mph W', isDaytime: true },
+        { name: 'Thursday', temperature: 29, unit: 'F', short: 'Light snow', detail: '', wind: '20 mph W', isDaytime: true },
         { name: 'Thursday Night', temperature: 21, unit: 'F', short: 'Snow showers likely', detail: '', wind: '10 mph W', isDaytime: false },
         { name: 'Friday', temperature: 31, unit: 'F', short: 'Mostly cloudy', detail: '', wind: '5 mph SW', isDaytime: true }
       ]
@@ -278,6 +308,7 @@ export class Service {
     const projects = this.db.listProjects().filter((p) => !p.paused && p.keywords.length)
     const custom = settings.customCategories.find((c) => c.name === q.category)
     const rumorOf = new Map(this.db.listRumors().map((r) => [r.storyId, { status: r.status, reason: r.reason }]))
+    const mute = settings.muteWords.map((w) => w.trim()).filter(Boolean)
     const now = Date.now()
     const categoryOf = (s: Story): string => {
       const counts = new Map<string, number>()
@@ -290,6 +321,7 @@ export class Service {
     return this.db
       .listStories()
       .filter((s) => !s.sourceIds.every((id) => blocked.has(id)))
+      .filter((s) => !mute.length || this.matchKeywords(this.haystack(s), mute).length === 0)
       .filter((s) => !(q.hideOpinion && s.opinionShare >= 0.999))
       .filter((s) => !q.onlyCorroborated || s.badge === 'corroborated')
       .map((s) => {
@@ -331,6 +363,52 @@ export class Service {
       .filter((s) => !q.category || (custom ? this.matchKeywords(this.haystack(s), custom.keywords).length > 0 : s.category === q.category))
       .filter((s) => q.category || !hidden.has(s.category))
       .sort((a, b) => b.rank - a.rank)
+  }
+
+  /** Stories from a place's local outlets or that name the place. */
+  placeStories(place: Place, cards: StoryCard[]): StoryCard[] {
+    const local = new Set(place.sources)
+    const words = [place.name.split(',')[0], ...place.keywords].filter(Boolean)
+    return cards.filter((c) => c.sourceIds.some((id) => local.has(id)) || this.matchKeywords(this.haystack(c), words).length > 0)
+  }
+
+  /** What changed since `since`. */
+  catchUp(since: number): CatchUp {
+    const cards = this.stories({ hideOpinion: this.db.getSettings().hideOpinion })
+    const fresh = cards.filter((c) => c.firstSeen > since)
+    return {
+      since,
+      newStories: fresh.slice(0, 5),
+      newCount: fresh.length,
+      updatedCount: cards.filter((c) => c.firstSeen <= since && c.lastUpdated > since).length,
+      newlyVerified: cards.filter((c) => c.badge === 'corroborated' && c.lastUpdated > since && !(c.rumor && c.rumor.status !== 'confirmed')).length,
+      rumorChanges: this.db.listRumors().filter((r) => r.changedAt > since).slice(0, 5).map((r) => ({ title: r.title, status: r.status })),
+      radarCount: this.radar(cards).filter((h) => h.story.firstSeen > since).length
+    }
+  }
+
+  /** Adds a place: a Google News search feed for it (an aggregator, so it never counts as confirmation). */
+  addPlace(input: { name: string; lat: number | null; lon: number | null; country: string }): Settings {
+    const settings = this.db.getSettings()
+    const id = input.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'place'
+    if (settings.places.some((p) => p.id === id)) return settings
+    const city = input.name.split(',')[0].trim()
+    const srcId = `place-${id}`
+    const q = encodeURIComponent(`"${city}"`)
+    this.db.upsertSource({ id: srcId, name: `${city} (Google News)`, feedUrl: `https://news.google.com/rss/search?q=${q}&hl=en-US&gl=US&ceid=US:en`, owner: 'Google News', category: 'Local', community: true, enabled: true }, 999)
+    const place: Place = { id, name: input.name, lat: input.lat, lon: input.lon, country: input.country, keywords: [city], sources: [srcId] }
+    const next = { ...settings, places: [...settings.places, place] }
+    this.db.saveSettings(next)
+    return next
+  }
+
+  removePlace(id: string): Settings {
+    const settings = this.db.getSettings()
+    const place = settings.places.find((p) => p.id === id)
+    if (place) for (const sid of place.sources.filter((x) => x.startsWith('place-'))) this.db.deleteSource(sid)
+    const next = { ...settings, places: settings.places.filter((p) => p.id !== id) }
+    this.db.saveSettings(next)
+    return next
   }
 
   private haystack(s: Pick<Story, 'title' | 'summary'>): string {
@@ -398,6 +476,7 @@ export class Service {
         outlets: new Set(cards.flatMap((c) => c.sourceIds)).size
       },
       followedIds: this.db.listFollowed().map((f) => f.storyId),
+      places: settings.places.map((place) => ({ place, stories: this.placeStories(place, cards).slice(0, 4) })),
       rumors: this.rumors().filter((r) => !['confirmed', 'debunked', 'unresolved'].includes(r.status) || Date.now() - r.changedAt < 24 * 3600_000).slice(0, 5),
       opportunities: this.opportunities().slice(0, 4),
       demo: this.isDemo
@@ -698,11 +777,22 @@ export class Service {
       const src = this.db.listSources().find((s) => s.id === h.id)
       return { key: h.id + ':' + (src?.lastOk ?? 0), kind: 'feeds', title: `${src?.name ?? h.id} stopped working`, body: h.note, route: { page: 'sources' } }
     }))
+    const watches = settings.watches.map((w) => w.trim()).filter(Boolean)
+    take('watches', cards.flatMap((c) => this.matchKeywords(this.haystack(c), watches).map((w) => ({
+      key: `${w}:${c.id}`, kind: 'watches' as const, title: `Saved search “${w}”`, body: c.title, route: { page: 'home', storyId: c.id }
+    }))))
     if (settings.weather.enabled) {
       const w = await this.weather().catch(() => null)
-      take('weather', (w?.alerts ?? []).filter((a) => a.severity !== 'Minor').map((a) => ({
+      const wx: AppAlert[] = (w?.alerts ?? []).filter((a) => a.severity !== 'Minor').map((a) => ({
         key: a.id, kind: 'weather', title: `${a.event} · ${w!.place}`, body: a.headline, route: { page: 'home' }
-      })))
+      }))
+      // Other US places the user follows (NWS covers the US only).
+      if (!this.demoItems)
+        for (const p of settings.places.filter((p) => p.lat != null && p.lon != null && /united states|^us$|usa/i.test(p.country) && p.name !== settings.weather.place)) {
+          const alerts = await fetchAlerts(p.lat!, p.lon!).catch(() => [])
+          wx.push(...alerts.filter((a) => a.severity !== 'Minor').map((a): AppAlert => ({ key: a.id, kind: 'weather', title: `${a.event} · ${p.name}`, body: a.headline, route: { page: 'home' } })))
+        }
+      take('weather', wx)
     }
     this.db.setMeta('alertsPrimed', '1')
     return out
@@ -769,13 +859,17 @@ export class Service {
     const articles = this.db.getArticles(story.articleIds).map(({ minhash: _m, simhash: _s, ...a }) => ({
       ...a,
       sourceName: sources.get(a.sourceId)?.name ?? a.sourceId,
-      official: !!sources.get(a.sourceId)?.official
+      official: !!sources.get(a.sourceId)?.official,
+      kind: outletKind(sources.get(a.sourceId))
     }))
+    const byKind = new Map<OutletKind, Set<string>>()
+    for (const a of articles) byKind.set(a.kind, (byKind.get(a.kind) ?? new Set()).add(a.sourceName))
+    const balance = [...byKind.entries()].map(([kind, o]) => ({ kind, outlets: [...o] })).sort((a, b) => b.outlets.length - a.outlets.length)
     const n = this.db.getNote(id)
     const category = this.stories({ hideOpinion: false }).find((c) => c.id === id)?.category
     const rumor = this.db.listRumors().find((r) => r.storyId === id)
     const followed = this.db.listFollowed().some((f) => f.storyId === id)
-    return { story, articles, category, rumor, followed, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
+    return { story, articles, balance, category, rumor, followed, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
   }
 
   search(q: string): (SearchHit & { sourceName: string })[] {

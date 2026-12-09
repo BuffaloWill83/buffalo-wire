@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react'
 import { bw, type AiStatus, type Settings, type ThemeMode } from '../api'
+import { PlacesPanel } from '../components/Places'
 import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
 import { AiSetupButton, BackupPanel, PlaceSearch, Row, Switch, UpdatePanel } from '../components/SetupBits'
 import { BrandMark } from '../components/BrandMark'
+
+const THEMES: [ThemeMode, string, [string, string, string]][] = [
+  ['dark', 'Buffalo Bronze', ['#171615', '#2a2825', '#e9a53c']],
+  ['light', 'Light', ['#f4f1ec', '#ffffff', '#b9771a']],
+  ['black', 'Pure Black', ['#000000', '#111111', '#e9a53c']],
+  ['contrast', 'High Contrast', ['#000000', '#ffffff', '#ffc04d']],
+  ['system', 'Match Windows', ['linear-gradient(135deg,#171615 50%,#f4f1ec 50%)', 'transparent', '#e9a53c']]
+]
+const ACCENTS = ['#e9a53c', '#c98b4e', '#d2694a', '#5fa8d3', '#6bbf7a', '#b48ee0']
 
 const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA']]
 
@@ -14,6 +24,8 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
   const [models, setModels] = useState('')
   const [teams, setTeams] = useState('')
   const [exported, setExported] = useState<string | null>(null)
+  const [mute, setMute] = useState('')
+  const [watches, setWatches] = useState('')
   const [info, setInfo] = useState<{ version: string; packaged: boolean; demo: boolean } | null>(null)
 
   useEffect(() => {
@@ -21,6 +33,8 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
       setS(x)
       setModels(x.ai.models.join(', '))
       setTeams(x.sports.teams.join(', '))
+      setMute(x.muteWords.join(', '))
+      setWatches(x.watches.join(', '))
     })
     void bw().aiStatus(true).then(setAi)
     void bw().appInfo().then(setInfo)
@@ -28,8 +42,14 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
 
   if (!s) return <div className="page" />
 
+  const list = (x: string) => x.split(',').map((t) => t.trim()).filter(Boolean)
+  const look = async (next: Settings) => {
+    setS(next)
+    await bw().saveSettings({ ...next, ai: { ...next.ai, models: models.split(',') } })
+    window.dispatchEvent(new Event('bw-look'))
+  }
   const save = async () => {
-    const next = await bw().saveSettings({ ...s, ai: { ...s.ai, models: models.split(',') }, sports: { ...s.sports, teams: teams.split(',').map((t) => t.trim()).filter(Boolean) } })
+    const next = await bw().saveSettings({ ...s, muteWords: list(mute), watches: list(watches), ai: { ...s.ai, models: models.split(',') }, sports: { ...s.sports, teams: list(teams) } })
     setS(next)
     setSaved(true)
     setTimeout(() => setSaved(false), 1800)
@@ -46,32 +66,48 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
 
       <div className="panel">
         <div className="panel-title">Appearance</div>
-        <Row label="Theme" hint="Matte dark is the default. Light mode uses the same layout.">
-          <div className="segmented">
-            {(['dark', 'light', 'system'] as ThemeMode[]).map((m) => (
-              <button
-                key={m}
-                className={s.theme === m ? 'on' : ''}
-                onClick={async () => {
-                  setS({ ...s, theme: m })
-                  await bw().saveSettings({ ...s, theme: m, ai: { ...s.ai, models: models.split(',') } })
-                  window.dispatchEvent(new CustomEvent('bw-theme', { detail: m }))
-                }}
-              >
-                <Icon name={m === 'light' ? 'sun' : m === 'dark' ? 'moon' : 'settings'} size={14} /> {m === 'system' ? 'Match Windows' : m[0].toUpperCase() + m.slice(1)}
+        <Row label="Theme" hint="Glass is remembered separately for each theme.">
+          <div className="theme-picker">
+            {THEMES.map(([m, label, sw]) => (
+              <button key={m} className={'theme-card' + (s.theme === m ? ' on' : '')} onClick={() => look({ ...s, theme: m })}>
+                <span className="theme-swatch" style={{ background: sw[0] }}><i style={{ background: sw[1] }} /><i style={{ background: s.accent ?? sw[2] }} /></span>
+                {label}
               </button>
             ))}
           </div>
         </Row>
+        <Row label="Accent color" hint="Buttons, highlights and the active menu item.">
+          <div className="row">
+            {ACCENTS.map((c) => (
+              <button key={c} className={'accent-dot' + ((s.accent ?? '#e9a53c') === c ? ' on' : '')} style={{ background: c }} title={c} onClick={() => look({ ...s, accent: c === '#e9a53c' ? null : c })} />
+            ))}
+            <label className="accent-dot custom" title="Pick any color">
+              <input type="color" value={s.accent ?? '#e9a53c'} onChange={(e) => look({ ...s, accent: e.target.value })} />
+            </label>
+            {s.accent && <button className="link-btn" onClick={() => look({ ...s, accent: null })}>Reset</button>}
+          </div>
+        </Row>
         <Row label="Glass effect" hint="Frosted, translucent panels. On Windows 11 the desktop shows through, softly blurred. Turn off for solid matte surfaces.">
-          <Switch
-            checked={s.glass}
-            onChange={async (v) => {
-              setS({ ...s, glass: v })
-              await bw().saveSettings({ ...s, glass: v, ai: { ...s.ai, models: models.split(',') } })
-              window.dispatchEvent(new CustomEvent('bw-glass', { detail: v }))
-            }}
-          />
+          <Switch checked={s.glassByTheme?.[s.theme] ?? s.glass} onChange={(v) => look({ ...s, glass: v, glassByTheme: { ...s.glassByTheme, [s.theme]: v } })} />
+        </Row>
+        <Row label="Layout" hint="Compact fits more stories on screen.">
+          <div className="segmented">
+            {(['roomy', 'compact'] as const).map((d) => (
+              <button key={d} className={s.density === d ? 'on' : ''} onClick={() => look({ ...s, density: d })}>{d === 'roomy' ? 'Roomy' : 'Compact'}</button>
+            ))}
+          </div>
+        </Row>
+      </div>
+
+      <PlacesPanel s={s} setS={setS} />
+
+      <div className="panel">
+        <div className="panel-title"><Icon name="block" size={16} /> Mute and saved searches</div>
+        <Row label="Mute words" hint="Stories mentioning any of these are hidden everywhere: spoilers, topics or people you're tired of. Comma-separated.">
+          <input className="wide-input" value={mute} onChange={(e) => setMute(e.target.value)} placeholder="e.g. spoilers, celebrity gossip" />
+        </Row>
+        <Row label="Saved searches" hint="Get an alert when a new story mentions one. Comma-separated. You can also add one from Search.">
+          <input className="wide-input" value={watches} onChange={(e) => setWatches(e.target.value)} placeholder="e.g. Godot 5, Colts playoff" />
         </Row>
       </div>
 
@@ -92,6 +128,7 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
           ['followed', 'Followed stories', 'New confirmed details, or a rumor changing status.'],
           ['weather', 'Weather alerts', 'National Weather Service warnings for your place.'],
           ['briefings', 'Briefings', 'Your morning and evening briefing is ready.'],
+          ['watches', 'Saved searches', 'A new story mentions one of your saved searches.'],
           ['feeds', 'Feed problems', 'A source has failed several times in a row.']
         ] as const).map(([k, label, hint]) => (
           <Row key={k} label={label} hint={hint}><Switch checked={s.notify[k]} onChange={(v) => setS({ ...s, notify: { ...s.notify, [k]: v } })} /></Row>
@@ -143,7 +180,7 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
           </div>
         </Row>
         <Row label="Favorite teams" hint="Their games are listed first. Comma-separated names or abbreviations.">
-          <input className="wide-input" value={teams} onChange={(e) => setTeams(e.target.value)} placeholder="e.g. Bills, Sabres" />
+          <input className="wide-input" value={teams} onChange={(e) => setTeams(e.target.value)} placeholder="e.g. Colts, Pacers, Sycamores" />
         </Row>
       </div>
 

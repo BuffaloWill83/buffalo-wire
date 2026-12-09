@@ -197,8 +197,23 @@ function createWindow(): void {
       win?.hide()
     }
   })
+  // "While you were away": remember when the window was last in use.
+  const away = () => service.db.setMeta('lastSeen', String(Date.now()))
+  win.on('blur', away)
+  win.on('hide', away)
+  win.on('focus', () => {
+    const last = Number(service.db.getMeta('lastSeen') ?? 0)
+    if (last && Date.now() - last > AWAY_MS) {
+      awayFrom = last
+      send('away', null)
+    }
+  })
   win.on('closed', () => (win = null))
 }
+
+const AWAY_MS = 2 * 3600_000
+/** Start of the current "while you were away" window, or null. */
+let awayFrom: number | null = null
 
 app.on('before-quit', () => (quitting = true))
 
@@ -218,6 +233,11 @@ app.whenReady().then(() => {
   service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined)
   if (process.env.BW_DEMO && !db.getSettings().setupDone) db.saveSettings({ ...db.getSettings(), setupDone: !process.env.BW_WELCOME })
   serveBrand()
+  {
+    const last = Number(db.getMeta('lastSeen') ?? 0)
+    if (last && Date.now() - last > AWAY_MS) awayFrom = last
+    if (process.env.BW_DEMO && !process.env.BW_NO_AWAY) awayFrom = Date.now() - 9 * 3600_000
+  }
 
   handle('stories', (q) => service.stories(q as never))
   handle('story', (id: string) => service.story(id))
@@ -270,17 +290,21 @@ app.whenReady().then(() => {
   })
   handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion(), nativeGlass: NATIVE_GLASS, packaged: app.isPackaged, restored }))
   handle('sourceHealth', () => service.sourceHealth())
+  handle('catchUp', () => (awayFrom ? service.catchUp(awayFrom) : null))
+  handle('dismissCatchUp', () => void (awayFrom = null))
+  handle('addPlace', (p: { name: string; lat: number | null; lon: number | null; country: string }) => service.addPlace(p))
+  handle('removePlace', (id: string) => service.removePlace(id))
   handle('addFeed', (input: string, category?: string) => service.addFeed(input, category))
   handle('follow', (id: string, on: boolean) => service.follow(id, on))
   handle('followed', () => service.followed())
   handle('weather', (force?: boolean) => service.weather(!!force))
-  handle('geocode', async (q: string) => {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=us&q=${encodeURIComponent(q)}`, {
+  handle('geocode', async (q: string, anyCountry?: boolean) => {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5${anyCountry ? '' : '&countrycodes=us'}&q=${encodeURIComponent(q)}`, {
       headers: { 'User-Agent': 'BuffaloWire/0.6 (personal news reader)' },
       signal: AbortSignal.timeout(10000)
     })
     if (!r.ok) throw new Error(`Place search failed (HTTP ${r.status})`)
-    return ((await r.json()) as { display_name: string; lat: string; lon: string }[]).map((x) => ({ place: x.display_name.split(',').slice(0, 2).join(',').trim(), lat: Number(x.lat), lon: Number(x.lon) }))
+    return ((await r.json()) as { display_name: string; lat: string; lon: string; address?: { country?: string } }[]).map((x) => ({ place: x.display_name.split(',').slice(0, 2).join(',').trim(), lat: Number(x.lat), lon: Number(x.lon), country: x.address?.country ?? '' }))
   })
   handle('aiSetup', () => {
     const s = db.getSettings()
@@ -335,6 +359,10 @@ app.whenReady().then(() => {
       if (process.env.BW_SCREENSHOT_SCROLL) {
         await win!.webContents.executeJavaScript(`document.querySelector('.content').scrollTop = ${Number(process.env.BW_SCREENSHOT_SCROLL)}`)
         await new Promise((r) => setTimeout(r, 600))
+      }
+      if (process.env.BW_SCREENSHOT_EVAL) {
+        await win!.webContents.executeJavaScript(process.env.BW_SCREENSHOT_EVAL)
+        await new Promise((r) => setTimeout(r, 800))
       }
       if (process.env.BW_SCREENSHOT_THEME) {
         await win!.webContents.executeJavaScript(`document.documentElement.dataset.theme = ${JSON.stringify(process.env.BW_SCREENSHOT_THEME)}`)

@@ -84,7 +84,7 @@ function CustomCats({ list, onSave, go }: { list: CustomCategory[]; onSave: (l: 
   }
   return (
     <div className="panel">
-      {list.length === 0 && <p className="muted small-text">Make a category out of any topic, for example “Buffalo” with keywords Buffalo, Erie County, Niagara.</p>}
+      {list.length === 0 && <p className="muted small-text">Make a category out of any topic, for example “Wabash Valley” with keywords Terre Haute, Vigo County, Wabash.</p>}
       {list.map((c) => (
         <div key={c.name} className="cat-row">
           <button className="cat-name" onClick={() => go({ page: 'categories', category: c.name })}>{c.name}</button>

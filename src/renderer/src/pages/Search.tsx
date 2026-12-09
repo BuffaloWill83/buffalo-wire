@@ -10,6 +10,16 @@ export function Search({ go, initial }: { go: Go; initial: string }) {
   const [q, setQ] = useState(initial)
   const [res, setRes] = useState<UniversalResults | null>(null)
   const [busy, setBusy] = useState(false)
+  const [watches, setWatches] = useState<string[]>([])
+  useEffect(() => void bw().settings().then((x) => setWatches(x.watches)), [])
+  const term = q.trim()
+  const watching = watches.some((w) => w.toLowerCase() === term.toLowerCase())
+  const toggleWatch = async () => {
+    const st = await bw().settings()
+    const next = watching ? st.watches.filter((w) => w.toLowerCase() !== term.toLowerCase()) : [...st.watches, term]
+    await bw().saveSettings({ ...st, watches: next })
+    setWatches(next)
+  }
   const onOpen = (id: string) => go({ page: 'search', query: q, storyId: id })
   const run = async (text: string) => {
     if (!text.trim()) return setRes(null)
@@ -38,6 +48,7 @@ export function Search({ go, initial }: { go: Go; initial: string }) {
         <Icon name="search" />
         <input autoFocus placeholder="Search everything Truehorn has pulled…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
+        {term && <button type="button" className={'btn btn-quiet btn-sm' + (watching ? ' on' : '')} title="Get an alert when a new story mentions this" onClick={toggleWatch}><Icon name="bell" size={14} /> {watching ? 'Alerting' : 'Alert me'}</button>}
       </form>
       {res && total === 0 && <div className="empty"><h3>No matches</h3><p>Try fewer or different words.</p></div>}
 

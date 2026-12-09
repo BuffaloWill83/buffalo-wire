@@ -111,3 +111,48 @@ describe('v0.6: alerts, following, feed health, backups', async () => {
     live.close()
   })
 })
+
+describe('v0.6: places, mute words, catch-up, source balance', async () => {
+  const db = new Db(':memory:')
+  const svc = new Service(db, () => {}, DEMO_ITEMS)
+  await svc.refresh()
+
+  it('defaults to Terre Haute with local outlets and a Home section', () => {
+    const s = db.getSettings()
+    expect(s.weather.place).toBe('Terre Haute, IN')
+    expect(s.places[0].sources).toContain('tribstar')
+    const home = svc.home()
+    expect(home.places[0].stories.some((c) => /Vigo County|Terre Haute/.test(c.title))).toBe(true)
+  })
+
+  it('hides stories with muted words', () => {
+    const before = svc.stories().length
+    db.saveSettings({ ...db.getSettings(), muteWords: ['Raspberry Pi'] })
+    const after = svc.stories()
+    expect(after.length).toBeLessThan(before)
+    expect(after.some((c) => c.title.includes('Raspberry Pi'))).toBe(false)
+    db.saveSettings({ ...db.getSettings(), muteWords: [] })
+  })
+
+  it('summarizes what changed while away', () => {
+    const c = svc.catchUp(Date.now() - 24 * 3600_000)
+    expect(c.newCount).toBeGreaterThan(0)
+    expect(svc.catchUp(Date.now() + 1000).newCount).toBe(0)
+  })
+
+  it('shows which kinds of outlets covered a story', () => {
+    const fed = svc.stories().find((c) => /Federal Reserve/.test(c.title))!
+    const d = svc.story(fed.id)!
+    expect(d.balance.map((b) => b.kind)).toContain('Official')
+  })
+
+  it('adds and removes a place with a search feed that never confirms', () => {
+    const s = svc.addPlace({ name: 'Brazil, Indiana', lat: 39.52, lon: -87.12, country: 'United States' })
+    const p = s.places.find((x) => x.name === 'Brazil, Indiana')!
+    const src = db.listSources().find((x) => x.id === p.sources[0])!
+    expect(src.community).toBe(true)
+    svc.removePlace(p.id)
+    expect(db.getSettings().places.length).toBe(1)
+    expect(db.listSources().some((x) => x.id === src.id)).toBe(false)
+  })
+})

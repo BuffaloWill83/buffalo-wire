@@ -145,3 +145,55 @@
   --glass-base: #f1ede6;
   --glass-base-native: rgba(244, 241, 236, 0.7);
 }
+
+/* Theme palettes (Settings > Appearance > Theme). "Buffalo Bronze" is the default dark look above. */
+[data-palette='black'] {
+  --bg: #000000;
+  --bg-elev: #050505;
+  --surface: #0a0a0a;
+  --surface-2: #111111;
+  --surface-hover: #161616;
+  --line: #1c1c1c;
+  --line-strong: #2a2a2a;
+  --image-bg: #0a0a0a;
+  --glass: rgba(10, 10, 10, 0.5);
+  --glass-strong: rgba(0, 0, 0, 0.62);
+  --glass-base: #000000;
+  --glass-base-native: rgba(0, 0, 0, 0.8);
+  --ambient-a: rgba(184, 131, 79, 0.1);
+  --ambient-b: rgba(197, 109, 58, 0.05);
+}
+[data-palette='contrast'] {
+  --bg: #000000;
+  --bg-elev: #000000;
+  --surface: #0b0b0b;
+  --surface-2: #161616;
+  --surface-hover: #222222;
+  --line: #6b6b6b;
+  --line-strong: #a0a0a0;
+  --text: #ffffff;
+  --text-2: #f0f0f0;
+  --text-3: #d0d0d0;
+  --text-4: #b0b0b0;
+  --amber: #ffc04d;
+  --bronze: #ffc04d;
+  --ok: #5ef08a;
+  --warn: #ffd24d;
+  --bad: #ff6b6b;
+  --glass: rgba(0, 0, 0, 0.82);
+  --glass-strong: rgba(0, 0, 0, 0.9);
+  --glass-edge: rgba(255, 255, 255, 0.4);
+  --glass-edge-top: rgba(255, 255, 255, 0.6);
+  --ambient-a: transparent;
+  --ambient-b: transparent;
+}
+[data-palette='contrast'] :focus-visible { outline: 3px solid #ffc04d; outline-offset: 2px; }
+/* Custom accent: App sets --accent-custom on <html>; soft tints are derived from it. */
+[data-accent='custom'] {
+  --accent: var(--accent-custom);
+  --amber: var(--accent-custom);
+  --bronze: var(--accent-custom);
+  --accent-soft: color-mix(in srgb, var(--accent-custom) 13%, transparent);
+  --bronze-soft: color-mix(in srgb, var(--accent-custom) 15%, transparent);
+  --ambient-a: color-mix(in srgb, var(--accent-custom) 20%, transparent);
+}

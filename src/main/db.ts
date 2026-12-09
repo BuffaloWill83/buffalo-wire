@@ -53,7 +53,26 @@ export interface Rumor {
   cues: string[]
 }
 
-export type ThemeMode = 'dark' | 'light' | 'system'
+export type ThemeMode = 'dark' | 'light' | 'system' | 'black' | 'contrast'
+
+/** A place the user follows: local feeds, weather alerts (US) and a Home section. */
+export interface Place {
+  id: string
+  name: string
+  lat: number | null
+  lon: number | null
+  /** Words that tie a story to this place (city, county, nearby towns). */
+  keywords: string[]
+  country: string
+  /** Source ids that are local to this place. */
+  sources: string[]
+}
+
+export const HOME_PLACE: Place = {
+  id: 'terre-haute', name: 'Terre Haute, IN', lat: 39.4667, lon: -87.4139, country: 'United States',
+  keywords: ['Terre Haute', 'Vigo County', 'Wabash Valley', 'West Terre Haute', 'Indiana State University', 'Rose-Hulman', 'Brazil, Indiana', 'Clay County', 'Sullivan County', 'Parke County'],
+  sources: ['tribstar', 'wthi', 'mywabashvalley', 'gnews-terre-haute', 'r-terrehaute']
+}
 
 export interface CategoryPref {
   name: string
@@ -79,7 +98,7 @@ export interface Settings {
   customCategories: CustomCategory[]
   sports: { leagues: string[]; teams: string[] }
   /** Desktop notifications, by kind. */
-  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean }
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean }
   closeToTray: boolean
   startWithWindows: boolean
   /** "HH:MM" local time, or null for off. */
@@ -90,6 +109,16 @@ export interface Settings {
   updateUrl: string
   /** First-run setup finished. */
   setupDone: boolean
+  /** Custom accent color (#rrggbb) or null for the theme's own. */
+  accent: string | null
+  /** Glass on/off remembered per theme. */
+  glassByTheme: Partial<Record<ThemeMode, boolean>>
+  density: 'roomy' | 'compact'
+  places: Place[]
+  /** Stories mentioning any of these are hidden everywhere. */
+  muteWords: string[]
+  /** Saved searches that alert when a new story matches. */
+  watches: string[]
 }
 
 export interface Followed {
@@ -116,14 +145,20 @@ export const DEFAULT_SETTINGS: Settings = {
   blockedSources: [],
   customCategories: [],
   sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [] },
-  notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true },
+  notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true },
   closeToTray: true,
   startWithWindows: false,
   briefings: { morning: '07:00', evening: '18:00' },
-  weather: { enabled: true, place: 'Buffalo, NY', lat: 42.8864, lon: -78.8784 },
+  weather: { enabled: true, place: 'Terre Haute, IN', lat: 39.4667, lon: -87.4139 },
   backup: { enabled: true, keep: 7, folder: null },
   updateUrl: '',
-  setupDone: false
+  setupDone: false,
+  accent: null,
+  glassByTheme: {},
+  density: 'roomy',
+  places: [HOME_PLACE],
+  muteWords: [],
+  watches: []
 }
 
 export interface SearchHit {

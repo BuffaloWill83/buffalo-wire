@@ -46,7 +46,7 @@ export function PlaceSearch({ s, setS }: { s: Settings; setS: (s: Settings) => v
     <div className="place-search">
       <div className="row">
         <span className="tag tag-interest"><Icon name="pin" size={12} /> {s.weather.place}</span>
-        <input placeholder="Change place, e.g. Amherst, NY" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), void find())} />
+        <input placeholder="Change place, e.g. Brazil, IN" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), void find())} />
         <button className="btn btn-quiet btn-sm" disabled={!q.trim() || busy} onClick={find}>{busy ? 'Searching…' : 'Find'}</button>
       </div>
       {hits.length > 0 && (

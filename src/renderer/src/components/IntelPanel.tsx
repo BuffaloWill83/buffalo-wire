@@ -8,7 +8,13 @@ import { RumorStatusPill } from '../pages/RumorWatch'
 /** Right-hand intelligence panel. Shows only real, computed information. */
 export function IntelPanel({ data, go, onClose, ai, weather }: { data: HomeData | null; go: Go; onClose: () => void; ai: AiStatus | null; weather: WeatherData | null }) {
   const live = data?.live ?? []
-  const radar = data?.radar ?? []
+  // One row per story, listing every project it matches.
+  const radar = [...(data?.radar ?? []).reduce((m, h) => {
+    const r = m.get(h.story.id) ?? { story: h.story, projects: [] as string[], keywords: [] as string[] }
+    r.projects.push(h.project.name)
+    r.keywords.push(...h.matchedKeywords.filter((k) => !r.keywords.includes(k)))
+    return m.set(h.story.id, r)
+  }, new Map<string, { story: NonNullable<HomeData['lead']>; projects: string[]; keywords: string[] }>()).values()]
   const topics = data?.trending ?? []
   const dev = data?.development ?? []
   return (
@@ -43,14 +49,14 @@ export function IntelPanel({ data, go, onClose, ai, weather }: { data: HomeData 
           <p className="intel-empty">No matches for your projects yet.</p>
         ) : (
           radar.slice(0, 4).map((h) => (
-            <button key={h.project.id + h.story.id} className="intel-item" onClick={() => go({ page: 'home', storyId: h.story.id })}>
-              <span className="intel-kicker">{h.project.name}</span>
+            <button key={h.story.id} className="intel-item" onClick={() => go({ page: 'home', storyId: h.story.id })}>
+              <span className="intel-kicker">{h.projects.join(' · ')}</span>
               <span className="intel-item-title">{h.story.title}</span>
-              <span className="meta-text">matched: {h.matchedKeywords.join(', ')}</span>
+              <span className="meta-text">matched: {h.keywords.join(', ')}</span>
             </button>
           ))
         )}
-        {radar.length > 4 && <button className="link-btn" onClick={() => go({ page: 'radar' })}>All {radar.length} matches <Icon name="chevronRight" size={13} /></button>}
+        {radar.length > 4 && <button className="link-btn" onClick={() => go({ page: 'radar' })}>All {radar.length} stories <Icon name="chevronRight" size={13} /></button>}
       </section>
 
       <section className="intel-sec">

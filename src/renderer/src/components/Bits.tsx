@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ago, hueFor, type StoryCard } from '../api'
+import { useEffect, useState } from 'react'
+import { ago, bw, hueFor, type StoryCard } from '../api'
 import type { Story } from 'truehorn'
 import { Badge, StoryBadge } from './Badge'
 import { Icon } from './Icon'
@@ -17,9 +17,41 @@ export function initialsFor(name: string): string {
   return use.slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 }
 
+// Outlet favicons come straight from each outlet's own site (no third-party icon service).
+let siteMap: Promise<Map<string, string>> | null = null
+const SECOND_LEVEL = /^(co|com|org|net|gov|ac)\.[a-z]{2}$/
+export function siteFor(feedUrl: string): string | null {
+  try {
+    const host = new URL(feedUrl).hostname
+    const parts = host.split('.')
+    const keep = SECOND_LEVEL.test(parts.slice(-2).join('.')) ? 3 : 2
+    return parts.slice(-keep).join('.')
+  } catch {
+    return null
+  }
+}
+function useFavicon(name: string): string | null {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!siteMap) siteMap = bw().sources().then((rows) => new Map(rows.flatMap((r) => { const s = siteFor(r.feedUrl); return s && !/demo\.test$/.test(s) ? [[r.name, s] as [string, string]] : [] }))).catch(() => new Map())
+    let live = true
+    void siteMap.then((m) => live && setUrl(m.has(name) ? `https://www.${m.get(name)!.replace(/^www\./, '')}/favicon.ico` : null))
+    return () => void (live = false)
+  }, [name])
+  return url
+}
+
 export function SourceAvatar({ name, size = 22, official }: { name: string; size?: number; official?: boolean }) {
   const initials = initialsFor(name)
   const h = hueFor(name)
+  const icon = useFavicon(name)
+  const [broken, setBroken] = useState(false)
+  if (icon && !broken)
+    return (
+      <span className={'avatar has-icon' + (official ? ' avatar-official' : '')} title={name + (official ? ' (official source)' : '')} style={{ width: size, height: size }}>
+        <img src={icon} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+      </span>
+    )
   return (
     <span
       className={'avatar' + (official ? ' avatar-official' : '')}

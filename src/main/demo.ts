@@ -5,6 +5,14 @@ import type { FeedItem } from 'truehorn'
 const h = (n: number) => Date.now() - n * 3600_000
 
 export const DEMO_ITEMS: FeedItem[] = [
+  { sourceId: 'tribstar', url: 'https://demo.test/tribstar/warming-centers', title: 'Vigo County opens warming centers ahead of cold snap', publishedAt: h(3.5), categories: [],
+    description: `Vigo County will open three warming centers in Terre Haute on Wednesday as overnight lows drop near 10 degrees, the county emergency management agency said.
+The centers will stay open from 6 p.m. to 8 a.m. through Sunday.
+"Nobody should have to ride out this cold in a car or a tent," said agency director Sam Ortiz.` },
+  { sourceId: 'mywabashvalley', url: 'https://demo.test/mywabashvalley/warming', title: 'Terre Haute warming centers to open Wednesday as temperatures fall', publishedAt: h(2.2), categories: [],
+    description: `Three warming centers in Terre Haute will open Wednesday at 6 p.m., Vigo County emergency management said.
+Overnight lows are forecast near 10 degrees through the weekend.
+The centers will stay open through Sunday.` },
   { sourceId: 'bbc-world', url: 'https://demo.test/bbc/riverton-floods', title: 'Flash floods kill 12 in Riverton', publishedAt: h(5), categories: [],
     description: `Flash floods in the town of Riverton killed 12 people on Monday, the state emergency office said.
 Rescue crews pulled 40 residents from flooded homes overnight, and 3,000 homes lost power.

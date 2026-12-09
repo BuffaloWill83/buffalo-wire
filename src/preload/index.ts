@@ -46,7 +46,11 @@ const api = {
   follow: (id: string, on: boolean) => invoke('follow', id, on),
   followed: () => invoke('followed'),
   weather: (force?: boolean) => invoke('weather', force),
-  geocode: (q: string) => invoke('geocode', q),
+  geocode: (q: string, anyCountry?: boolean) => invoke('geocode', q, anyCountry),
+  catchUp: () => invoke('catchUp'),
+  dismissCatchUp: () => invoke('dismissCatchUp'),
+  addPlace: (p: unknown) => invoke('addPlace', p),
+  removePlace: (id: string) => invoke('removePlace', id),
   aiSetup: () => invoke('aiSetup'),
   backups: () => invoke('backups'),
   backupNow: () => invoke('backupNow'),
@@ -56,7 +60,7 @@ const api = {
   installUpdate: () => invoke('installUpdate'),
   brand: () => invoke('brand'),
   openBrandFolder: () => invoke('openBrandFolder'),
-  on: (channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update', cb: (payload: unknown) => void) => {
+  on: (channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away', cb: (payload: unknown) => void) => {
     const fn = (_e: unknown, p: unknown) => cb(p)
     ipcRenderer.on(channel, fn)
     return () => ipcRenderer.removeListener(channel, fn)

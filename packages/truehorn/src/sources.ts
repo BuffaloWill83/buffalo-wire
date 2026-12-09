@@ -5,7 +5,7 @@
 import type { Source } from './types'
 
 /** Bump when DEFAULT_SOURCES gains entries so existing installs pick them up. */
-export const SOURCES_VERSION = 2
+export const SOURCES_VERSION = 3
 
 export const DEFAULT_SOURCES: Source[] = [
   { id: 'ap', name: 'AP News', feedUrl: 'https://apnews.com/index.rss', owner: 'Associated Press', category: 'World' },
@@ -38,11 +38,12 @@ export const DEFAULT_SOURCES: Source[] = [
   { id: 'spacecom', name: 'Space.com', feedUrl: 'https://www.space.com/feeds/all', owner: 'Future plc', category: 'Space' },
   { id: 'espn', name: 'ESPN', feedUrl: 'https://www.espn.com/espn/rss/news', owner: 'Disney', category: 'Sports' },
   { id: 'arxiv-ai', name: 'arXiv: AI papers', feedUrl: 'https://rss.arxiv.org/rss/cs.AI', owner: 'arXiv', category: 'Artificial Intelligence', enabled: false },
-  // Buffalo local news
-  { id: 'wgrz', name: 'WGRZ Buffalo', feedUrl: 'https://www.wgrz.com/feeds/syndication/rss/news', owner: 'Tegna', category: 'Local' },
-  { id: 'wivb', name: 'News 4 Buffalo (WIVB)', feedUrl: 'https://www.wivb.com/feed/', owner: 'Nexstar', category: 'Local' },
-  { id: 'buffalo-rising', name: 'Buffalo Rising', feedUrl: 'https://www.buffalorising.com/feed/', owner: 'Buffalo Rising', category: 'Local' },
-  { id: 'investigative-post', name: 'Investigative Post', feedUrl: 'https://www.investigativepost.org/feed/', owner: 'Investigative Post', category: 'Local' },
+  // Terre Haute / Wabash Valley local news. Feed addresses follow each site's platform pattern but were not
+  // checked against the live sites from the build machine; Sources > Health flags any that fail.
+  { id: 'tribstar', name: 'Tribune-Star', feedUrl: 'https://www.tribstar.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc', owner: 'CNHI', category: 'Local' },
+  { id: 'wthi', name: 'WTHI News 10', feedUrl: 'https://www.wthitv.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc', owner: 'Allen Media', category: 'Local' },
+  { id: 'mywabashvalley', name: 'MyWabashValley (WTWO/WAWV)', feedUrl: 'https://www.mywabashvalley.com/feed/', owner: 'Nexstar', category: 'Local' },
+  { id: 'gnews-terre-haute', name: 'Terre Haute (Google News)', feedUrl: 'https://news.google.com/rss/search?q=%22Terre%20Haute%22&hl=en-US&gl=US&ceid=US:en', owner: 'Google News', category: 'Local', community: true },
   // Release feeds straight from the projects (GitHub)
   { id: 'gh-ollama', name: 'Ollama releases', feedUrl: 'https://github.com/ollama/ollama/releases.atom', owner: 'Ollama', category: 'Artificial Intelligence' },
   { id: 'gh-llamacpp', name: 'llama.cpp releases', feedUrl: 'https://github.com/ggml-org/llama.cpp/releases.atom', owner: 'ggml', category: 'Artificial Intelligence', enabled: false },
@@ -56,7 +57,7 @@ export const DEFAULT_SOURCES: Source[] = [
   { id: 'r-raspberrypi', name: 'r/raspberry_pi', feedUrl: 'https://www.reddit.com/r/raspberry_pi/top/.rss?t=day', owner: 'Reddit', category: 'Electronics', community: true },
   { id: 'r-gamedev', name: 'r/gamedev', feedUrl: 'https://www.reddit.com/r/gamedev/top/.rss?t=day', owner: 'Reddit', category: 'Game Development', community: true },
   { id: 'r-reverse', name: 'r/ReverseEngineering', feedUrl: 'https://www.reddit.com/r/ReverseEngineering/top/.rss?t=week', owner: 'Reddit', category: 'Software Development', community: true },
-  { id: 'r-buffalo', name: 'r/Buffalo', feedUrl: 'https://www.reddit.com/r/Buffalo/top/.rss?t=day', owner: 'Reddit', category: 'Local', community: true },
+  { id: 'r-terrehaute', name: 'r/TerreHaute', feedUrl: 'https://www.reddit.com/r/TerreHaute/top/.rss?t=day', owner: 'Reddit', category: 'Local', community: true },
   // Primary / official sources
   { id: 'un', name: 'UN News', feedUrl: 'https://news.un.org/feed/subscribe/en/news/all/rss.xml', owner: 'United Nations', category: 'World', official: true },
   { id: 'who', name: 'World Health Organization', feedUrl: 'https://www.who.int/rss-feeds/news-english.xml', owner: 'WHO', category: 'Health', official: true },

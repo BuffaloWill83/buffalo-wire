@@ -6,7 +6,7 @@ describe('NWS weather parsing', () => {
   it('parses alerts and sorts by severity', () => {
     const alerts = parseAlerts({
       features: [
-        { properties: { id: 'a', event: 'Wind Advisory', headline: 'Wind Advisory until 6 PM', severity: 'Moderate', effective: '2026-12-09T10:00:00-05:00', ends: '2026-12-09T18:00:00-05:00', areaDesc: 'Erie' } },
+        { properties: { id: 'a', event: 'Wind Advisory', headline: 'Wind Advisory until 6 PM', severity: 'Moderate', effective: '2026-12-09T10:00:00-05:00', ends: '2026-12-09T18:00:00-05:00', areaDesc: 'Vigo' } },
         { properties: { id: 'b', event: 'Lake Effect Snow Warning', headline: 'Lake Effect Snow Warning', severity: 'Severe', instruction: 'Avoid travel.' } }
       ]
     })
@@ -20,10 +20,10 @@ describe('NWS weather parsing', () => {
   })
   it('parses a forecast', () => {
     const f = parseForecast(
-      { properties: { relativeLocation: { properties: { city: 'Buffalo', state: 'NY' } } } },
+      { properties: { relativeLocation: { properties: { city: 'Terre Haute', state: 'IN' } } } },
       { properties: { periods: [{ name: 'Tonight', temperature: 24, temperatureUnit: 'F', shortForecast: 'Snow Showers', windSpeed: '15 mph', windDirection: 'W', isDaytime: false }] } }
     )
-    expect(f.place).toBe('Buffalo, NY')
+    expect(f.place).toBe('Terre Haute, IN')
     expect(f.periods[0]).toMatchObject({ name: 'Tonight', temperature: 24, short: 'Snow Showers', wind: '15 mph W' })
   })
 })
