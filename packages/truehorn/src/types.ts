@@ -9,6 +9,8 @@ export interface Source {
   /** Category label shown in the UI. */
   category?: string
   enabled?: boolean
+  /** Forum, Reddit or video channel: useful leads, but never counted as independent confirmation. */
+  community?: boolean
 }
 
 export interface FeedItem {

@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from 'react'
+import { bw, type BrandAsset, type BrandInfo } from '../api'
+import { Logo } from './Icon'
+
+let cached: Promise<BrandInfo> | null = null
+export const brandInfo = (fresh = false): Promise<BrandInfo> => {
+  if (!cached || fresh) cached = bw().brand().catch(() => ({ splash: null, logo: null, folder: '' }))
+  return cached
+}
+
+function LottieMark({ url, size, loop }: { url: string; size: number; loop: boolean }) {
+  const el = useRef<HTMLDivElement>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let anim: { destroy(): void } | null = null
+    let dead = false
+    void (async () => {
+      try {
+        const [{ default: lottie }, data] = await Promise.all([import('lottie-web/build/player/lottie_light'), fetch(url).then((r) => r.json())])
+        if (dead || !el.current) return
+        anim = lottie.loadAnimation({ container: el.current, renderer: 'svg', loop, autoplay: true, animationData: data })
+      } catch {
+        if (!dead) setFailed(true)
+      }
+    })()
+    return () => {
+      dead = true
+      anim?.destroy()
+    }
+  }, [url, loop])
+  if (failed) return <Logo size={size} />
+  return <div ref={el} className="brand-lottie" style={{ width: size, height: size }} />
+}
+
+/** Renders a brand asset (video, image or Lottie), falling back to the built-in logo. */
+export function AssetMark({ asset, size, loop = true, onEnd }: { asset: BrandAsset | null; size: number; loop?: boolean; onEnd?: () => void }) {
+  const [broken, setBroken] = useState(false)
+  if (!asset || broken) return <Logo size={size} />
+  if (asset.kind === 'video')
+    return <video className="brand-media" src={asset.url} width={size} height={size} autoPlay muted playsInline loop={loop} onEnded={onEnd} onError={() => setBroken(true)} />
+  if (asset.kind === 'lottie') return <LottieMark url={asset.url} size={size} loop={loop} />
+  return <img className="brand-media" src={asset.url} width={size} height={size} alt="Buffalo Studios" onError={() => setBroken(true)} />
+}
+
+/** The Buffalo Studios logo slot (title bar, About). */
+export function BrandMark({ size = 28, slot = 'logo' }: { size?: number; slot?: 'logo' | 'splash' }) {
+  const [info, setInfo] = useState<BrandInfo | null>(null)
+  useEffect(() => void brandInfo().then(setInfo), [])
+  return <AssetMark asset={info ? info[slot] : null} size={size} />
+}
+
+/** Startup screen: plays the animated logo once (max 4 s), or a short draw-on of the built-in mark. */
+export function Splash({ onDone }: { onDone: () => void }) {
+  const [info, setInfo] = useState<BrandInfo | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  useEffect(() => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    void brandInfo().then(setInfo)
+    const finish = () => {
+      setLeaving(true)
+      setTimeout(onDone, 350)
+    }
+    const t = setTimeout(finish, reduce ? 300 : 2600)
+    const max = setTimeout(finish, 4000)
+    return () => (clearTimeout(t), clearTimeout(max))
+  }, [onDone])
+  return (
+    <div className={'splash' + (leaving ? ' leaving' : '')} aria-hidden>
+      <div className="splash-mark">
+        {info?.splash ? <AssetMark asset={info.splash} size={160} loop={false} /> : <span className="splash-draw"><Logo size={120} /></span>}
+      </div>
+      <div className="splash-word">Buffalo Wire</div>
+      <div className="splash-tag">Beyond the Headlines</div>
+      <div className="splash-by">Buffalo Studios</div>
+    </div>
+  )
+}

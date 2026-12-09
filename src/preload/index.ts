@@ -41,7 +41,22 @@ const api = {
   universalSearch: (q: string) => invoke('universalSearch', q),
   exportData: () => invoke('exportData'),
   setTitleBar: (light: boolean) => invoke('setTitleBar', light),
-  on: (channel: 'progress' | 'refreshed' | 'error', cb: (payload: unknown) => void) => {
+  sourceHealth: () => invoke('sourceHealth'),
+  addFeed: (input: string, category?: string) => invoke('addFeed', input, category),
+  follow: (id: string, on: boolean) => invoke('follow', id, on),
+  followed: () => invoke('followed'),
+  weather: (force?: boolean) => invoke('weather', force),
+  geocode: (q: string) => invoke('geocode', q),
+  aiSetup: () => invoke('aiSetup'),
+  backups: () => invoke('backups'),
+  backupNow: () => invoke('backupNow'),
+  openBackups: () => invoke('openBackups'),
+  restoreBackup: () => invoke('restoreBackup'),
+  checkUpdates: () => invoke('checkUpdates'),
+  installUpdate: () => invoke('installUpdate'),
+  brand: () => invoke('brand'),
+  openBrandFolder: () => invoke('openBrandFolder'),
+  on: (channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update', cb: (payload: unknown) => void) => {
     const fn = (_e: unknown, p: unknown) => cb(p)
     ipcRenderer.on(channel, fn)
     return () => ipcRenderer.removeListener(channel, fn)

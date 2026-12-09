@@ -1,7 +1,7 @@
 {
   "name": "buffalo-wire",
   "productName": "Buffalo Wire",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "description": "Personal, facts-first news reader. Pulls RSS, extracts articles, filters opinion, summarizes, and cross-checks facts across outlets.",
   "main": "./out/main/index.js",
   "private": true,
@@ -14,12 +14,14 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "dist": "electron-vite build && electron-builder --win --x64",
-    "dist:dir": "electron-vite build && electron-builder --win --x64 --dir"
+    "dist": "electron-vite build && electron-builder --win --x64 --publish never",
+    "dist:dir": "electron-vite build && electron-builder --win --x64 --dir --publish never"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
+    "electron-updater": "^6.8.11",
     "linkedom": "^0.18.15",
+    "lottie-web": "^5.13.0",
     "rss-parser": "^3.13.0"
   },
   "devDependencies": {
@@ -56,13 +58,32 @@
       "icon": "build/icon.ico"
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "runAfterFinish": true,
       "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Buffalo Wire",
       "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico"
-    }
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false
+    },
+    "extraResources": [
+      {
+        "from": "brand",
+        "to": "brand"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://example.invalid/buffalo-wire/"
+      }
+    ]
   },
   "overrides": {
     "rolldown": "1.4.0"

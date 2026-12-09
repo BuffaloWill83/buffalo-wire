@@ -1,6 +1,11 @@
 // App logic between the database, the Truehorn pipeline and the UI. No Electron imports here.
 
 import {
+  fetchAlerts,
+  fetchForecast,
+  type Forecast,
+  type WeatherAlert,
+  resolveFeedInput,
   findDeadline,
   LEAGUES,
   fetchScoreboard,
@@ -14,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
-import type { Db, Project, Rumor, SearchHit, Settings } from './db'
+import type { Db, Followed, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
 export interface StoryCard extends Story {
@@ -69,6 +74,38 @@ export interface UniversalResults {
   rumors: Rumor[]
 }
 
+export type FeedHealth = 'ok' | 'failing' | 'error' | 'stale' | 'waiting' | 'off'
+
+export interface SourceHealthRow {
+  id: string
+  health: FeedHealth
+  note: string
+  newest: number | null
+}
+
+export interface WeatherData {
+  place: string
+  alerts: WeatherAlert[]
+  forecast: Forecast | null
+  error: string | null
+  illustrative: boolean
+  updated: number
+}
+
+/** A desktop notification to show. `route` is where clicking it goes. */
+export interface AppAlert {
+  key: string
+  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds'
+  title: string
+  body: string
+  route: { page: string; storyId?: string }
+}
+
+export interface FollowedRow extends Followed {
+  live: boolean
+  current: StoryCard | null
+}
+
 export interface RadarHit {
   project: Pick<Project, 'id' | 'name'>
   story: StoryCard
@@ -91,6 +128,7 @@ export interface HomeData {
   breaking: StoryCard[]
   totals: { stories: number; corroborated: number; conflicting: number; outlets: number }
   rumors: (Rumor & { live: boolean; sourceNames: string[] })[]
+  followedIds: string[]
   opportunities: Opportunity[]
   demo: boolean
 }
@@ -104,12 +142,48 @@ export interface StoryDetail {
   related: { id: string; title: string; badge: Story['badge']; lastUpdated: number }[]
   category?: string
   rumor?: Rumor
+  followed: boolean
 }
 
 export interface StoryQuery {
   hideOpinion?: boolean
   onlyCorroborated?: boolean
   category?: string
+}
+
+/** Made-up weather for demo mode only, labeled Illustrative in the UI. */
+function demoWeather(place: string): WeatherData {
+  const now = Date.now()
+  return {
+    place,
+    illustrative: true,
+    updated: now,
+    error: null,
+    alerts: [
+      {
+        id: 'demo-lake-effect',
+        event: 'Lake Effect Snow Warning',
+        headline: 'Lake Effect Snow Warning until Thursday 7:00 PM (illustrative sample)',
+        severity: 'Moderate',
+        urgency: 'Expected',
+        areas: 'Sample County',
+        effective: now - 2 * 3600_000,
+        ends: now + 30 * 3600_000,
+        description: 'Illustrative sample alert for demo mode. Heavy lake effect snow expected; total accumulations of 1 to 2 feet in the most persistent bands.',
+        instruction: 'Illustrative sample. Real alerts come from the National Weather Service when online.',
+        sender: 'National Weather Service (sample)'
+      }
+    ],
+    forecast: {
+      place,
+      periods: [
+        { name: 'Tonight', temperature: 24, unit: 'F', short: 'Snow showers', detail: '', wind: '15 mph WSW', isDaytime: false },
+        { name: 'Thursday', temperature: 29, unit: 'F', short: 'Lake effect snow', detail: '', wind: '20 mph W', isDaytime: true },
+        { name: 'Thursday Night', temperature: 21, unit: 'F', short: 'Snow showers likely', detail: '', wind: '10 mph W', isDaytime: false },
+        { name: 'Friday', temperature: 31, unit: 'F', short: 'Mostly cloudy', detail: '', wind: '5 mph SW', isDaytime: true }
+      ]
+    }
+  }
 }
 
 /** Made-up games for demo mode only, with fictional teams, labeled Illustrative in the UI. */
@@ -323,6 +397,7 @@ export class Service {
         conflicting: cards.filter((c) => c.badge === 'conflicting').length,
         outlets: new Set(cards.flatMap((c) => c.sourceIds)).size
       },
+      followedIds: this.db.listFollowed().map((f) => f.storyId),
       rumors: this.rumors().filter((r) => !['confirmed', 'debunked', 'unresolved'].includes(r.status) || Date.now() - r.changedAt < 24 * 3600_000).slice(0, 5),
       opportunities: this.opportunities().slice(0, 4),
       demo: this.isDemo
@@ -484,6 +559,165 @@ export class Service {
     return this.db.exportAll()
   }
 
+  // ---------------- Feed health ----------------
+
+  sourceHealth(now = Date.now()): SourceHealthRow[] {
+    const newest = this.db.newestBySource()
+    const blocked = new Set(this.db.getSettings().blockedSources)
+    return this.db.listSources().map((s) => {
+      const n = newest.get(s.id) ?? null
+      const staleDays = s.community ? 14 : 7
+      let health: FeedHealth = 'ok'
+      let note = n ? `newest item ${Math.round((now - n) / 3600_000)}h old` : 'no items yet'
+      if (!s.enabled || blocked.has(s.id)) [health, note] = ['off', blocked.has(s.id) ? 'blocked' : 'turned off']
+      else if (s.failCount >= 3) [health, note] = ['failing', `failed ${s.failCount} times in a row: ${s.lastError ?? ''}`]
+      else if (s.failCount > 0) [health, note] = ['error', s.lastError ?? 'last check failed']
+      else if (!s.lastOk) [health, note] = ['waiting', 'not checked yet']
+      else if (n && now - n > staleDays * 86400_000) [health, note] = ['stale', `nothing new in ${Math.round((now - n) / 86400_000)} days`]
+      else if (!n && s.lastOk && now - s.lastOk < 86400_000) [health, note] = ['ok', 'reachable; no recent items']
+      return { id: s.id, health, note, newest: n }
+    })
+  }
+
+  async addFeed(input: string, category?: string): Promise<Source> {
+    const r = await resolveFeedInput(input)
+    const id = r.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'src-' + Date.now()
+    if (this.db.listSources().some((s) => s.feedUrl === r.feedUrl)) throw new Error('You already have that feed')
+    const src: Source = { id, name: r.name, feedUrl: r.feedUrl, owner: r.owner, community: r.community, category: category || r.category || 'Technology', enabled: true }
+    this.db.upsertSource(src)
+    return src
+  }
+
+  // ---------------- Follow a story ----------------
+
+  private findCurrent(f: Pick<Followed, 'storyId' | 'articleIds'>, cards: StoryCard[]): StoryCard | null {
+    return cards.find((c) => c.id === f.storyId) ?? cards.find((c) => c.articleIds.some((a) => f.articleIds.includes(a))) ?? null
+  }
+
+  follow(storyId: string, on: boolean): void {
+    if (!on) return this.db.unfollow(storyId)
+    const s = this.db.getStory(storyId)
+    if (!s) throw new Error('Story not found')
+    const rumor = this.db.listRumors().find((r) => r.storyId === storyId)
+    this.db.saveFollowed({
+      storyId,
+      title: s.title,
+      articleIds: s.articleIds,
+      knownFacts: s.facts.filter((f) => f.status === 'corroborated').map((f) => f.text),
+      rumorStatus: rumor?.status ?? null,
+      followedAt: Date.now(),
+      lastNews: null
+    })
+  }
+
+  followed(): FollowedRow[] {
+    const cards = this.stories({ hideOpinion: false })
+    return this.db
+      .listFollowed()
+      .map((f) => {
+        const current = this.findCurrent(f, cards)
+        return { ...f, live: !!current, current }
+      })
+      .sort((a, b) => (b.lastNews ?? b.followedAt) - (a.lastNews ?? a.followedAt))
+  }
+
+  // ---------------- Weather (NWS) ----------------
+
+  private weatherCache: WeatherData | null = null
+
+  async weather(force = false): Promise<WeatherData | null> {
+    const w = this.db.getSettings().weather
+    if (!w.enabled) return null
+    if (this.demoItems) return demoWeather(w.place)
+    if (!force && this.weatherCache && this.weatherCache.place === w.place && Date.now() - this.weatherCache.updated < 15 * 60_000) return this.weatherCache
+    const [alerts, forecast] = await Promise.allSettled([fetchAlerts(w.lat, w.lon), fetchForecast(w.lat, w.lon)])
+    const err = [alerts, forecast].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
+    this.weatherCache = {
+      place: w.place,
+      alerts: alerts.status === 'fulfilled' ? alerts.value : this.weatherCache?.alerts ?? [],
+      forecast: forecast.status === 'fulfilled' ? forecast.value : this.weatherCache?.forecast ?? null,
+      error: err ? String(err.reason instanceof Error ? err.reason.message : err.reason) : null,
+      illustrative: false,
+      updated: Date.now()
+    }
+    return this.weatherCache
+  }
+
+  // ---------------- Alerts ----------------
+
+  private notified(kind: string): Set<string> {
+    return new Set(JSON.parse(this.db.getMeta('notified:' + kind) ?? '[]') as string[])
+  }
+
+  private markNotified(kind: string, keys: Iterable<string>): void {
+    const all = [...this.notified(kind), ...keys]
+    this.db.setMeta('notified:' + kind, JSON.stringify(all.slice(-600)))
+  }
+
+  /**
+   * What's new since the last check: breaking stories, Project Radar matches, new confirmed details
+   * on followed stories, new weather alerts and feeds that stopped working. The first call only
+   * records the current state, so a fresh install doesn't fire a burst of old alerts.
+   */
+  async collectAlerts(): Promise<AppAlert[]> {
+    const settings = this.db.getSettings()
+    const primed = this.db.getMeta('alertsPrimed') === '1'
+    const out: AppAlert[] = []
+    const cards = this.stories({ hideOpinion: true })
+    const take = (kind: AppAlert['kind'], items: AppAlert[]) => {
+      const seen = this.notified(kind)
+      const fresh = items.filter((a) => !seen.has(a.key))
+      this.markNotified(kind, fresh.map((a) => a.key))
+      if (primed && settings.notify[kind]) out.push(...fresh)
+    }
+    take('breaking', cards.filter((c) => c.breaking && !(c.rumor && c.rumor.status !== 'confirmed')).map((c) => ({
+      key: c.id, kind: 'breaking', title: 'Breaking: ' + c.title, body: `${c.independentOutlets} independent outlets · ${c.summary[0] ?? ''}`.slice(0, 220), route: { page: 'breaking', storyId: c.id }
+    })))
+    take('radar', this.radar(cards).map((h) => ({
+      key: h.project.id + ':' + h.story.id, kind: 'radar', title: `Project Radar · ${h.project.name}`, body: h.story.title, route: { page: 'radar', storyId: h.story.id }
+    })))
+    // Followed stories: new verified facts or a rumor status change.
+    const rumors = new Map(this.db.listRumors().map((r) => [r.storyId, r]))
+    const followedAlerts: AppAlert[] = []
+    for (const f of this.db.listFollowed()) {
+      const cur = this.findCurrent(f, this.stories({ hideOpinion: false }))
+      if (!cur) continue
+      const unconfirmed = !!cur.rumor && cur.rumor.status !== 'confirmed'
+      const verified = unconfirmed ? [] : cur.facts.filter((x) => x.status === 'corroborated').map((x) => x.text)
+      const fresh = verified.filter((t) => !f.knownFacts.includes(t))
+      const rs = rumors.get(cur.id)?.status ?? null
+      const stamp = Date.now()
+      for (const t of fresh) followedAlerts.push({ key: `${f.storyId}:${t}`, kind: 'followed', title: 'New confirmed detail · ' + cur.title, body: t, route: { page: 'saved', storyId: cur.id } })
+      if (rs && rs !== f.rumorStatus) followedAlerts.push({ key: `${f.storyId}:rumor:${rs}`, kind: 'followed', title: 'Rumor Watch update · ' + cur.title, body: `Status is now ${rs.replace('-', ' ')}.`, route: { page: 'rumors' } })
+      if (fresh.length || rs !== f.rumorStatus || cur.id !== f.storyId)
+        this.db.saveFollowed({ ...f, storyId: cur.id, articleIds: cur.articleIds, knownFacts: [...f.knownFacts, ...fresh], rumorStatus: rs, lastNews: fresh.length || rs !== f.rumorStatus ? stamp : f.lastNews })
+      if (cur.id !== f.storyId) this.db.unfollow(f.storyId)
+    }
+    take('followed', followedAlerts)
+    take('feeds', this.sourceHealth().filter((h) => h.health === 'failing').map((h) => {
+      const src = this.db.listSources().find((s) => s.id === h.id)
+      return { key: h.id + ':' + (src?.lastOk ?? 0), kind: 'feeds', title: `${src?.name ?? h.id} stopped working`, body: h.note, route: { page: 'sources' } }
+    }))
+    if (settings.weather.enabled) {
+      const w = await this.weather().catch(() => null)
+      take('weather', (w?.alerts ?? []).filter((a) => a.severity !== 'Minor').map((a) => ({
+        key: a.id, kind: 'weather', title: `${a.event} · ${w!.place}`, body: a.headline, route: { page: 'home' }
+      })))
+    }
+    this.db.setMeta('alertsPrimed', '1')
+    return out
+  }
+
+  /** Text for a scheduled briefing notification. */
+  briefingDigest(slot: 'morning' | 'evening'): { title: string; body: string } {
+    const h = this.home()
+    const top = [h.lead, ...h.briefing].filter(Boolean).slice(0, 3) as StoryCard[]
+    return {
+      title: `Your ${slot} briefing is ready`,
+      body: top.length ? top.map((s) => '• ' + s.title).join('\n') : 'Nothing new since last time.'
+    }
+  }
+
   /** Other current stories sharing headline keywords. */
   related(story: Story): StoryDetail['related'] {
     const kw = new Set(story.keywords)
@@ -540,7 +774,8 @@ export class Service {
     const n = this.db.getNote(id)
     const category = this.stories({ hideOpinion: false }).find((c) => c.id === id)?.category
     const rumor = this.db.listRumors().find((r) => r.storyId === id)
-    return { story, articles, category, rumor, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
+    const followed = this.db.listFollowed().some((f) => f.storyId === id)
+    return { story, articles, category, rumor, followed, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
   }
 
   search(q: string): (SearchHit & { sourceName: string })[] {

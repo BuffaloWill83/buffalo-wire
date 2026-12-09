@@ -2,7 +2,7 @@
 // Articles are full-text indexed with FTS5; search ranks with BM25.
 
 import { DatabaseSync } from 'node:sqlite'
-import { CATEGORIES, DEFAULT_SOURCES, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
+import { CATEGORIES, DEFAULT_SOURCES, SOURCES_VERSION, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
 
 export interface Project {
   id: string
@@ -78,6 +78,29 @@ export interface Settings {
   blockedSources: string[]
   customCategories: CustomCategory[]
   sports: { leagues: string[]; teams: string[] }
+  /** Desktop notifications, by kind. */
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean }
+  closeToTray: boolean
+  startWithWindows: boolean
+  /** "HH:MM" local time, or null for off. */
+  briefings: { morning: string | null; evening: string | null }
+  weather: { enabled: boolean; place: string; lat: number; lon: number }
+  backup: { enabled: boolean; keep: number; folder: string | null }
+  /** Generic update feed (folder URL holding latest.yml). Empty = updates off. */
+  updateUrl: string
+  /** First-run setup finished. */
+  setupDone: boolean
+}
+
+export interface Followed {
+  storyId: string
+  title: string
+  articleIds: string[]
+  /** Verified facts already seen, so only new ones alert. */
+  knownFacts: string[]
+  rumorStatus: RumorStatus | null
+  followedAt: number
+  lastNews: number | null
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -92,7 +115,15 @@ export const DEFAULT_SETTINGS: Settings = {
   preferredSources: [],
   blockedSources: [],
   customCategories: [],
-  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [] }
+  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [] },
+  notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true },
+  closeToTray: true,
+  startWithWindows: false,
+  briefings: { morning: '07:00', evening: '18:00' },
+  weather: { enabled: true, place: 'Buffalo, NY', lat: 42.8864, lon: -78.8784 },
+  backup: { enabled: true, keep: 7, folder: null },
+  updateUrl: '',
+  setupDone: false
 }
 
 export interface SearchHit {
@@ -156,9 +187,20 @@ export class Db implements TruehornStore {
       CREATE TABLE IF NOT EXISTS saved (story_id TEXT PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL, saved_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS history (story_id TEXT PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL, opened_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rumors (id TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS followed (story_id TEXT PRIMARY KEY, data TEXT NOT NULL);
     `)
+    const cols = (this.db.prepare('PRAGMA table_info(sources)').all() as { name: string }[]).map((c) => c.name)
+    if (!cols.includes('community')) this.db.exec('ALTER TABLE sources ADD COLUMN community INTEGER NOT NULL DEFAULT 0')
+    if (!cols.includes('fail_count')) this.db.exec('ALTER TABLE sources ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0')
+    if (!cols.includes('last_ok')) this.db.exec('ALTER TABLE sources ADD COLUMN last_ok INTEGER')
     const count = (this.db.prepare('SELECT COUNT(*) AS n FROM sources').get() as { n: number }).n
     if (count === 0) DEFAULT_SOURCES.forEach((s, i) => this.upsertSource(s, i))
+    else if (Number(this.getMeta('sourcesVersion') ?? 1) < SOURCES_VERSION) {
+      // Add feeds introduced in an update. Existing ones are left exactly as the user set them.
+      const have = new Set(this.listSources().map((s) => s.id))
+      DEFAULT_SOURCES.forEach((s, i) => !have.has(s.id) && this.upsertSource(s, i))
+    }
+    this.setMeta('sourcesVersion', String(SOURCES_VERSION))
     // v2 seeds add Will's projects; existing ones (or ones the user removed earlier) are not re-added.
     const seeded = this.getMeta('projectsSeeded')
     if (seeded !== '2') {
@@ -198,6 +240,28 @@ export class Db implements TruehornStore {
     this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
   }
 
+  // ---- Followed stories ----
+  listFollowed(): Followed[] {
+    return (this.db.prepare('SELECT data FROM followed').all() as { data: string }[]).map((r) => JSON.parse(r.data))
+  }
+
+  saveFollowed(f: Followed): void {
+    this.db.prepare('INSERT OR REPLACE INTO followed (story_id, data) VALUES (?, ?)').run(f.storyId, JSON.stringify(f))
+  }
+
+  unfollow(storyId: string): void {
+    this.db.prepare('DELETE FROM followed WHERE story_id = ?').run(storyId)
+  }
+
+  /** Copy the whole database to a file (consistent snapshot, works while open). */
+  backupTo(file: string): void {
+    this.db.prepare('VACUUM INTO ?').run(file)
+  }
+
+  close(): void {
+    this.db.close()
+  }
+
   // ---- Rumor Watch (kept after the articles are pruned) ----
   listRumors(): Rumor[] {
     return (this.db.prepare('SELECT data FROM rumors ORDER BY changed_at DESC').all() as { data: string }[]).map((r) => JSON.parse(r.data))
@@ -221,11 +285,12 @@ export class Db implements TruehornStore {
       settings: this.getSettings(),
       interests: this.listInterests(),
       projects: this.listProjects(),
-      sources: this.listSources().map(({ lastFetched: _f, lastError: _e, ...s }) => s),
+      sources: this.listSources().map(({ lastFetched: _f, lastError: _e, failCount: _c, lastOk: _o, ...s }) => s),
       saved: this.listSaved(),
       history: this.listHistory(),
       feedback: rows('SELECT story_id, value, created_at FROM feedback'),
-      rumors: this.listRumors()
+      rumors: this.listRumors(),
+      followed: this.listFollowed()
     }
   }
 
@@ -257,7 +322,7 @@ export class Db implements TruehornStore {
   }
 
   // ---- sources ----
-  listSources(): (Source & { lastFetched: number | null; lastError: string | null })[] {
+  listSources(): (Source & { lastFetched: number | null; lastError: string | null; failCount: number; lastOk: number | null })[] {
     return (this.db.prepare('SELECT * FROM sources ORDER BY sort, name').all() as Record<string, unknown>[]).map((r) => ({
       id: r.id as string,
       name: r.name as string,
@@ -266,19 +331,22 @@ export class Db implements TruehornStore {
       official: !!r.official,
       category: (r.category as string) ?? undefined,
       enabled: !!r.enabled,
+      community: !!r.community,
       lastFetched: (r.last_fetched as number) ?? null,
-      lastError: (r.last_error as string) ?? null
+      lastError: (r.last_error as string) ?? null,
+      failCount: (r.fail_count as number) ?? 0,
+      lastOk: (r.last_ok as number) ?? null
     }))
   }
 
   upsertSource(s: Source, sort?: number): void {
     this.db
       .prepare(
-        `INSERT INTO sources (id, name, feed_url, owner, official, category, enabled, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO sources (id, name, feed_url, owner, official, category, enabled, sort, community) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET name=excluded.name, feed_url=excluded.feed_url, owner=excluded.owner,
-           official=excluded.official, category=excluded.category, enabled=excluded.enabled`
+           official=excluded.official, category=excluded.category, enabled=excluded.enabled, community=excluded.community`
       )
-      .run(s.id, s.name, s.feedUrl, s.owner || s.name, s.official ? 1 : 0, s.category ?? null, s.enabled === false ? 0 : 1, sort ?? 1000)
+      .run(s.id, s.name, s.feedUrl, s.owner || s.name, s.official ? 1 : 0, s.category ?? null, s.enabled === false ? 0 : 1, sort ?? 1000, s.community ? 1 : 0)
   }
 
   deleteSource(id: string): void {
@@ -286,7 +354,14 @@ export class Db implements TruehornStore {
   }
 
   markSourceFetched(id: string, error: string | null): void {
-    this.db.prepare('UPDATE sources SET last_fetched = ?, last_error = ? WHERE id = ?').run(Date.now(), error, id)
+    const now = Date.now()
+    if (error) this.db.prepare('UPDATE sources SET last_fetched = ?, last_error = ?, fail_count = fail_count + 1 WHERE id = ?').run(now, error, id)
+    else this.db.prepare('UPDATE sources SET last_fetched = ?, last_error = NULL, fail_count = 0, last_ok = ? WHERE id = ?').run(now, now, id)
+  }
+
+  /** Newest article date per source, for staleness checks. */
+  newestBySource(): Map<string, number> {
+    return new Map((this.db.prepare('SELECT source_id, MAX(published_at) AS t FROM articles GROUP BY source_id').all() as { source_id: string; t: number }[]).map((r) => [r.source_id, r.t]))
   }
 
   // ---- TruehornStore ----
@@ -439,7 +514,16 @@ export class Db implements TruehornStore {
   getSettings(): Settings {
     const r = this.db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string } | undefined
     const saved = r ? (JSON.parse(r.value) as Partial<Settings>) : {}
-    const merged = { ...DEFAULT_SETTINGS, ...saved, ai: { ...DEFAULT_SETTINGS.ai, ...(saved.ai ?? {}) }, sports: { ...DEFAULT_SETTINGS.sports, ...(saved.sports ?? {}) } }
+    const merged = {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      ai: { ...DEFAULT_SETTINGS.ai, ...(saved.ai ?? {}) },
+      sports: { ...DEFAULT_SETTINGS.sports, ...(saved.sports ?? {}) },
+      notify: { ...DEFAULT_SETTINGS.notify, ...(saved.notify ?? {}) },
+      briefings: { ...DEFAULT_SETTINGS.briefings, ...(saved.briefings ?? {}) },
+      weather: { ...DEFAULT_SETTINGS.weather, ...(saved.weather ?? {}) },
+      backup: { ...DEFAULT_SETTINGS.backup, ...(saved.backup ?? {}) }
+    }
     // keep categories the user hasn't seen yet (added in an update) at the end
     const known = new Set(merged.categories.map((c) => c.name))
     merged.categories = [...merged.categories, ...CATEGORIES.filter((c) => !known.has(c)).map((name) => ({ name, hidden: false, followed: false }))]

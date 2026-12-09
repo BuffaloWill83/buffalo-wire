@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ago, bw, errMsg, type AiStatus, type HomeData, type Progress, type ThemeMode } from './api'
-import { Icon, Logo } from './components/Icon'
+import { ago, bw, errMsg, type AiStatus, type HomeData, type Progress, type ThemeMode, type WeatherData } from './api'
+import { Icon } from './components/Icon'
+import { BrandMark, Splash } from './components/BrandMark'
+import { WeatherPill } from './components/Weather'
+import { Welcome } from './pages/Welcome'
 import { IntelPanel } from './components/IntelPanel'
 import { NAV, type Route } from './nav'
 import { Home } from './pages/Home'
@@ -43,6 +46,9 @@ export function App() {
   const [collapsed, setCollapsed] = useState(localStorage.getItem('bw.sidebar') === 'collapsed')
   const [panelOpen, setPanelOpen] = useState(localStorage.getItem('bw.panel') !== 'closed')
   const [q, setQ] = useState('')
+  const [weather, setWeather] = useState<WeatherData | null>(null)
+  const [splash, setSplash] = useState(true)
+  const [setupDone, setSetupDone] = useState<boolean | null>(null)
   const [, tick] = useState(0)
 
   const go = useCallback((r: Route) => {
@@ -55,6 +61,8 @@ export function App() {
     void bw().settings().then((s) => {
       applyGlass(s.glass)
       applyTheme(s.theme)
+      setSetupDone(s.setupDone)
+      if (s.weather.enabled) void bw().weather().then(setWeather).catch(() => null)
     })
     void bw().appInfo().then((i) => (document.documentElement.dataset.nativeGlass = i.nativeGlass ? 'on' : 'off'))
     const onGlass = (e: Event) => {
@@ -81,6 +89,8 @@ export function App() {
         setLastRefresh(Date.now())
         setVersion((v) => v + 1)
       }),
+      bw().on('navigate', (r) => go(r as Route)),
+      bw().on('weather', (w) => setWeather(w as WeatherData | null)),
       bw().on('error', (e) => {
         setProgress(null)
         setError(String(e))
@@ -94,7 +104,7 @@ export function App() {
       window.removeEventListener('bw-theme', onTheme)
       window.removeEventListener('bw-glass', onGlass)
     }
-  }, [])
+  }, [go])
 
   useEffect(() => {
     void bw().home().then(setHome)
@@ -142,7 +152,7 @@ export function App() {
   const page = (() => {
     if (route.storyId) return <StoryView id={route.storyId} go={go} onBack={() => setRoute({ ...route, storyId: null })} />
     switch (route.page) {
-      case 'home': return <Home data={home} go={go} refreshing={!!progress} lastRefresh={lastRefresh} />
+      case 'home': return <Home data={home} go={go} refreshing={!!progress} lastRefresh={lastRefresh} weather={weather} />
       case 'briefing': return <Briefing data={home} go={go} />
       case 'breaking': return <Breaking data={home} go={go} />
       case 'discover': return <Discover data={home} go={go} />
@@ -162,11 +172,21 @@ export function App() {
     }
   })()
 
+  const overlay = splash ? <Splash onDone={() => setSplash(false)} /> : null
+  if (setupDone === false)
+    return (
+      <>
+        {overlay}
+        <Welcome onDone={() => (setSetupDone(true), setProgress({ phase: 'feeds', done: 0, total: 1 }))} />
+      </>
+    )
+
   return (
     <div className={'shell' + (collapsed ? ' collapsed' : '')}>
+      {overlay}
       <header className="topbar">
         <div className="topbar-brand">
-          <Logo size={24} />
+          <BrandMark size={24} />
           <div className="wordmark">
             <span className="wm-name">Buffalo Wire</span>
             <span className="wm-by">Buffalo Studios</span>
@@ -178,6 +198,7 @@ export function App() {
           <kbd>Enter</kbd>
         </form>
         <div className="topbar-actions">
+          <WeatherPill w={weather} onClick={() => (localStorage.setItem('bw.panel', 'open'), setPanelOpen(true), go({ page: 'home' }))} />
           {breaking.length > 0 && (
             <button className="breaking-pill" onClick={() => go({ page: 'breaking' })} title="Stories spreading fast across independent outlets">
               <i /> {breaking.length} breaking
@@ -237,7 +258,7 @@ export function App() {
 
         {!route.storyId && ['home', 'briefing', 'discover', 'breaking', 'live'].includes(route.page) && (
           showPanel ? (
-            <IntelPanel data={home} go={go} onClose={togglePanel} ai={ai} />
+            <IntelPanel data={home} go={go} onClose={togglePanel} ai={ai} weather={weather} />
           ) : (
             <button className="panel-reopen" onClick={togglePanel} title="Show intelligence panel">
               <Icon name="panel" size={16} />

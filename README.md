@@ -38,12 +38,32 @@ while it reads ~20 feeds. After that it refreshes every 30 minutes (change it in
 npm run dist
 ```
 
-This creates `release\BuffaloWire-Setup-0.1.0.exe`. It installs per-user (no admin needed) and
-works on ordinary PCs with no GPU. The installer isn't code-signed, so Windows SmartScreen will say
-"Windows protected your PC": click **More info → Run anyway**.
+This creates `release\BuffaloWire-Setup-0.6.0.exe` and `release\latest.yml`. The installer is
+one-click: friends double-click it, it installs per-user (no admin needed), adds Start menu and
+desktop shortcuts, and opens Buffalo Wire. The first launch shows a short setup screen (look,
+topics, projects, weather place, alerts, optional local AI). It works on ordinary PCs with no GPU.
+The installer isn't code-signed, so Windows SmartScreen will say "Windows protected your PC":
+click **More info → Run anyway**.
 
 `npm run dist:dir` builds an unpacked folder (`release\win-unpacked\Buffalo Wire.exe`) without an
 installer, which is quicker for testing.
+
+### Updates for friends (no GitHub needed)
+
+1. Put `latest.yml` and `BuffaloWire-Setup-x.y.z.exe` from `release\` in any web folder you can
+   share by plain HTTPS link (your own site, a NAS, any static host).
+2. In Buffalo Wire, **Settings → Updates**, paste that folder's address and Save. Friends do the same once.
+3. For each new version, bump `"version"` in `package.json`, run `npm run dist`, and replace both
+   files in the folder. Installed apps check at startup, download in the background and install on restart.
+
+Once the private `buffalo-wire` GitHub repo exists, this can switch to GitHub Releases instead.
+
+### Animated logo
+
+Drop the Buffalo Studios animated logo into `brand\` (shipped with the installer) or into
+`%APPDATA%\Buffalo Wire\brand` (no rebuild). Name it `splash.*` for the startup screen and
+`logo.*` for the title bar and About. MP4, WebM, GIF, APNG, WebP, PNG, SVG and Lottie `.json`
+all work. Without files, the built-in "W" logo is used. See `brand\README.md`.
 
 ### Other commands
 
@@ -62,7 +82,27 @@ $env:BW_DEMO=1; $env:BW_DATA_DIR="$env:TEMP\bw-demo"; npm start
 Your data (one SQLite file) lives in `%APPDATA%\Buffalo Wire\buffalo-wire.db`. Set `BW_DATA_DIR`
 to keep it somewhere else, e.g. `E:\BuffaloWire\data`.
 
+## Running in the background (v0.6)
+
+- **Tray and alerts:** closing the window keeps Buffalo Wire in the tray, checking feeds. Windows
+  notifications cover breaking news, Project Radar matches, followed stories (new confirmed details
+  or a rumor status change), NWS weather warnings, briefings and feeds that keep failing. The first
+  run is silent so you don't get a burst of old alerts. Each kind can be turned off in Settings.
+- **Briefings:** morning and evening (default 7:00 and 18:00) notifications that open My Briefing.
+- **Start with Windows:** off by default; starts hidden in the tray.
+- **Weather:** National Weather Service forecast and alerts for your place (default Buffalo, NY).
+- **Backups:** one copy of the database a day (keeps 7) in `%APPDATA%\Buffalo Wire\backups`.
+  Settings → Backups can restore one; the current data is kept as `buffalo-wire.before-restore.db`.
+- **Sources:** paste a site, feed, `r/subreddit`, `github.com/owner/repo` (release notes) or a
+  YouTube `@handle` on the Sources page. Reddit and YouTube are *community* sources: they surface
+  leads but never count as confirmation. The Health column flags feeds that fail or go quiet.
+- **Project Radar:** your own projects (BISON, Dead Reckoning, WonderHome, …) start with no
+  keywords, so they can't match anything until you add a few on the Project Radar page.
+
 ## Optional: local AI notes with Ollama
+
+**One click:** Settings → Local AI → *Set up local AI* installs Ollama (via winget, or opens the
+official installer) and downloads `qwen3:4b`. The manual steps below still work.
 
 1. Install Ollama from https://ollama.com/download.
 2. In a terminal: `ollama pull qwen3:4b` (about 2.5 GB; runs well on a 6 GB GTX 1660 SUPER, and on CPU

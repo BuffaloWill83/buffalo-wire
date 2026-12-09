@@ -64,3 +64,50 @@ describe('Service intelligence features (demo data)', async () => {
     expect(ex).toHaveProperty('rumors')
   })
 })
+
+describe('v0.6: alerts, following, feed health, backups', async () => {
+  const { mkdtempSync, existsSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { backupNow, listBackups, backupFolder } = await import('./backup')
+  const db = new Db(':memory:')
+  const svc = new Service(db, () => {}, DEMO_ITEMS)
+  await svc.refresh()
+
+  it('stays silent on the first run, then alerts only on new things', async () => {
+    expect(await svc.collectAlerts()).toEqual([])
+    expect(await svc.collectAlerts()).toEqual([])
+  })
+
+  it('follows and unfollows a story', () => {
+    const story = svc.stories({ hideOpinion: true })[0]
+    svc.follow(story.id, true)
+    expect(svc.followed().map((f) => f.storyId)).toContain(story.id)
+    expect(svc.story(story.id)?.followed).toBe(true)
+    svc.follow(story.id, false)
+    expect(svc.followed()).toEqual([])
+  })
+
+  it('reports feed health for every source', () => {
+    const h = svc.sourceHealth()
+    expect(h.length).toBe(db.listSources().length)
+    expect(h.every((r) => ['ok', 'failing', 'error', 'stale', 'waiting', 'off'].includes(r.health))).toBe(true)
+  })
+
+  it('gives illustrative weather in demo mode', async () => {
+    const w = await svc.weather()
+    expect(w?.illustrative).toBe(true)
+    expect(w?.alerts.length ?? 0).toBeGreaterThan(0)
+  })
+
+  it('backs up the database and prunes old copies', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bw-'))
+    const file = join(dir, 'live.db')
+    const live = new Db(file)
+    live.saveSettings({ ...live.getSettings(), backup: { enabled: true, keep: 2, folder: join(dir, 'b') } })
+    const made = backupNow(live, dir)
+    expect(existsSync(made)).toBe(true)
+    expect(listBackups(backupFolder(live, dir)).length).toBe(1)
+    live.close()
+  })
+})

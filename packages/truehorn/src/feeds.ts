@@ -77,3 +77,50 @@ function absolutize(u: string | undefined, base: string): string | undefined {
     return undefined
   }
 }
+
+export interface ResolvedFeed {
+  feedUrl: string
+  name: string
+  owner: string
+  community: boolean
+  category?: string
+}
+
+/**
+ * Turn what a person pastes into a feed: "r/LocalLLaMA", a GitHub repo, a YouTube channel,
+ * a feed URL, or a web page that advertises a feed.
+ */
+export async function resolveFeedInput(input: string, getText: (url: string) => Promise<string> = (u) => fetchText(u, 15000)): Promise<ResolvedFeed> {
+  const raw = input.trim()
+  const sub = raw.match(/^(?:https?:\/\/(?:www\.|old\.)?reddit\.com)?\/?r\/([A-Za-z0-9_]+)/i)
+  if (sub) return { feedUrl: `https://www.reddit.com/r/${sub[1]}/top/.rss?t=day`, name: `r/${sub[1]}`, owner: 'Reddit', community: true }
+  const gh = raw.match(/^(?:https?:\/\/)?github\.com\/([\w.-]+)\/([\w.-]+)/i)
+  if (gh) {
+    const repo = gh[2].replace(/\.git$/, '')
+    return { feedUrl: `https://github.com/${gh[1]}/${repo}/releases.atom`, name: `${repo} releases`, owner: gh[1], community: false, category: 'Software Development' }
+  }
+  const yt = raw.match(/^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(@[\w.-]+|channel\/UC[\w-]{22}|c\/[\w.-]+|user\/[\w.-]+)/i) ?? raw.match(/^(@[\w.-]+)$/)
+  if (yt) {
+    const direct = yt[1].match(/^channel\/(UC[\w-]{22})/)
+    let id = direct?.[1]
+    let name = yt[1].replace(/^channel\//, '')
+    if (!id) {
+      const html = await getText(`https://www.youtube.com/${yt[1]}`)
+      id = html.match(/"(?:channelId|externalId)":"(UC[\w-]{22})"/)?.[1] ?? html.match(/youtube\.com\/channel\/(UC[\w-]{22})/)?.[1]
+      name = html.match(/<meta property="og:title" content="([^"]+)"/)?.[1] ?? name
+      if (!id) throw new Error("Couldn't find that YouTube channel")
+    }
+    return { feedUrl: `https://www.youtube.com/feeds/videos.xml?channel_id=${id}`, name: `${name} (YouTube)`, owner: `YouTube: ${name}`, community: true, category: 'Technology' }
+  }
+  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+  const body = await getText(url)
+  if (/<(rss|feed|rdf:RDF)[\s>]/i.test(body.slice(0, 2000))) {
+    const title = stripHtml(body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? new URL(url).hostname)
+    return { feedUrl: url, name: title.slice(0, 60), owner: title.slice(0, 60), community: false }
+  }
+  const link = body.match(/<link[^>]+type=["']application\/(?:rss|atom)\+xml["'][^>]*>/i)?.[0]
+  const href = link?.match(/href=["']([^"']+)["']/i)?.[1]
+  if (!href) throw new Error('No feed found on that page')
+  const title = stripHtml(body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? new URL(url).hostname).split(/\s[|–-]\s/)[0]
+  return { feedUrl: new URL(href.replace(/&amp;/g, '&'), url).toString(), name: title.slice(0, 60), owner: title.slice(0, 60), community: false }
+}

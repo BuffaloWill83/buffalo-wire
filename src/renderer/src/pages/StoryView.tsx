@@ -18,6 +18,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   const [investigate, setInvestigate] = useState<number | null>(null)
   const [feedback, setFeedback] = useState(0)
   const [saved, setSaved] = useState(false)
+  const [following, setFollowing] = useState(false)
   const [radar, setRadar] = useState<RadarHit[]>([])
 
   useEffect(() => {
@@ -26,6 +27,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
       setNote(x?.note ?? null)
       setFeedback(x?.feedback ?? 0)
       setSaved(!!x?.saved)
+      setFollowing(!!x?.followed)
     })
     void bw().aiStatus().then(setAi)
     void bw().radar().then((r) => setRadar(r.filter((h) => h.story.id === id)))
@@ -106,6 +108,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
       <div className="article-bar">
         <button className="back" onClick={onBack}><Icon name="back" size={16} /> Back</button>
         <span className="grow" />
+        <button className={'btn btn-quiet' + (following ? ' on' : '')} title="Get an alert when new details are confirmed or a rumor's status changes" onClick={async () => (await bw().follow(id, !following), setFollowing(!following))}><Icon name="bell" size={15} /> {following ? 'Following' : 'Follow story'}</button>
         <button className={'btn btn-quiet' + (saved ? ' on' : '')} onClick={toggleSave}><Icon name="saved" size={15} /> {saved ? 'Saved' : 'Save'}</button>
         <button className={'icon-btn' + (feedback > 0 ? ' on' : '')} title="More like this" onClick={() => vote(1)}><Icon name="up" size={16} /></button>
         <button className={'icon-btn' + (feedback < 0 ? ' on' : '')} title="Less like this" onClick={() => vote(-1)}><Icon name="down" size={16} /></button>

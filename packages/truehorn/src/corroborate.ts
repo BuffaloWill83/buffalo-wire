@@ -55,8 +55,11 @@ function sameValue(a: number, aApprox: boolean, b: number, bApprox: boolean): bo
   return Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)) <= tol
 }
 
+/** Community posts (forums, Reddit) and video channels are leads, never confirmation. */
+const COMMUNITY = 'community:'
+
 function distinctKeys(s: Support[]): string[] {
-  return [...new Set(s.map((x) => x.key))]
+  return [...new Set(s.map((x) => x.key).filter((k) => !k.startsWith(COMMUNITY)))]
 }
 
 export function buildStory(articles: Article[], sources: Map<string, Source>): Story {
@@ -69,7 +72,9 @@ export function buildStory(articles: Article[], sources: Map<string, Source>): S
       seen.add(root.id)
       root = byId.get(root.duplicateOf)!
     }
-    return sources.get(root.sourceId)?.owner ?? root.sourceId
+    const src = sources.get(root.sourceId)
+    if (src?.community) return COMMUNITY + root.sourceId
+    return src?.owner ?? root.sourceId
   }
 
   const news = articles.filter((a) => !a.opinion.isOpinion)
@@ -152,7 +157,7 @@ export function buildStory(articles: Article[], sources: Map<string, Source>): S
   const seenText = new Set<string>()
   const uniqueFacts = facts.filter((f) => !seenText.has(f.text) && !!seenText.add(f.text))
 
-  const indep = new Set(basis.map(indepKey))
+  const indep = new Set(basis.map(indepKey).filter((k) => !k.startsWith(COMMUNITY)))
   const officialOutlets = new Set(articles.filter((a) => sources.get(a.sourceId)?.official).map((a) => a.sourceId))
   const officialAttr = new Set(basis.flatMap((a) => officialAttributions(a.text)))
   const hasConflict = uniqueFacts.some((f) => f.status === 'conflicting')

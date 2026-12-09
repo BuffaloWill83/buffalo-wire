@@ -1,11 +1,12 @@
-import { ago, type AiStatus, type HomeData } from '../api'
+import { ago, type AiStatus, type HomeData, type WeatherData } from '../api'
+import { WeatherSection } from './Weather'
 import type { Go } from '../nav'
 import { Icon } from './Icon'
 import { LiveTag } from './Bits'
 import { RumorStatusPill } from '../pages/RumorWatch'
 
 /** Right-hand intelligence panel. Shows only real, computed information. */
-export function IntelPanel({ data, go, onClose, ai }: { data: HomeData | null; go: Go; onClose: () => void; ai: AiStatus | null }) {
+export function IntelPanel({ data, go, onClose, ai, weather }: { data: HomeData | null; go: Go; onClose: () => void; ai: AiStatus | null; weather: WeatherData | null }) {
   const live = data?.live ?? []
   const radar = data?.radar ?? []
   const topics = data?.trending ?? []
@@ -16,6 +17,8 @@ export function IntelPanel({ data, go, onClose, ai }: { data: HomeData | null; g
         <span className="intel-title">Intelligence</span>
         <button className="icon-btn" onClick={onClose} title="Hide panel"><Icon name="panel" size={16} /></button>
       </div>
+
+      <WeatherSection w={weather} />
 
       <section className="intel-sec">
         <div className="intel-label"><span className="pulse" /> Live developments</div>

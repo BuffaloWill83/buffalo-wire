@@ -1,4 +1,5 @@
-import { ago, todayLabel, type HomeData, type StoryCard } from '../api'
+import { ago, todayLabel, type HomeData, type StoryCard, type WeatherData } from '../api'
+import { WeatherAlerts } from '../components/Weather'
 import type { Go } from '../nav'
 import { Badge, StoryBadge } from '../components/Badge'
 import { AvatarStack, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, StoryMeta, WhyLine } from '../components/Bits'
@@ -6,7 +7,7 @@ import { Icon } from '../components/Icon'
 import { OPPORTUNITY } from '../labels'
 import { RumorStatusPill } from './RumorWatch'
 
-export function Home({ data, go, refreshing, lastRefresh }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null }) {
+export function Home({ data, go, refreshing, lastRefresh, weather }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null; weather?: WeatherData | null }) {
   const open = (s: StoryCard) => go({ page: 'home', storyId: s.id })
   if (!data || (refreshing && !data.lead))
     return (
@@ -29,10 +30,11 @@ export function Home({ data, go, refreshing, lastRefresh }: { data: HomeData | n
     <div className="page wide">
       {data.demo && (
         <div className="demo-banner">
-          <Icon name="alert" size={14} /> Demo mode: these are made-up sample stories to show the design. They are illustrative, not real news.
+          <Icon name="alert" size={14} /> Demo mode: these are made-up sample stories to show the design. They are illustrative, not real news, and the photos are sample images, not from these stories.
         </div>
       )}
       <Masthead data={data} lastRefresh={lastRefresh} />
+      <WeatherAlerts w={weather ?? null} compact />
 
       {/* Lead story */}
       <article className="lead" onClick={() => open(lead)}>

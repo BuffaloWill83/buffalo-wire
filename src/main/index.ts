@@ -1,24 +1,134 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { Db } from './db'
-import { Service } from './service'
-import { DEMO_ITEMS } from './demo'
+import { Service, type AppAlert } from './service'
+import { DEMO_ITEMS, withDemoPhotos } from './demo'
+import { applyPendingRestore, backupFolder, backupNow, listBackups, maybeBackup, stageRestore } from './backup'
+import { setupLocalAi } from './aiSetup'
+import { checkForUpdates, installUpdate } from './updater'
+import { brandAssets, registerBrandScheme, serveBrand } from './brand'
 
 let win: BrowserWindow | null = null
-const ICON = join(__dirname, '../../build/icon.png')
+const ICON = app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(__dirname, '../../build/icon.png')
 let service: Service
 let timer: NodeJS.Timeout | null = null
+let ticker: NodeJS.Timeout | null = null
+let tray: Tray | null = null
+let quitting = false
+const startHidden = process.argv.includes('--hidden')
+
+registerBrandScheme()
+
+// One window only: a second launch focuses the first.
+if (!process.env.BW_SCREENSHOT && !app.requestSingleInstanceLock()) app.quit()
+app.on('second-instance', () => showWindow())
 
 function send(channel: string, payload: unknown): void {
   win?.webContents.send(channel, payload)
 }
 
+function showWindow(route?: unknown): void {
+  if (!win) createWindow()
+  if (win!.isMinimized()) win!.restore()
+  win!.show()
+  win!.focus()
+  if (route) send('navigate', route)
+}
+
+function notify(alerts: AppAlert[]): void {
+  if (!Notification.isSupported() || !alerts.length) return
+  // A few at most; the rest are summarized so a big refresh doesn't flood the desktop.
+  const shown = alerts.slice(0, 3)
+  for (const a of shown) {
+    const n = new Notification({ title: a.title, body: a.body, icon: existsSync(ICON) ? ICON : undefined, silent: a.kind === 'radar' })
+    n.on('click', () => showWindow(a.route))
+    n.show()
+  }
+  if (alerts.length > shown.length) {
+    const n = new Notification({ title: 'Buffalo Wire', body: `${alerts.length - shown.length} more updates`, icon: existsSync(ICON) ? ICON : undefined, silent: true })
+    n.on('click', () => showWindow({ page: 'home' }))
+    n.show()
+  }
+}
+
+async function refreshAndAlert(): Promise<Awaited<ReturnType<Service['refresh']>> | null> {
+  try {
+    const r = await service.refresh()
+    notify(await service.collectAlerts())
+    send('weather', await service.weather().catch(() => null))
+    return r
+  } catch (e) {
+    send('error', String(e))
+    return null
+  }
+}
+
 function schedule(): void {
   if (timer) clearInterval(timer)
   const mins = service.db.getSettings().refreshMinutes
-  timer = setInterval(() => void service.refresh().catch((e) => send('error', String(e))), mins * 60_000)
+  timer = setInterval(() => void refreshAndAlert(), mins * 60_000)
+}
+
+/** Every minute: scheduled briefings, weather alerts (every 15 min) and the daily backup. */
+function startTicker(): void {
+  if (ticker) clearInterval(ticker)
+  let n = 0
+  ticker = setInterval(async () => {
+    n++
+    const s = service.db.getSettings()
+    const now = new Date()
+    const today = now.toDateString()
+    for (const slot of ['morning', 'evening'] as const) {
+      const at = s.briefings[slot]
+      if (!at) continue
+      const [hh, mm] = at.split(':').map(Number)
+      const due = new Date(now)
+      due.setHours(hh, mm, 0, 0)
+      const late = now.getTime() - due.getTime()
+      if (late >= 0 && late < 60 * 60_000 && service.db.getMeta('briefing:' + slot) !== today) {
+        service.db.setMeta('briefing:' + slot, today)
+        await refreshAndAlert()
+        if (s.notify.briefings && Notification.isSupported()) {
+          const d = service.briefingDigest(slot)
+          const note = new Notification({ title: d.title, body: d.body, icon: existsSync(ICON) ? ICON : undefined })
+          note.on('click', () => showWindow({ page: 'briefing' }))
+          note.show()
+        }
+      }
+    }
+    if (n % 15 === 0 && s.weather.enabled) {
+      const w = await service.weather(true).catch(() => null)
+      send('weather', w)
+      notify((await service.collectAlerts()).filter((a) => a.kind === 'weather'))
+    }
+    try {
+      maybeBackup(service.db, app.getPath('userData'))
+    } catch (e) {
+      send('error', 'Backup failed: ' + String(e))
+    }
+  }, 60_000)
+}
+
+function createTray(): void {
+  if (tray || !existsSync(ICON)) return
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }))
+  tray.setToolTip('Buffalo Wire')
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Buffalo Wire', click: () => showWindow() },
+      { label: 'My Briefing', click: () => showWindow({ page: 'briefing' }) },
+      { label: 'Refresh now', click: () => void refreshAndAlert() },
+      { type: 'separator' },
+      { label: 'Quit', click: () => ((quitting = true), app.quit()) }
+    ])
+  )
+  tray.on('click', () => showWindow())
+}
+
+function applyLoginItem(on: boolean): void {
+  if (process.platform === 'win32' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] })
 }
 
 /** Windows 11 22H2+ can show the desktop through a blurred acrylic backdrop. Elsewhere the glass look is CSS-only. */
@@ -58,6 +168,7 @@ function createWindow(): void {
     // Frameless look with native Windows min/max/close buttons drawn over the app's own title bar.
     titleBarStyle: 'hidden',
     titleBarOverlay: titleBar(false, glass),
+    show: !startHidden,
     ...(existsSync(ICON) ? { icon: ICON } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -79,8 +190,17 @@ function createWindow(): void {
   })
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
+  win.on('close', (e) => {
+    // Close to tray so alerts and scheduled briefings keep working.
+    if (!quitting && tray && service.db.getSettings().closeToTray && !process.env.BW_SCREENSHOT) {
+      e.preventDefault()
+      win?.hide()
+    }
+  })
   win.on('closed', () => (win = null))
 }
+
+app.on('before-quit', () => (quitting = true))
 
 function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => R | Promise<R>): void {
   ipcMain.handle(channel, (_e, ...args) => fn(...(args as T)))
@@ -90,12 +210,18 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => R |
 if (process.env.BW_DATA_DIR) app.setPath('userData', process.env.BW_DATA_DIR)
 
 app.whenReady().then(() => {
-  const db = new Db(join(app.getPath('userData'), 'buffalo-wire.db'))
-  service = new Service(db, send, process.env.BW_DEMO ? DEMO_ITEMS : undefined)
+  const userData = app.getPath('userData')
+  mkdirSync(userData, { recursive: true })
+  const dbFile = join(userData, 'buffalo-wire.db')
+  const restored = applyPendingRestore(dbFile, userData)
+  const db = new Db(dbFile)
+  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined)
+  if (process.env.BW_DEMO && !db.getSettings().setupDone) db.saveSettings({ ...db.getSettings(), setupDone: !process.env.BW_WELCOME })
+  serveBrand()
 
   handle('stories', (q) => service.stories(q as never))
   handle('story', (id: string) => service.story(id))
-  handle('refresh', () => service.refresh())
+  handle('refresh', () => refreshAndAlert())
   handle('status', () => ({ refreshing: service.isRefreshing, lastRefresh: service.lastRefresh() }))
   handle('search', (q: string) => service.search(q))
   handle('sources', () => db.listSources())
@@ -108,8 +234,11 @@ app.whenReady().then(() => {
   handle('settings', () => db.getSettings())
   handle('setTitleBar', (light: boolean) => applyGlass(service.db.getSettings().glass, light))
   handle('saveSettings', (s) => {
+    const before = service.db.getSettings()
     const out = service.saveSettings(s as never)
     schedule()
+    if (before.startWithWindows !== out.startWithWindows) applyLoginItem(out.startWithWindows)
+    if (!before.setupDone && out.setupDone) void refreshAndAlert()
     return out
   })
   handle('aiStatus', (force?: boolean) => service.aiStatus(!!force))
@@ -139,19 +268,69 @@ app.whenReady().then(() => {
     writeFileSync(res.filePath, JSON.stringify(service.exportData(), null, 2))
     return res.filePath
   })
-  handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion(), nativeGlass: NATIVE_GLASS }))
+  handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion(), nativeGlass: NATIVE_GLASS, packaged: app.isPackaged, restored }))
+  handle('sourceHealth', () => service.sourceHealth())
+  handle('addFeed', (input: string, category?: string) => service.addFeed(input, category))
+  handle('follow', (id: string, on: boolean) => service.follow(id, on))
+  handle('followed', () => service.followed())
+  handle('weather', (force?: boolean) => service.weather(!!force))
+  handle('geocode', async (q: string) => {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=us&q=${encodeURIComponent(q)}`, {
+      headers: { 'User-Agent': 'BuffaloWire/0.6 (personal news reader)' },
+      signal: AbortSignal.timeout(10000)
+    })
+    if (!r.ok) throw new Error(`Place search failed (HTTP ${r.status})`)
+    return ((await r.json()) as { display_name: string; lat: string; lon: string }[]).map((x) => ({ place: x.display_name.split(',').slice(0, 2).join(',').trim(), lat: Number(x.lat), lon: Number(x.lon) }))
+  })
+  handle('aiSetup', () => {
+    const s = db.getSettings()
+    return setupLocalAi(s.ai.baseUrl, s.ai.models[0] || 'qwen3:4b', (p) => send('aiSetup', p), (f) => shell.openPath(f))
+  })
+  handle('backups', () => ({ folder: backupFolder(db, userData), list: listBackups(backupFolder(db, userData)), last: Number(db.getMeta('lastBackup') ?? 0) || null }))
+  handle('backupNow', () => backupNow(db, userData))
+  handle('openBackups', () => {
+    const f = backupFolder(db, userData)
+    mkdirSync(f, { recursive: true })
+    return shell.openPath(f)
+  })
+  handle('restoreBackup', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Restore a Buffalo Wire backup', defaultPath: backupFolder(db, userData), filters: [{ name: 'Buffalo Wire backup', extensions: ['db'] }], properties: ['openFile'] })
+    if (res.canceled || !res.filePaths[0]) return false
+    const ok = await dialog.showMessageBox(win!, { type: 'warning', buttons: ['Restore and restart', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Replace your current data with this backup?', detail: 'Buffalo Wire will restart. Your current data is kept as buffalo-wire.before-restore.db.' })
+    if (ok.response !== 0) return false
+    stageRestore(res.filePaths[0], userData)
+    quitting = true
+    app.relaunch()
+    app.quit()
+    return true
+  })
+  handle('checkUpdates', () => checkForUpdates(db.getSettings().updateUrl, (u) => send('update', u)))
+  handle('installUpdate', () => ((quitting = true), installUpdate()))
+  handle('brand', () => brandAssets())
+  handle('openBrandFolder', () => {
+    const f = brandAssets().folder
+    mkdirSync(f, { recursive: true })
+    return shell.openPath(f)
+  })
   handle('openExternal', (url: string) => {
     if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
   })
 
   createWindow()
+  createTray()
   schedule()
+  startTicker()
+  applyLoginItem(db.getSettings().startWithWindows)
+  if (db.getSettings().updateUrl) setTimeout(() => checkForUpdates(db.getSettings().updateUrl, (u) => send('update', u)), 20_000)
   // Dev aid: BW_SCREENSHOT=file.png captures the window after startup and quits.
   if (process.env.BW_SCREENSHOT) {
     setTimeout(async () => {
       if (process.env.BW_SCREENSHOT_CLICK) {
-        await win!.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(process.env.BW_SCREENSHOT_CLICK)})?.click()`)
-        await new Promise((r) => setTimeout(r, 1500))
+        // Several selectors can be chained with " >> " to click through pages.
+        for (const sel of process.env.BW_SCREENSHOT_CLICK.split(' >> ')) {
+          await win!.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(sel)})?.click()`)
+          await new Promise((r) => setTimeout(r, 1500))
+        }
       }
       if (process.env.BW_SCREENSHOT_SCROLL) {
         await win!.webContents.executeJavaScript(`document.querySelector('.content').scrollTop = ${Number(process.env.BW_SCREENSHOT_SCROLL)}`)
@@ -167,8 +346,8 @@ app.whenReady().then(() => {
       app.quit()
     }, Number(process.env.BW_SCREENSHOT_DELAY ?? 6000))
   }
-  // First refresh shortly after start so the window shows immediately.
-  setTimeout(() => void service.refresh().catch((e) => send('error', String(e))), 1500)
+  // First refresh shortly after start so the window shows immediately (after first-run setup).
+  if (db.getSettings().setupDone) setTimeout(() => void refreshAndAlert(), 1500)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -176,5 +355,5 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  if (process.platform !== 'darwin' && !tray) app.quit()
 })

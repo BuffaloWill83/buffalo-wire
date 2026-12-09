@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { bw, type AiStatus, type Settings, type ThemeMode } from '../api'
 import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
+import { AiSetupButton, BackupPanel, PlaceSearch, Row, Switch, UpdatePanel } from '../components/SetupBits'
+import { BrandMark } from '../components/BrandMark'
 
 const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA']]
 
@@ -12,6 +14,7 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
   const [models, setModels] = useState('')
   const [teams, setTeams] = useState('')
   const [exported, setExported] = useState<string | null>(null)
+  const [info, setInfo] = useState<{ version: string; packaged: boolean; demo: boolean } | null>(null)
 
   useEffect(() => {
     void bw().settings().then((x) => {
@@ -20,6 +23,7 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
       setTeams(x.sports.teams.join(', '))
     })
     void bw().aiStatus(true).then(setAi)
+    void bw().appInfo().then(setInfo)
   }, [])
 
   if (!s) return <div className="page" />
@@ -77,6 +81,40 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         <Row label="Interests" hint="Topics to move up or down."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'interests' })}>Edit interests</button></Row>
         <Row label="Categories" hint="Follow, hide, reorder, and make your own from keywords."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'categories' })}>Edit categories</button></Row>
         <Row label="Projects" hint="What Project Radar watches for."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'radar' })}>Edit projects</button></Row>
+      </div>
+
+      <div className="panel">
+        <div className="panel-title"><Icon name="bell" size={16} /> Alerts and startup</div>
+        <p className="muted panel-intro">Windows notifications. Each alert is shown once; nothing is shown for stories you have already seen.</p>
+        {([
+          ['breaking', 'Breaking news', 'A story spreading fast across independent outlets.'],
+          ['radar', 'Project Radar', 'New matches for your projects.'],
+          ['followed', 'Followed stories', 'New confirmed details, or a rumor changing status.'],
+          ['weather', 'Weather alerts', 'National Weather Service warnings for your place.'],
+          ['briefings', 'Briefings', 'Your morning and evening briefing is ready.'],
+          ['feeds', 'Feed problems', 'A source has failed several times in a row.']
+        ] as const).map(([k, label, hint]) => (
+          <Row key={k} label={label} hint={hint}><Switch checked={s.notify[k]} onChange={(v) => setS({ ...s, notify: { ...s.notify, [k]: v } })} /></Row>
+        ))}
+        <Row label="Morning briefing" hint="Leave empty to turn off.">
+          <input type="time" value={s.briefings.morning} onChange={(e) => setS({ ...s, briefings: { ...s.briefings, morning: e.target.value } })} />
+        </Row>
+        <Row label="Evening briefing">
+          <input type="time" value={s.briefings.evening} onChange={(e) => setS({ ...s, briefings: { ...s.briefings, evening: e.target.value } })} />
+        </Row>
+        <Row label="Keep running in the tray" hint="Closing the window keeps Buffalo Wire checking in the background. Quit from the tray icon.">
+          <Switch checked={s.closeToTray} onChange={(v) => setS({ ...s, closeToTray: v })} />
+        </Row>
+        <Row label="Start with Windows" hint="Starts quietly in the tray when you sign in.">
+          <Switch checked={s.startWithWindows} onChange={(v) => setS({ ...s, startWithWindows: v })} />
+        </Row>
+      </div>
+
+      <div className="panel">
+        <div className="panel-title"><Icon name="sun" size={16} /> Weather</div>
+        <p className="muted panel-intro">Forecast and alerts from the National Weather Service (US only). Lake effect snow, wind and flood warnings show at the top and as notifications.</p>
+        <Row label="Show weather"><Switch checked={s.weather.enabled} onChange={(v) => setS({ ...s, weather: { ...s.weather, enabled: v } })} /></Row>
+        <Row label="Place"><PlaceSearch s={s} setS={setS} /></Row>
       </div>
 
       <div className="panel">
@@ -139,12 +177,17 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
             <div>{ai ? ai.message : 'Checking…'}</div>
             {ai?.available && ai.models.length > 0 && <div className="meta-text">Installed: {ai.models.join(', ')}</div>}
             {ai?.available && !ai.activeModel && (
-              <div className="meta-text">Install one in a terminal: <code>ollama pull qwen3:4b</code> (≈2.5 GB) or <code>ollama pull phi4-mini</code></div>
+              <div className="meta-text">No model yet. Use the button below, or in a terminal: <code>ollama pull qwen3:4b</code></div>
             )}
           </div>
           <span className="grow" />
           <button className="btn btn-quiet btn-sm" onClick={async () => setAi(await bw().aiStatus(true))}>Re-check</button>
         </div>
+        {!ai?.activeModel && (
+          <Row label="One-click setup" hint="Installs Ollama (if needed) and downloads the model, about 2.5 GB. Takes a few minutes.">
+            <AiSetupButton model={s.ai.models[0] || 'qwen3:4b'} onDone={async () => { const st = await bw().aiStatus(true); setAi(st); onAi(st) }} />
+          </Row>
+        )}
         <Row label="Use Ollama when available">
           <Switch checked={s.ai.enabled} onChange={(v) => setS({ ...s, ai: { ...s.ai, enabled: v } })} />
         </Row>
@@ -156,32 +199,25 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         </Row>
       </div>
 
-      <p className="meta-text">Buffalo Wire is a Buffalo Studios product, powered by the Truehorn engine.</p>
+      <BackupPanel s={s} setS={setS} />
+      <UpdatePanel s={s} setS={setS} packaged={!!info?.packaged} />
+
+      <div className="panel about">
+        <div className="about-mark"><BrandMark size={96} /></div>
+        <div>
+          <div className="about-name">Buffalo Wire</div>
+          <div className="about-tag">Beyond the Headlines</div>
+          <div className="meta-text">Version {info?.version ?? '…'}{info?.demo ? ' · demo mode' : ''} · a Buffalo Studios app, powered by the Truehorn engine</div>
+          <div className="row about-actions">
+            <button className="btn btn-quiet btn-sm" onClick={() => bw().openBrandFolder()}>Open logo folder</button>
+            <span className="meta-text">Drop an animated logo here (splash.* and logo.*: MP4, WebM, GIF, SVG, PNG or Lottie JSON).</span>
+          </div>
+        </div>
+      </div>
       <div className="save-bar">
         <button className="btn btn-accent" onClick={save}>Save changes</button>
         {saved && <span className="saved"><Icon name="check" size={14} /> Saved</span>}
       </div>
     </div>
-  )
-}
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="setting-row">
-      <div>
-        <div className="setting-label">{label}</div>
-        {hint && <div className="meta-text">{hint}</div>}
-      </div>
-      <div className="setting-control">{children}</div>
-    </div>
-  )
-}
-
-function Switch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="switch">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="switch-track" />
-    </label>
   )
 }

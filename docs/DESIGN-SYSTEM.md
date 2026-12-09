@@ -119,3 +119,16 @@ Behind the panes there is a very faint bronze and copper ambient light (`--ambie
 - **Older Windows:** the effect is CSS only, over the ambient backdrop.
 - **Readability:** text sits on surfaces at least 46% opaque, and evidence colors are unchanged.
 - **Turning it off:** this restores the solid matte surfaces.
+
+## 10. v0.6 components
+
+- **Splash** (`components/BrandMark.tsx`): plays `brand/splash.*` once (max 4 s), otherwise draws the
+  built-in "W" with a stroke animation, then the wordmark and "Beyond the Headlines". Respects reduced motion.
+- **BrandMark**: one slot for the Buffalo Studios logo (title bar 24 px, About 96 px, Welcome 64 px).
+  Video, image or Lottie; falls back to the built-in logo on any error.
+- **Weather pill** (top bar): temperature and current conditions; turns amber or red for
+  Moderate / Severe warnings. **Weather alerts strip** on Home and a **Weather** section at the
+  top of the intelligence panel. Demo weather is always tagged *illustrative*.
+- **Health chips** (Sources): Healthy (green), Error / Quiet (amber), Failing (red), Not checked / Off (grey).
+- **Welcome** (first run): one glass card, five numbered steps, single primary action "Start reading".
+- **Follow story** button sits beside Save in the article bar; followed stories are listed on Saved Articles.

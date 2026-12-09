@@ -87,6 +87,7 @@ export interface HomeData {
   rumors: Rumor[]
   opportunities: Opportunity[]
   demo: boolean
+  followedIds: string[]
 }
 export type SavedStory = Story & { at: number }
 export type ThemeMode = 'dark' | 'light' | 'system'
@@ -119,6 +120,7 @@ export interface StoryDetail {
   related: { id: string; title: string; badge: Story['badge']; lastUpdated: number }[]
   category?: string
   rumor?: Rumor
+  followed: boolean
 }
 export interface SearchHit {
   id: string
@@ -132,7 +134,7 @@ export interface SearchHit {
   score: number
   storyId: string | null
 }
-export type SourceRow = Source & { lastFetched: number | null; lastError: string | null }
+export type SourceRow = Source & { lastFetched: number | null; lastError: string | null; failCount?: number; lastOk?: number | null }
 export interface Settings {
   theme: ThemeMode
   glass: boolean
@@ -146,7 +148,35 @@ export interface Settings {
   blockedSources: string[]
   customCategories: CustomCategory[]
   sports: { leagues: string[]; teams: string[] }
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean }
+  closeToTray: boolean
+  startWithWindows: boolean
+  briefings: { morning: string; evening: string }
+  weather: { enabled: boolean; place: string; lat: number; lon: number }
+  backup: { enabled: boolean; keep: number; folder: string | null }
+  updateUrl: string
+  setupDone: boolean
 }
+export type FeedHealth = 'ok' | 'failing' | 'error' | 'stale' | 'waiting' | 'off'
+export interface SourceHealthRow { id: string; health: FeedHealth; note: string; newest: number | null }
+export interface WeatherAlert {
+  id: string; event: string; headline: string; severity: 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown'
+  urgency: string; areas: string; effective: number; ends: number | null; description: string; instruction: string | null
+}
+export interface ForecastPeriod { name: string; temperature: number; unit: string; short: string; detail: string; wind: string; isDaytime: boolean }
+export interface WeatherData {
+  place: string; alerts: WeatherAlert[]; forecast: { place: string; periods: ForecastPeriod[] } | null
+  error: string | null; illustrative: boolean; updated: number
+}
+export interface FollowedRow {
+  storyId: string; title: string; articleIds: string[]; knownFacts: string[]; rumorStatus: RumorStatus | null
+  followedAt: number; lastNews: number | null; live: boolean; current: StoryCard | null
+}
+export interface SetupProgress { step: 'check' | 'install' | 'start' | 'pull' | 'done' | 'error' | 'installer'; message: string; fraction?: number }
+export interface UpdateState { state: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error' | 'unsupported'; message: string; version?: string; fraction?: number }
+export interface BrandAsset { kind: 'video' | 'image' | 'lottie'; url: string; file: string }
+export interface BrandInfo { splash: BrandAsset | null; logo: BrandAsset | null; folder: string }
+export interface BackupInfo { folder: string; list: { file: string; name: string; at: number; bytes: number }[]; last: number | null }
 export interface UniversalResults {
   articles: SearchHit[]
   projects: Project[]
@@ -185,7 +215,7 @@ interface Bw {
   history(): Promise<SavedStory[]>
   clearHistory(): Promise<void>
   openStory(id: string): Promise<void>
-  appInfo(): Promise<{ demo: boolean; version: string; nativeGlass: boolean }>
+  appInfo(): Promise<{ demo: boolean; version: string; nativeGlass: boolean; packaged: boolean; restored: boolean }>
   setTitleBar(light: boolean): Promise<void>
   rumors(): Promise<Rumor[]>
   deleteRumor(id: string): Promise<void>
@@ -195,7 +225,22 @@ interface Bw {
   standings(league: string): Promise<{ groups: StandingGroup[]; illustrative: boolean }>
   universalSearch(q: string): Promise<UniversalResults>
   exportData(): Promise<string | null>
-  on(channel: 'progress' | 'refreshed' | 'error', cb: (payload: unknown) => void): () => void
+  sourceHealth(): Promise<SourceHealthRow[]>
+  addFeed(input: string, category?: string): Promise<Source>
+  follow(id: string, on: boolean): Promise<void>
+  followed(): Promise<FollowedRow[]>
+  weather(force?: boolean): Promise<WeatherData>
+  geocode(q: string): Promise<{ place: string; lat: number; lon: number }[]>
+  aiSetup(): Promise<boolean>
+  backups(): Promise<BackupInfo>
+  backupNow(): Promise<string>
+  openBackups(): Promise<string>
+  restoreBackup(): Promise<boolean>
+  checkUpdates(): Promise<void>
+  installUpdate(): Promise<void>
+  brand(): Promise<BrandInfo>
+  openBrandFolder(): Promise<string>
+  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update', cb: (payload: unknown) => void): () => void
 }
 
 declare global {

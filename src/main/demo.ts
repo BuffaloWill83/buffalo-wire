@@ -1,4 +1,5 @@
 // Offline demo data (run with BW_DEMO=1) so the UI can be tried without network access.
+import { existsSync, readFileSync } from 'node:fs'
 import type { FeedItem } from 'truehorn'
 
 const h = (n: number) => Date.now() - n * 3600_000
@@ -104,3 +105,30 @@ The company said the material prints at the same temperatures as standard PETG.`
     description: `The indie strategy game Hollow Crown enters early access on Steam next week at $19.99, its developer said.
 The early access period is expected to last about a year.` }
 ]
+
+// Sample photos for demo mode only (illustrative, not from the stories).
+// Sources: scikit-image sample data (rocket, Hubble deep field: NASA/public domain)
+// and OpenCV sample images (aerial, building, board).
+const DEMO_PHOTOS: Record<string, string> = {
+  'riverton-floods': 'flood', riverton: 'flood', 'riverton-flooding': 'flood',
+  rates: 'gov', 'fed-cuts': 'gov', fed: 'gov',
+  'pi-ai-kit': 'board', 'pi-hat': 'board',
+  'lunar-lander': 'rocket', clps: 'space',
+  battery: 'plant'
+}
+
+export function withDemoPhotos(items: FeedItem[], dir: string): FeedItem[] {
+  const cache = new Map<string, string | undefined>()
+  const load = (name: string) => {
+    if (!cache.has(name)) {
+      const file = `${dir}/${name}.jpg`
+      cache.set(name, existsSync(file) ? `data:image/jpeg;base64,${readFileSync(file).toString('base64')}` : undefined)
+    }
+    return cache.get(name)
+  }
+  return items.map((it) => {
+    const photo = DEMO_PHOTOS[it.url.split('/').pop() ?? '']
+    const imageUrl = photo ? load(photo) : undefined
+    return imageUrl ? { ...it, imageUrl } : it
+  })
+}
