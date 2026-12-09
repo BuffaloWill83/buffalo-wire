@@ -166,6 +166,8 @@ export interface Settings {
   accent: string | null
   glassByTheme: Partial<Record<ThemeMode, boolean>>
   density: 'roomy' | 'compact'
+  /** Code Rain theme only: how visible the falling characters are. */
+  rain: 'subtle' | 'normal' | 'bold'
   places: Place[]
   muteWords: string[]
   watches: string[]

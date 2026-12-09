@@ -96,6 +96,15 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         <Row label="Glass effect" hint="Frosted, translucent panels. On Windows 11 the desktop shows through, softly blurred. Turn off for solid matte surfaces.">
           <Switch checked={s.glassByTheme?.[s.theme] ?? s.glass} onChange={(v) => look({ ...s, glass: v, glassByTheme: { ...s.glassByTheme, [s.theme]: v } })} />
         </Row>
+        {s.theme === 'coderain' && (
+          <Row label="Rain intensity" hint="How visible the falling characters are behind pages. Text always stays readable.">
+            <div className="segmented">
+              {(['subtle', 'normal', 'bold'] as const).map((r) => (
+                <button key={r} className={(s.rain ?? 'normal') === r ? 'on' : ''} onClick={() => look({ ...s, rain: r })}>{r[0].toUpperCase() + r.slice(1)}</button>
+              ))}
+            </div>
+          </Row>
+        )}
         <Row label="Layout" hint="Compact fits more stories on screen.">
           <div className="segmented">
             {(['roomy', 'compact'] as const).map((d) => (

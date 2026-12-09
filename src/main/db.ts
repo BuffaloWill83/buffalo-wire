@@ -114,6 +114,8 @@ export interface Settings {
   /** Glass on/off remembered per theme. */
   glassByTheme: Partial<Record<ThemeMode, boolean>>
   density: 'roomy' | 'compact'
+  /** Code Rain theme only: how visible the falling characters are. */
+  rain: 'subtle' | 'normal' | 'bold'
   places: Place[]
   /** Stories mentioning any of these are hidden everywhere. */
   muteWords: string[]
@@ -156,6 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
   accent: null,
   glassByTheme: {},
   density: 'roomy',
+  rain: 'normal',
   places: [HOME_PLACE],
   muteWords: [],
   watches: []

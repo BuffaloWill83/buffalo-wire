@@ -61,6 +61,7 @@ export function applyLook(s: Settings) {
     el.style.removeProperty('--accent-custom')
   }
   el.dataset.density = s.density ?? 'roomy'
+  el.dataset.rain = s.rain ?? 'normal'
 }
 
 export function App() {

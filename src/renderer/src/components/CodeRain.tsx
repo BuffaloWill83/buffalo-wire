@@ -21,17 +21,19 @@ export function useCodeRainActive(): boolean {
  * under reduced motion.
  */
 export function CodeRain({ strength = 'faint' }: { strength?: 'faint' | 'splash' }) {
+  // Brightness is set in CSS from the Rain intensity setting (html[data-rain]).
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const size = 15
+    const size = 16
     let cols: number[] = []
     let w = 0
     let h = 0
     const color = getComputedStyle(document.documentElement).getPropertyValue('--amber').trim() || '#3ddc84'
+    const head = '#e4ffee'
     const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#000'
     const fit = () => {
       const r = canvas.parentElement!.getBoundingClientRect()
@@ -46,16 +48,22 @@ export function CodeRain({ strength = 'faint' }: { strength?: 'faint' | 'splash'
       ctx.font = `${size - 2}px 'Cascadia Code', Consolas, monospace`
     }
     const frame = () => {
-      ctx.globalAlpha = 0.14
+      ctx.globalAlpha = 0.09 // long, slowly fading trails
       ctx.fillStyle = bg
       ctx.fillRect(0, 0, w, h)
       ctx.globalAlpha = 1
-      ctx.fillStyle = color
       for (let i = 0; i < cols.length; i++) {
-        if (i % 2 === 1 && strength === 'faint') continue // sparser behind reading content
         const y = cols[i] * size
-        if (y > 0) ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * size, y)
-        cols[i] = y > h && Math.random() > 0.975 ? 0 : cols[i] + 1
+        if (y > 0) {
+          // Repaint the old head in the theme green, then draw a bright new head.
+          ctx.fillStyle = bg
+          ctx.fillRect(i * size, y - size * 2 + 3, size, size)
+          ctx.fillStyle = color
+          ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * size, y - size)
+          ctx.fillStyle = head
+          ctx.fillText(GLYPHS[(Math.random() * GLYPHS.length) | 0], i * size, y)
+        }
+        cols[i] = y > h && Math.random() > 0.97 ? 0 : cols[i] + 1
       }
     }
     fit()
