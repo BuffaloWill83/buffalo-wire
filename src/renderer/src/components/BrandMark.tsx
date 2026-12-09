@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { bw, type BrandAsset, type BrandInfo } from '../api'
-import { Logo } from './Icon'
+import appIcon from '../assets/app-icon.png'
+import splashBg from '../assets/splash-bg.jpg'
+
+/** The Buffalo Wire app icon (bronze buffalo under glass). Used wherever no brand file is dropped in. */
+export function Logo({ size = 28 }: { size?: number }) {
+  return <img className="app-icon" src={appIcon} width={size} height={size} alt="Buffalo Wire" draggable={false} />
+}
+export { splashBg }
 
 let cached: Promise<BrandInfo> | null = null
 export const brandInfo = (fresh = false): Promise<BrandInfo> => {
@@ -65,9 +72,9 @@ export function Splash({ onDone }: { onDone: () => void }) {
     return () => (clearTimeout(t), clearTimeout(max))
   }, [onDone])
   return (
-    <div className={'splash' + (leaving ? ' leaving' : '')} aria-hidden>
+    <div className={'splash' + (leaving ? ' leaving' : '')} aria-hidden style={{ backgroundImage: `url(${splashBg})` }}>
       <div className="splash-mark">
-        {info?.splash ? <AssetMark asset={info.splash} size={160} loop={false} /> : <span className="splash-draw"><Logo size={120} /></span>}
+        {info?.splash ? <AssetMark asset={info.splash} size={160} loop={false} /> : <span className="splash-icon"><Logo size={180} /></span>}
       </div>
       <div className="splash-word">Buffalo Wire</div>
       <div className="splash-tag">Beyond the Headlines</div>

@@ -113,7 +113,7 @@ function startTicker(): void {
 
 function createTray(): void {
   if (tray || !existsSync(ICON)) return
-  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }))
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 32, height: 32, quality: "best" }))
   tray.setToolTip('Buffalo Wire')
   tray.setContextMenu(
     Menu.buildFromTemplate([

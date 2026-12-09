@@ -132,3 +132,11 @@ Behind the panes there is a very faint bronze and copper ambient light (`--ambie
 - **Health chips** (Sources): Healthy (green), Error / Quiet (amber), Failing (red), Not checked / Off (grey).
 - **Welcome** (first run): one glass card, five numbered steps, single primary action "Start reading".
 - **Follow story** button sits beside Save in the article bar; followed stories are listed on Saved Articles.
+
+## 11. Brand art
+
+- **App icon:** bronze buffalo under a glass tile, from Will's ChatGPT design. Source `build/icon-source.png`;
+  `build/icon.png` (512) and `build/icon.ico` (16–256) for the installer, window and tray; `src/renderer/src/assets/app-icon.png`
+  in the app. Below 24 px it reads as a bronze tile, so a simplified small icon may be worth drawing later.
+- **Glass waves background:** `src/renderer/src/assets/splash-bg.jpg` behind the splash and the Welcome screen.
+- A Buffalo Studios animated logo dropped in `brand/` (splash.*, logo.*) still takes priority over both.

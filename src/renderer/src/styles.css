@@ -824,3 +824,17 @@ input[type='number'] { width: 80px; }
 .reading .article-main { font-size: 17px; line-height: 1.7; }
 .verified-list li.plain { display: block; cursor: default; }
 .lead.cover .kicker, .lead.cover .lead-kickers { color: #ffd59a; text-shadow: 0 1px 8px rgba(0,0,0,0.6); }
+
+/* ===== Brand art (Will's ChatGPT designs): glass waves background + bronze buffalo icon ===== */
+.app-icon { display: block; object-fit: contain; user-select: none; }
+.topbar-brand .app-icon { border-radius: 6px; }
+.splash { background-color: #0d0b09; background-size: cover; background-position: center; }
+.splash::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(13,11,9,0.15) 0%, rgba(13,11,9,0.55) 75%); pointer-events: none; }
+.splash > *:not(.splash-by) { position: relative; }
+.splash-mark { width: 190px; height: 190px; }
+.splash-icon { display: block; animation: iconIn 1s var(--ease) both; filter: drop-shadow(0 18px 40px rgba(0,0,0,0.55)) drop-shadow(0 0 30px rgba(233,165,60,0.18)); }
+@keyframes iconIn { from { opacity: 0; transform: scale(0.88) translateY(6px); } to { opacity: 1; transform: none; } }
+.welcome { background-color: var(--bg); background-size: cover; background-position: center; background-attachment: fixed; }
+.welcome-card { background: rgba(18, 16, 14, 0.62); backdrop-filter: blur(22px) saturate(140%); border: 1px solid rgba(255, 236, 214, 0.12); box-shadow: inset 0 1px 0 rgba(255, 240, 222, 0.08), 0 24px 60px rgba(0, 0, 0, 0.45); }
+[data-theme='light'] .welcome-card { background: rgba(250, 247, 242, 0.78); border-color: rgba(120, 90, 50, 0.16); }
+.about-mark { background: transparent; border: none; }

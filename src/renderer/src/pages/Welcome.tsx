@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { bw, type Project, type Settings, type ThemeMode } from '../api'
 import { Icon } from '../components/Icon'
-import { BrandMark } from '../components/BrandMark'
+import { BrandMark, splashBg } from '../components/BrandMark'
 import { AiSetupButton, PlaceSearch, Switch } from '../components/SetupBits'
 
 /** First-run setup. Everything here can be changed later in Settings. */
@@ -30,7 +30,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="welcome">
+    <div className="welcome" style={{ backgroundImage: `url(${splashBg})` }}>
       <div className="welcome-card">
         <header className="welcome-head">
           <BrandMark size={64} slot="splash" />
