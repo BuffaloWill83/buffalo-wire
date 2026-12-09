@@ -135,6 +135,7 @@ export interface SearchHit {
 export type SourceRow = Source & { lastFetched: number | null; lastError: string | null }
 export interface Settings {
   theme: ThemeMode
+  glass: boolean
   categories: CategoryPref[]
   refreshMinutes: number
   hideOpinion: boolean
@@ -184,7 +185,7 @@ interface Bw {
   history(): Promise<SavedStory[]>
   clearHistory(): Promise<void>
   openStory(id: string): Promise<void>
-  appInfo(): Promise<{ demo: boolean; version: string }>
+  appInfo(): Promise<{ demo: boolean; version: string; nativeGlass: boolean }>
   setTitleBar(light: boolean): Promise<void>
   rumors(): Promise<Rumor[]>
   deleteRumor(id: string): Promise<void>

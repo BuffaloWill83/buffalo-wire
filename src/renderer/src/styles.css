@@ -587,3 +587,74 @@ input[type='number'] { width: 80px; }
 .rumor-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 4px 0 22px; border: 1px dashed var(--analysis); background: var(--analysis-soft); color: var(--text-2); border-radius: var(--radius-sm); font-size: 13px; cursor: pointer; }
 .rumor-banner > .icon-svg { color: var(--analysis); flex: none; }
 .rumor-banner .rumor-pill { margin-left: auto; }
+
+/* ===================== Liquid glass ===================== */
+[data-glass='on'] body {
+  background:
+    radial-gradient(900px 600px at 78% -8%, var(--ambient-a), transparent 70%),
+    radial-gradient(700px 520px at 8% 108%, var(--ambient-b), transparent 70%),
+    var(--glass-base);
+  background-attachment: fixed;
+}
+[data-glass='on'][data-native-glass='on'] body {
+  background:
+    radial-gradient(900px 600px at 78% -8%, var(--ambient-a), transparent 70%),
+    var(--glass-base-native);
+}
+/* Chrome: top bar, sidebar, intelligence panel */
+[data-glass='on'] .topbar,
+[data-glass='on'] .sidebar,
+[data-glass='on'] .intel {
+  background: var(--glass-strong);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge);
+}
+[data-glass='on'] .topbar { box-shadow: var(--glass-shine); }
+[data-glass='on'] .nav.active { background: var(--glass); box-shadow: var(--glass-shine), 0 0 0 1px var(--glass-edge); }
+[data-glass='on'] .omnisearch { background: var(--glass); border-color: var(--glass-edge); box-shadow: var(--glass-shine); }
+/* Floating surfaces: panels and cards */
+[data-glass='on'] .panel,
+[data-glass='on'] .radar-card,
+[data-glass='on'] .opp,
+[data-glass='on'] .score-card,
+[data-glass='on'] .center-link,
+[data-glass='on'] .stat-box,
+[data-glass='on'] .chip,
+[data-glass='on'] .segmented,
+[data-glass='on'] .btn-quiet {
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge);
+  border-top-color: var(--glass-edge-top);
+  box-shadow: var(--glass-shine);
+}
+[data-glass='on'] .radar-card, [data-glass='on'] .center-link, [data-glass='on'] .opp:not(:has(.story-image)) { border-top: 2px solid var(--bronze); }
+[data-glass='on'] .radar-card:hover, [data-glass='on'] .opp:hover, [data-glass='on'] .center-link:hover, [data-glass='on'] .chip:hover { background: var(--glass-strong); }
+[data-glass='on'] .chip.on { background: var(--accent-soft); border-color: var(--bronze); }
+[data-glass='on'] .segmented button.on { background: var(--glass-strong); box-shadow: var(--glass-shine), 0 0 0 1px var(--glass-edge); }
+/* Image plates get a frosted sheen so they read as glass, not empty boxes */
+[data-glass='on'] .plate { background: linear-gradient(160deg, rgba(255, 236, 214, 0.06), transparent 55%), repeating-linear-gradient(135deg, transparent 0 14px, rgba(184, 131, 79, 0.05) 14px 15px), var(--glass); backdrop-filter: var(--glass-blur); }
+[data-glass='on'] .demo-banner, [data-glass='on'] .state-banner { backdrop-filter: var(--glass-blur); }
+[data-glass='on'] .table th { background: transparent; }
+
+/* Floating glass panes: sidebar and intelligence panel lift off the backdrop */
+[data-glass='on'] .body { padding: 0 10px 10px; gap: 10px; }
+[data-glass='on'] .topbar { background: transparent; border-bottom-color: transparent; box-shadow: none; backdrop-filter: none; }
+[data-glass='on'] .sidebar,
+[data-glass='on'] .intel {
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glass-edge-top);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-shine), var(--glass-drop);
+}
+[data-glass='on'] .content { border-radius: var(--glass-radius); }
+[data-glass='on'] .intel-head { background: transparent; }
+[data-glass='on'] .panel,
+[data-glass='on'] .opp,
+[data-glass='on'] .score-card,
+[data-glass='on'] .center-link,
+[data-glass='on'] .radar-card,
+[data-glass='on'] .stat-box { border-radius: 10px; }
+[data-glass='on'] .nav.active::before { left: -6px; }
+[data-glass='on'] .btn-accent { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(233, 165, 60, 0.18); }
+[data-glass='on'] .lead-image, [data-glass='on'] .story-image { border-radius: 8px; overflow: hidden; }

@@ -116,3 +116,32 @@
   --ring: 0 0 0 2px rgba(185, 119, 26, 0.4);
   color-scheme: light;
 }
+
+/* Liquid glass (Settings > Appearance > Glass effect). Frosted, translucent layers over a faint warm
+   ambient light. On Windows 11 the window backdrop is the system acrylic, so the desktop shows through. */
+:root {
+  --glass: rgba(30, 27, 24, 0.46);
+  --glass-strong: rgba(20, 18, 16, 0.58);
+  --glass-edge: rgba(255, 236, 214, 0.09);
+  --glass-radius: 12px;
+  --glass-edge-top: rgba(255, 236, 214, 0.2);
+  --glass-shine: inset 0 1px 0 rgba(255, 240, 222, 0.08), inset 0 0 0 1px rgba(255, 240, 222, 0.025);
+  --glass-drop: 0 18px 40px rgba(0, 0, 0, 0.35);
+  --glass-blur: blur(24px) saturate(150%);
+  --ambient-a: rgba(184, 131, 79, 0.22);
+  --ambient-b: rgba(197, 109, 58, 0.12);
+  --glass-base: #0b0b0a;
+  --glass-base-native: rgba(10, 10, 9, 0.74);
+}
+[data-theme='light'] {
+  --glass: rgba(255, 253, 249, 0.58);
+  --glass-strong: rgba(250, 247, 242, 0.72);
+  --glass-edge: rgba(120, 90, 50, 0.12);
+  --glass-edge-top: rgba(255, 255, 255, 0.9);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  --glass-drop: 0 18px 40px rgba(90, 60, 25, 0.12);
+  --ambient-a: rgba(185, 119, 26, 0.14);
+  --ambient-b: rgba(143, 95, 47, 0.08);
+  --glass-base: #f1ede6;
+  --glass-base-native: rgba(244, 241, 236, 0.7);
+}

@@ -22,6 +22,10 @@ import { Opportunities } from './pages/Opportunities'
 import { Center } from './pages/Center'
 import { ErrorBoundary, OfflineBanner } from './components/States'
 
+function applyGlass(on: boolean) {
+  document.documentElement.dataset.glass = on ? 'on' : 'off'
+}
+
 function applyTheme(mode: ThemeMode) {
   const light = mode === 'light' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
   document.documentElement.dataset.theme = light ? 'light' : 'dark'
@@ -48,7 +52,16 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    void bw().settings().then((s) => applyTheme(s.theme))
+    void bw().settings().then((s) => {
+      applyGlass(s.glass)
+      applyTheme(s.theme)
+    })
+    void bw().appInfo().then((i) => (document.documentElement.dataset.nativeGlass = i.nativeGlass ? 'on' : 'off'))
+    const onGlass = (e: Event) => {
+      applyGlass((e as CustomEvent<boolean>).detail)
+      void bw().settings().then((s) => applyTheme(s.theme))
+    }
+    window.addEventListener('bw-glass', onGlass)
     const mq = window.matchMedia('(prefers-color-scheme: light)')
     const onMq = () => void bw().settings().then((s) => s.theme === 'system' && applyTheme('system'))
     mq.addEventListener('change', onMq)
@@ -79,6 +92,7 @@ export function App() {
       clearInterval(t)
       mq.removeEventListener('change', onMq)
       window.removeEventListener('bw-theme', onTheme)
+      window.removeEventListener('bw-glass', onGlass)
     }
   }, [])
 

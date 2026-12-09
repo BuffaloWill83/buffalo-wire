@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { existsSync, writeFileSync } from 'node:fs'
+import { release } from 'node:os'
 import { Db } from './db'
 import { Service } from './service'
 import { DEMO_ITEMS } from './demo'
@@ -20,19 +21,43 @@ function schedule(): void {
   timer = setInterval(() => void service.refresh().catch((e) => send('error', String(e))), mins * 60_000)
 }
 
+/** Windows 11 22H2+ can show the desktop through a blurred acrylic backdrop. Elsewhere the glass look is CSS-only. */
+const NATIVE_GLASS = process.platform === 'win32' && Number(release().split('.')[2] ?? 0) >= 22621
+const SOLID = '#101010'
+
+function titleBar(light: boolean, glass: boolean): Electron.TitleBarOverlayOptions {
+  const color = glass && NATIVE_GLASS ? '#00000000' : light ? '#f4f1ec' : SOLID
+  return { color, symbolColor: light ? '#3a3631' : '#b8b2a8', height: 48 }
+}
+
+function applyGlass(on: boolean, light: boolean): void {
+  if (!win) return
+  try {
+    if (NATIVE_GLASS) {
+      win.setBackgroundMaterial(on ? 'acrylic' : 'none')
+      win.setBackgroundColor(on ? '#00000000' : SOLID)
+    }
+    win.setTitleBarOverlay?.(titleBar(light, on))
+  } catch {
+    /* older Windows or other platforms: CSS-only glass */
+  }
+}
+
 function createWindow(): void {
   const area = screen.getPrimaryDisplay().workAreaSize
+  const glass = NATIVE_GLASS && service.db.getSettings().glass
   win = new BrowserWindow({
     width: Math.min(1560, area.width),
     height: Math.min(980, area.height),
     minWidth: 900,
     minHeight: 600,
     title: 'Buffalo Wire',
-    backgroundColor: '#101010',
+    backgroundColor: glass ? '#00000000' : SOLID,
+    ...(glass ? { backgroundMaterial: 'acrylic' as const } : {}),
     autoHideMenuBar: true,
     // Frameless look with native Windows min/max/close buttons drawn over the app's own title bar.
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#101010', symbolColor: '#b8b2a8', height: 48 },
+    titleBarOverlay: titleBar(false, glass),
     ...(existsSync(ICON) ? { icon: ICON } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -81,13 +106,7 @@ app.whenReady().then(() => {
   handle('removeInterest', (term: string) => db.removeInterest(term))
   handle('feedback', (id: string, v: 1 | -1 | 0) => db.feedback(id, v))
   handle('settings', () => db.getSettings())
-  handle('setTitleBar', (light: boolean) => {
-    try {
-      win?.setTitleBarOverlay?.(light ? { color: '#f4f1ec', symbolColor: '#3a3631', height: 48 } : { color: '#101010', symbolColor: '#b8b2a8', height: 48 })
-    } catch {
-      /* not supported on this platform */
-    }
-  })
+  handle('setTitleBar', (light: boolean) => applyGlass(service.db.getSettings().glass, light))
   handle('saveSettings', (s) => {
     const out = service.saveSettings(s as never)
     schedule()
@@ -120,7 +139,7 @@ app.whenReady().then(() => {
     writeFileSync(res.filePath, JSON.stringify(service.exportData(), null, 2))
     return res.filePath
   })
-  handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion() }))
+  handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion(), nativeGlass: NATIVE_GLASS }))
   handle('openExternal', (url: string) => {
     if (/^https?:\/\//i.test(url)) return shell.openExternal(url)
   })

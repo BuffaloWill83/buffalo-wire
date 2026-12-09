@@ -59,6 +59,16 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
             ))}
           </div>
         </Row>
+        <Row label="Glass effect" hint="Frosted, translucent panels. On Windows 11 the desktop shows through, softly blurred. Turn off for solid matte surfaces.">
+          <Switch
+            checked={s.glass}
+            onChange={async (v) => {
+              setS({ ...s, glass: v })
+              await bw().saveSettings({ ...s, glass: v, ai: { ...s.ai, models: models.split(',') } })
+              window.dispatchEvent(new CustomEvent('bw-glass', { detail: v }))
+            }}
+          />
+        </Row>
       </div>
 
       <div className="panel">

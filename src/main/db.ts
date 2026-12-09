@@ -63,6 +63,8 @@ export interface CategoryPref {
 
 export interface Settings {
   theme: ThemeMode
+  /** Frosted "liquid glass" surfaces; on Windows 11 the window also uses the system acrylic backdrop. */
+  glass: boolean
   /** Order = display order. */
   categories: CategoryPref[]
   refreshMinutes: number
@@ -80,6 +82,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
+  glass: true,
   categories: CATEGORIES.map((name) => ({ name, hidden: false, followed: false })),
   refreshMinutes: 30,
   hideOpinion: true,

@@ -108,3 +108,14 @@ Headlines are always serif and UI is always sans. Body copy in article summaries
 | Unreachable feeds | Truehorn status in the top bar shows "N feeds unreachable". Details are under Truehorn Intelligence and Sources. |
 | Demo | Amber banner: "Demo mode: these are made-up sample stories… illustrative, not real news." |
 | Planned features | Labeled "Planned" in plain text. Never mocked up with sample data. |
+
+## 9. Liquid glass (default on)
+
+Settings > Appearance > Glass effect. The sidebar and intelligence panel float as frosted panes with 12px corners. Panels, cards, chips and score cards become translucent (`--glass`, `--glass-strong`) and use `backdrop-filter: blur(24px) saturate(150%)`. Each one gets a brighter top edge (`--glass-edge-top`) and a 1px inner highlight (`--glass-shine`).
+
+Behind the panes there is a very faint bronze and copper ambient light (`--ambient-a/b`), so the blur has something to catch. This is the only gradient in the app.
+
+- **Windows 11 22H2 and later:** the window uses the system acrylic backdrop (`backgroundMaterial: 'acrylic'`), so the desktop shows through, blurred. The caption-button strip is transparent.
+- **Older Windows:** the effect is CSS only, over the ambient backdrop.
+- **Readability:** text sits on surfaces at least 46% opaque, and evidence colors are unchanged.
+- **Turning it off:** this restores the solid matte surfaces.
