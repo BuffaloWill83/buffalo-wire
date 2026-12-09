@@ -116,6 +116,9 @@ export interface Settings {
   density: 'roomy' | 'compact'
   /** Code Rain theme only: how visible the falling characters are. */
   rain: 'subtle' | 'normal' | 'bold'
+  rainSpeed: 'slow' | 'normal' | 'fast'
+  /** Hex color of the falling characters; default green. */
+  rainColor: string
   places: Place[]
   /** Stories mentioning any of these are hidden everywhere. */
   muteWords: string[]
@@ -159,6 +162,8 @@ export const DEFAULT_SETTINGS: Settings = {
   glassByTheme: {},
   density: 'roomy',
   rain: 'normal',
+  rainSpeed: 'normal',
+  rainColor: '#3ddc84',
   places: [HOME_PLACE],
   muteWords: [],
   watches: []

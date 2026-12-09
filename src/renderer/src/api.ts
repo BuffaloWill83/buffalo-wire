@@ -168,6 +168,9 @@ export interface Settings {
   density: 'roomy' | 'compact'
   /** Code Rain theme only: how visible the falling characters are. */
   rain: 'subtle' | 'normal' | 'bold'
+  rainSpeed: 'slow' | 'normal' | 'fast'
+  /** Hex color of the falling characters; default green. */
+  rainColor: string
   places: Place[]
   muteWords: string[]
   watches: string[]

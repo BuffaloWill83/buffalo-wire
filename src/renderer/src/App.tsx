@@ -62,6 +62,8 @@ export function applyLook(s: Settings) {
   }
   el.dataset.density = s.density ?? 'roomy'
   el.dataset.rain = s.rain ?? 'normal'
+  el.dataset.rainSpeed = s.rainSpeed ?? 'normal'
+  el.dataset.rainColor = s.rainColor ?? '#3ddc84'
 }
 
 export function App() {

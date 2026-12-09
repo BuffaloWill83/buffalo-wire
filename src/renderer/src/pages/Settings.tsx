@@ -1,3 +1,4 @@
+import { RAIN_COLORS } from '../components/CodeRain'
 import { useEffect, useState } from 'react'
 import { bw, type AiStatus, type Settings, type ThemeMode } from '../api'
 import { PlacesPanel } from '../components/Places'
@@ -101,6 +102,24 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
             <div className="segmented">
               {(['subtle', 'normal', 'bold'] as const).map((r) => (
                 <button key={r} className={(s.rain ?? 'normal') === r ? 'on' : ''} onClick={() => look({ ...s, rain: r })}>{r[0].toUpperCase() + r.slice(1)}</button>
+              ))}
+            </div>
+          </Row>
+        )}
+        {s.theme === 'coderain' && (
+          <Row label="Rain speed" hint="How fast the characters fall.">
+            <div className="segmented">
+              {(['slow', 'normal', 'fast'] as const).map((r) => (
+                <button key={r} className={(s.rainSpeed ?? 'normal') === r ? 'on' : ''} onClick={() => look({ ...s, rainSpeed: r })}>{r[0].toUpperCase() + r.slice(1)}</button>
+              ))}
+            </div>
+          </Row>
+        )}
+        {s.theme === 'coderain' && (
+          <Row label="Rain color" hint="Color of the falling characters. Green is the default.">
+            <div className="row">
+              {RAIN_COLORS.map(([c, name]) => (
+                <button key={c} className={'accent-dot' + ((s.rainColor ?? '#3ddc84') === c ? ' on' : '')} style={{ background: c }} title={name} aria-label={name} onClick={() => look({ ...s, rainColor: c })} />
               ))}
             </div>
           </Row>
