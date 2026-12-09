@@ -6,7 +6,7 @@ import { LiveTag } from './Bits'
 import { RumorStatusPill } from '../pages/RumorWatch'
 
 /** Right-hand intelligence panel. Shows only real, computed information. */
-export function IntelPanel({ data, go, onClose, ai, weather }: { data: HomeData | null; go: Go; onClose: () => void; ai: AiStatus | null; weather: WeatherData | null }) {
+export function IntelPanel({ data, go, onClose, ai, weather, closing }: { data: HomeData | null; go: Go; onClose: () => void; ai: AiStatus | null; weather: WeatherData | null; closing?: boolean }) {
   const live = data?.live ?? []
   // One row per story, listing every project it matches.
   const radar = [...(data?.radar ?? []).reduce((m, h) => {
@@ -18,7 +18,7 @@ export function IntelPanel({ data, go, onClose, ai, weather }: { data: HomeData 
   const topics = data?.trending ?? []
   const dev = data?.development ?? []
   return (
-    <aside className="intel">
+    <aside className={'intel' + (closing ? ' closing' : '')}>
       <div className="intel-head">
         <span className="intel-title">Intelligence</span>
         <button className="icon-btn" onClick={onClose} title="Hide panel"><Icon name="panel" size={16} /></button>

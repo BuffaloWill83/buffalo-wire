@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ago, bw, errMsg, type AiStatus, type HomeData, type Progress, type Settings, type ThemeMode, type WeatherData } from './api'
 import { Icon } from './components/Icon'
 import { BrandMark, Splash } from './components/BrandMark'
@@ -25,15 +26,24 @@ import { Opportunities } from './pages/Opportunities'
 import { Center } from './pages/Center'
 import { ErrorBoundary, OfflineBanner } from './components/States'
 
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Runs a UI change as a View Transition (crossfade, or a shared-element morph where names match). */
+export function withTransition(fn: () => void): void {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+  if (!doc.startViewTransition || reducedMotion()) return fn()
+  doc.startViewTransition(() => flushSync(fn))
+}
+
 function applyGlass(on: boolean) {
   document.documentElement.dataset.glass = on ? 'on' : 'off'
 }
 
 function applyTheme(mode: ThemeMode) {
-  const light = mode === 'light' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
+  const light = mode === 'light' || mode === 'paper' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
   const el = document.documentElement
   el.dataset.theme = light ? 'light' : 'dark'
-  el.dataset.palette = mode === 'black' || mode === 'contrast' ? mode : 'bronze'
+  el.dataset.palette = ['dark', 'light', 'system'].includes(mode) ? 'bronze' : mode
   void bw().setTitleBar(light)
 }
 
@@ -65,13 +75,23 @@ export function App() {
   const [q, setQ] = useState('')
   const [weather, setWeather] = useState<WeatherData | null>(null)
   const [splash, setSplash] = useState(true)
+  const [revealing, setRevealing] = useState(false)
   const [setupDone, setSetupDone] = useState<boolean | null>(null)
   const [, tick] = useState(0)
 
   const go = useCallback((r: Route) => {
-    setRoute(r)
+    // Opening a story: the clicked photo grows into the article header.
+    document.querySelectorAll<HTMLElement>('[data-vt-active]').forEach((el) => (el.style.viewTransitionName = '', el.removeAttribute('data-vt-active')))
+    const card = r.storyId ? document.querySelector<HTMLElement>(`.content [data-story-img="${CSS.escape(r.storyId)}"]`) : null
+    if (card) {
+      card.style.viewTransitionName = 'story-photo'
+      card.setAttribute('data-vt-active', '')
+    }
+    withTransition(() => {
+      setRoute(r)
+      document.querySelector('.content')?.scrollTo({ top: 0 })
+    })
     if (r.storyId) void bw().openStory(r.storyId)
-    document.querySelector('.content')?.scrollTo({ top: 0 })
   }, [])
 
   useEffect(() => {
@@ -82,16 +102,16 @@ export function App() {
     })
     void bw().appInfo().then((i) => (document.documentElement.dataset.nativeGlass = i.nativeGlass ? 'on' : 'off'))
     const onGlass = (e: Event) => {
-      applyGlass((e as CustomEvent<boolean>).detail)
+      withTransition(() => applyGlass((e as CustomEvent<boolean>).detail))
       void bw().settings().then((s) => applyTheme(s.theme))
     }
-    const onLook = () => void bw().settings().then(applyLook)
+    const onLook = () => void bw().settings().then((x) => withTransition(() => applyLook(x)))
     window.addEventListener('bw-look', onLook)
     window.addEventListener('bw-glass', onGlass)
     const mq = window.matchMedia('(prefers-color-scheme: light)')
     const onMq = () => void bw().settings().then((s) => s.theme === 'system' && applyTheme('system'))
     mq.addEventListener('change', onMq)
-    const onTheme = (e: Event) => applyTheme((e as CustomEvent<ThemeMode>).detail)
+    const onTheme = (e: Event) => withTransition(() => applyTheme((e as CustomEvent<ThemeMode>).detail))
     window.addEventListener('bw-theme', onTheme)
     void bw().status().then((s) => {
       setLastRefresh(s.lastRefresh)
@@ -125,9 +145,25 @@ export function App() {
     }
   }, [go])
 
+  // After a refresh, count stories that weren't on screen before.
+  const knownIds = useRef<Set<string> | null>(null)
+  const [newCount, setNewCount] = useState(0)
   useEffect(() => {
-    void bw().home().then(setHome)
+    void bw().home().then((h) => {
+      const ids = new Set([h.lead, ...h.briefing, ...h.developing, ...h.categories.flatMap((c) => c.stories)].filter(Boolean).map((x) => x!.id))
+      if (knownIds.current && knownIds.current.size > 0) {
+        const fresh = [...ids].filter((id) => !knownIds.current!.has(id)).length
+        if (fresh) setNewCount((n) => n + fresh)
+      }
+      knownIds.current = ids
+      setHome(h)
+    })
   }, [version])
+  const showNew = () => {
+    setNewCount(0)
+    document.querySelector('.content')?.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
+    if (route.page !== 'home' || route.storyId) go({ page: 'home' })
+  }
 
   const refresh = async () => {
     setProgress({ phase: 'feeds', done: 0, total: 1 })
@@ -144,9 +180,13 @@ export function App() {
     localStorage.setItem('bw.sidebar', collapsed ? 'open' : 'collapsed')
     setCollapsed(!collapsed)
   }
+  const [panelClosing, setPanelClosing] = useState(false)
   const togglePanel = () => {
     localStorage.setItem('bw.panel', panelOpen ? 'closed' : 'open')
-    setPanelOpen(!panelOpen)
+    if (panelOpen && !reducedMotion()) {
+      setPanelClosing(true)
+      setTimeout(() => (setPanelClosing(false), setPanelOpen(false)), 220)
+    } else setPanelOpen(!panelOpen)
   }
 
   const pct = progress
@@ -191,7 +231,7 @@ export function App() {
     }
   })()
 
-  const overlay = splash ? <Splash onDone={() => setSplash(false)} /> : null
+  const overlay = splash ? <Splash onDone={() => setSplash(false)} onLeave={() => setRevealing(true)} /> : null
   if (setupDone === false)
     return (
       <>
@@ -201,7 +241,7 @@ export function App() {
     )
 
   return (
-    <div className={'shell' + (collapsed ? ' collapsed' : '')}>
+    <div className={'shell' + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
       {overlay}
       <header className="topbar">
         <div className="topbar-brand">
@@ -269,6 +309,9 @@ export function App() {
         </aside>
 
         <main className="content">
+          {newCount > 0 && (
+            <button className="new-pill" onClick={showNew}><Icon name="refresh" size={13} /> {newCount} new {newCount === 1 ? 'story' : 'stories'}</button>
+          )}
           <OfflineBanner feedError={error} />
           <div className="content-inner" key={(route.storyId ?? '') + route.page + (route.center ?? '') + (route.category ?? '') + (route.query ?? '')}>
             <ErrorBoundary onHome={() => go({ page: 'home' })}>{page}</ErrorBoundary>
@@ -277,7 +320,7 @@ export function App() {
 
         {!route.storyId && ['home', 'briefing', 'discover', 'breaking', 'live'].includes(route.page) && (
           showPanel ? (
-            <IntelPanel data={home} go={go} onClose={togglePanel} ai={ai} weather={weather} />
+            <IntelPanel data={home} go={go} onClose={togglePanel} ai={ai} weather={weather} closing={panelClosing} />
           ) : (
             <button className="panel-reopen" onClick={togglePanel} title="Show intelligence panel">
               <Icon name="panel" size={16} />

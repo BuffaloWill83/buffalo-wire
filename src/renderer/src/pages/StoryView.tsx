@@ -151,7 +151,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
         </div>
       )}
 
-      {story.imageUrl && <StoryImage story={{ ...story, category }} ratio="21 / 9" className="article-image" />}
+      {story.imageUrl && <StoryImage story={{ ...story, category, id: undefined }} ratio="21 / 9" className="article-image" transitionName="story-photo" />}
 
       <div className="article-grid">
         <div className="article-main">

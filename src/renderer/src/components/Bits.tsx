@@ -77,11 +77,11 @@ export function AvatarStack({ names, max = 4 }: { names: string[]; max?: number 
  * Story photograph. Falls back to a typeset plate (category + monogram) when the outlet
  * provided no image or it fails to load, so layouts never show broken images.
  */
-export function StoryImage({ story, ratio = '16 / 9', className }: { story: Pick<Story, 'imageUrl' | 'title'> & { category?: string }; ratio?: string; className?: string }) {
+export function StoryImage({ story, ratio = '16 / 9', className, transitionName }: { story: Pick<Story, 'imageUrl' | 'title'> & { category?: string; id?: string }; ratio?: string; className?: string; transitionName?: string }) {
   const [failed, setFailed] = useState(false)
   const show = story.imageUrl && !failed
   return (
-    <div className={'story-image ' + (className ?? '')} style={{ aspectRatio: ratio }}>
+    <div className={'story-image ' + (className ?? '')} data-story-img={story.id} style={{ aspectRatio: ratio, ...(transitionName ? { viewTransitionName: transitionName } : {}) }}>
       {show ? (
         <img src={story.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       ) : (

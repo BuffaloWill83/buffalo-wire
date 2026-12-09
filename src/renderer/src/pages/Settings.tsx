@@ -11,6 +11,11 @@ const THEMES: [ThemeMode, string, [string, string, string]][] = [
   ['light', 'Light', ['#f4f1ec', '#ffffff', '#b9771a']],
   ['black', 'Pure Black', ['#000000', '#111111', '#e9a53c']],
   ['contrast', 'High Contrast', ['#000000', '#ffffff', '#ffc04d']],
+  ['dusk', 'Prairie Dusk', ['#1d1519', '#2e2228', '#e0864f']],
+  ['steel', 'Midnight Steel', ['#0e1217', '#1b222b', '#8fb4d9']],
+  ['wabash', 'Wabash', ['#111a1c', '#1d2a2d', '#4fb3a9']],
+  ['ember', 'Ember', ['#0d0b0a', '#1c1513', '#f0603a']],
+  ['paper', 'Paper', ['#f3ede2', '#fbf7f0', '#a8662d']],
   ['system', 'Match Windows', ['linear-gradient(135deg,#171615 50%,#f4f1ec 50%)', 'transparent', '#e9a53c']]
 ]
 const ACCENTS = ['#e9a53c', '#c98b4e', '#d2694a', '#5fa8d3', '#6bbf7a', '#b48ee0']

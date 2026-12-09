@@ -57,20 +57,24 @@ export function BrandMark({ size = 28, slot = 'logo' }: { size?: number; slot?: 
 }
 
 /** Startup screen: plays the animated logo once (max 4 s), or a short draw-on of the built-in mark. */
-export function Splash({ onDone }: { onDone: () => void }) {
+export function Splash({ onDone, onLeave }: { onDone: () => void; onLeave?: () => void }) {
   const [info, setInfo] = useState<BrandInfo | null>(null)
   const [leaving, setLeaving] = useState(false)
   useEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     void brandInfo().then(setInfo)
+    let done = false
     const finish = () => {
+      if (done) return
+      done = true
       setLeaving(true)
-      setTimeout(onDone, 350)
+      onLeave?.()
+      setTimeout(onDone, reduce ? 0 : 650)
     }
     const t = setTimeout(finish, reduce ? 300 : 2600)
     const max = setTimeout(finish, 4000)
     return () => (clearTimeout(t), clearTimeout(max))
-  }, [onDone])
+  }, [onDone, onLeave])
   return (
     <div className={'splash' + (leaving ? ' leaving' : '')} aria-hidden style={{ backgroundImage: `url(${splashBg})` }}>
       <div className="splash-mark">

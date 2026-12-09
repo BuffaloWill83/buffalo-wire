@@ -838,3 +838,49 @@ input[type='number'] { width: 80px; }
 .welcome-card { background: rgba(18, 16, 14, 0.62); backdrop-filter: blur(22px) saturate(140%); border: 1px solid rgba(255, 236, 214, 0.12); box-shadow: inset 0 1px 0 rgba(255, 240, 222, 0.08), 0 24px 60px rgba(0, 0, 0, 0.45); }
 [data-theme='light'] .welcome-card { background: rgba(250, 247, 242, 0.78); border-color: rgba(120, 90, 50, 0.16); }
 .about-mark { background: transparent; border: none; }
+
+/* ===== Motion (v0.6) ===== */
+/* Page changes and theme switches crossfade; an opened story's photo morphs into the article header. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.28s; animation-timing-function: var(--ease); }
+::view-transition-group(story-photo) { animation-duration: 0.42s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(story-photo), ::view-transition-new(story-photo) { animation-duration: 0.42s; height: 100%; object-fit: cover; overflow: clip; }
+
+/* Intelligence panel slides out the way it slides in */
+.intel.closing { animation: slideOut 0.22s var(--ease) forwards; }
+@keyframes slideOut { to { opacity: 0; transform: translateX(14px); } }
+
+/* "N new stories" after a refresh */
+.content { position: relative; }
+.new-pill { position: sticky; top: 12px; z-index: 20; display: flex; align-items: center; gap: 6px; margin: 0 auto -34px; width: fit-content; height: 30px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font-size: 12.5px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); animation: pillIn 0.35s var(--ease) both; }
+.new-pill:hover { filter: brightness(1.08); }
+@keyframes pillIn { from { opacity: 0; transform: translateY(-10px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* Press feedback */
+.btn, .chip, .icon-btn, .nav, .theme-card, .segmented button, .strip-item, .radar-card, .link-btn, .accent-dot { transition: transform 0.12s var(--ease), background 0.15s, color 0.15s, border-color 0.15s, filter 0.15s; }
+.btn:active, .chip:active, .icon-btn:active, .nav:active, .theme-card:active, .segmented button:active, .accent-dot:active, .link-btn:active { transform: scale(0.96); }
+.tile:active, .radar-card:active, .brief-list li:active, .strip-item:active { transform: scale(0.99); }
+
+/* Staggered fade-in for lists and grids */
+.brief-list > li, .grid-4 > *, .grid-3 > *, .list-rows > li, .away-list > li, .rumor-mini > li, .verified-list > li, .trend-list > li { animation: fadeIn 0.4s var(--ease) both; }
+.brief-list > li:nth-child(2), .grid-4 > :nth-child(2), .grid-3 > :nth-child(2), .list-rows > li:nth-child(2), .away-list > li:nth-child(2), .rumor-mini > li:nth-child(2), .verified-list > li:nth-child(2), .trend-list > li:nth-child(2) { animation-delay: 0.04s; }
+.brief-list > li:nth-child(3), .grid-4 > :nth-child(3), .grid-3 > :nth-child(3), .list-rows > li:nth-child(3), .away-list > li:nth-child(3), .rumor-mini > li:nth-child(3), .verified-list > li:nth-child(3), .trend-list > li:nth-child(3) { animation-delay: 0.08s; }
+.brief-list > li:nth-child(4), .grid-4 > :nth-child(4), .list-rows > li:nth-child(4), .away-list > li:nth-child(4), .verified-list > li:nth-child(4), .trend-list > li:nth-child(4) { animation-delay: 0.12s; }
+.brief-list > li:nth-child(n+5), .list-rows > li:nth-child(n+5), .away-list > li:nth-child(n+5), .verified-list > li:nth-child(n+5), .trend-list > li:nth-child(n+5) { animation-delay: 0.16s; }
+
+/* Splash hands off to the app: the splash lifts away while the app comes into focus behind it */
+.splash { transition: opacity 0.6s var(--ease), transform 0.6s var(--ease), filter 0.6s var(--ease); }
+.splash.leaving { opacity: 0; transform: scale(1.05); filter: blur(10px); }
+.shell.behind-splash { opacity: 0; transform: scale(0.985); filter: blur(6px); }
+.shell { transition: opacity 0.6s var(--ease), transform 0.6s var(--ease), filter 0.6s var(--ease); }
+.shell.revealing { opacity: 1; transform: none; filter: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .intel.closing, .new-pill, .brief-list > li, .grid-4 > *, .grid-3 > *, .list-rows > li, .away-list > li, .rumor-mini > li, .verified-list > li, .trend-list > li { animation: none !important; }
+  .splash, .shell { transition: none !important; }
+  .btn:active, .chip:active, .icon-btn:active, .nav:active { transform: none; }
+}
+.setting-row:has(.theme-picker) { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.setting-row:has(.theme-picker) .setting-control { width: 100%; }
+.theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; width: 100%; }
+.theme-card { width: auto; }

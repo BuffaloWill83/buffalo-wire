@@ -140,3 +140,13 @@ Behind the panes there is a very faint bronze and copper ambient light (`--ambie
   in the app. Below 24 px it reads as a bronze tile, so a simplified small icon may be worth drawing later.
 - **Glass waves background:** `src/renderer/src/assets/splash-bg.jpg` behind the splash and the Welcome screen.
 - A Buffalo Studios animated logo dropped in `brand/` (splash.*, logo.*) still takes priority over both.
+
+## 12. Themes and motion
+
+- **Themes:** Buffalo Bronze (default), Light, Pure Black, High Contrast, Prairie Dusk, Midnight Steel, Wabash, Ember,
+  Paper, Match Windows. Each is a `[data-palette]` block in `theme.css`; glass is remembered per theme; any accent overrides.
+  Stampede and Hoofprint palettes are to be added from those projects' colors.
+- **Motion:** View Transitions crossfade page and theme changes (0.28 s); an opened story's photo morphs into the
+  article header (`story-photo`, 0.42 s); the intelligence panel slides in and out; "N new stories" pill after a refresh;
+  press feedback (scale 0.96) on controls; lists and grids fade in with a 40 ms stagger; the splash lifts away (fade,
+  slight zoom, blur) while the app comes into focus. All of it is off with Windows "reduce motion".
