@@ -1,0 +1,31 @@
+import { contextBridge, ipcRenderer } from 'electron'
+
+const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args)
+
+const api = {
+  stories: (q: unknown) => invoke('stories', q),
+  story: (id: string) => invoke('story', id),
+  refresh: () => invoke('refresh'),
+  status: () => invoke('status'),
+  search: (q: string) => invoke('search', q),
+  sources: () => invoke('sources'),
+  saveSource: (s: unknown) => invoke('saveSource', s),
+  deleteSource: (id: string) => invoke('deleteSource', id),
+  interests: () => invoke('interests'),
+  setInterest: (term: string, weight: number) => invoke('setInterest', term, weight),
+  removeInterest: (term: string) => invoke('removeInterest', term),
+  feedback: (id: string, v: number) => invoke('feedback', id, v),
+  settings: () => invoke('settings'),
+  saveSettings: (s: unknown) => invoke('saveSettings', s),
+  aiStatus: (force?: boolean) => invoke('aiStatus', force),
+  impactNote: (id: string, regen?: boolean) => invoke('impactNote', id, regen),
+  openExternal: (url: string) => invoke('openExternal', url),
+  on: (channel: 'progress' | 'refreshed' | 'error', cb: (payload: unknown) => void) => {
+    const fn = (_e: unknown, p: unknown) => cb(p)
+    ipcRenderer.on(channel, fn)
+    return () => ipcRenderer.removeListener(channel, fn)
+  }
+}
+
+contextBridge.exposeInMainWorld('bw', api)
+export type BwApi = typeof api

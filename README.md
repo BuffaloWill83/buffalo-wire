@@ -1,0 +1,135 @@
+# Buffalo Wire
+
+A personal, facts-first news reader for Windows. It pulls articles from RSS feeds, reads the full
+article text, flags opinion pieces, writes short extractive summaries, and cross-checks numbers and
+quotes across independent outlets. Each story gets a **Corroborated**, **Single source** or
+**Conflicting** badge.
+
+Everything runs on your PC with plain code. No AI model and no paid API is needed. If
+[Ollama](https://ollama.com) happens to be running, Buffalo Wire can also write a short "why it
+matters" note with a small local model (optional, off if Ollama isn't there).
+
+## Run it on Windows
+
+You need **Node.js 22 LTS or newer** (https://nodejs.org) and **Git** (https://git-scm.com).
+Electron and SQLite come with the app, so there is nothing else to install (no Visual Studio,
+no Python, no GPU).
+
+```powershell
+# 1. Get the code into E:\BuffaloWire
+git clone https://github.com/<your-account>/buffalo-wire.git E:\BuffaloWire
+#    (or unzip the zip into E:\BuffaloWire)
+cd E:\BuffaloWire
+
+# 2. Install dependencies (first time only, a few minutes)
+npm install
+
+# 3. Start the app
+npm start
+```
+
+The first refresh starts a couple of seconds after the window opens and takes a minute or two
+while it reads ~20 feeds. After that it refreshes every 30 minutes (change it in Settings).
+
+### Build an installer to share with friends
+
+```powershell
+npm run dist
+```
+
+This creates `release\BuffaloWire-Setup-0.1.0.exe`. It installs per-user (no admin needed) and
+works on ordinary PCs with no GPU. The installer isn't code-signed, so Windows SmartScreen will say
+"Windows protected your PC": click **More info → Run anyway**.
+
+`npm run dist:dir` builds an unpacked folder (`release\win-unpacked\Buffalo Wire.exe`) without an
+installer, which is quicker for testing.
+
+### Other commands
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Runs the pipeline and database tests |
+| `npm run typecheck` | TypeScript check |
+| `npm run build` | Compiles to `out\` without packaging |
+
+Try the UI with built-in sample stories and no network (PowerShell):
+
+```powershell
+$env:BW_DEMO=1; $env:BW_DATA_DIR="$env:TEMP\bw-demo"; npm start
+```
+
+Your data (one SQLite file) lives in `%APPDATA%\Buffalo Wire\buffalo-wire.db`. Set `BW_DATA_DIR`
+to keep it somewhere else, e.g. `E:\BuffaloWire\data`.
+
+## Optional: local AI notes with Ollama
+
+1. Install Ollama from https://ollama.com/download.
+2. In a terminal: `ollama pull qwen3:4b` (about 2.5 GB; runs well on a 6 GB GTX 1660 SUPER, and on CPU
+   on PCs without a GPU, just slower). Backup model: `ollama pull phi4-mini`.
+3. Open a story and press **Write impact note**.
+
+Settings → *Optional local AI* lets you turn it off, change the model order, or point at another
+Ollama address. If Ollama isn't running, the app simply hides the feature.
+
+## How it works
+
+```
+RSS feeds ──► fetch article page ──► Readability text extraction
+                                          │
+            opinion check ◄───────────────┤  URL/section/headline/byline cues,
+                                          │  schema.org type, subjective-language density
+            extractive summary ◄──────────┤  LexRank + lead bias + "checkable sentence" score
+            fact candidates ◄─────────────┤  numbers with context, attributed quotes, official attributions
+            near-duplicate check ◄────────┘  SimHash (headlines) + MinHash (body, catches wire copy)
+                                          │
+                 cluster into stories (TF-IDF, 48h window)
+                                          │
+     cross-check facts across independent owners ──► Corroborated / Single source / Conflicting
+                                          │
+            rank for you: recency × coverage × your interests, minus opinion
+```
+
+- **Independence**: outlets with the same owner (Sources page) count once, and syndicated wire copy
+  counts as the outlet it was copied from.
+- **Conflicting** means two independent outlets gave different numbers for what looks like the same
+  thing (e.g. a death toll of 12 vs 20). "At least 12" vs "15" is not a conflict.
+- **Official sources** = official feeds (UN, WHO, Fed, NASA by default) plus distinct official bodies
+  quoted ("police said", "according to the Department of …").
+- **Search** uses SQLite FTS5 with BM25 ranking over everything pulled in the last 14 days.
+- **Personalization**: add interests on the Interests page; ▲/▼ on a story nudges learned interests
+  (▼ also hides that story).
+
+Accuracy is good enough to be useful, not perfect: the opinion filter and fact matcher are rules and
+word lists, so expect some misses. Every badge links back to the outlets so you can check.
+
+## Code layout
+
+```
+packages/truehorn/      The pipeline ("Truehorn"), plain TypeScript with no Electron code.
+  src/feeds.ts          RSS/Atom fetch + parse
+  src/extract.ts        Readability extraction + page metadata
+  src/opinion.ts        Opinion classifier, sentence subjectivity/factuality
+  src/summarize.ts      LexRank extractive summaries
+  src/facts.ts          Number/quote/official-attribution extraction
+  src/dedupe.ts         SimHash + MinHash
+  src/cluster.ts        Story clustering
+  src/corroborate.ts    Cross-outlet fact checking and badges
+  src/rank.ts           Personal ranking
+  src/pipeline.ts       run(): the whole pipeline over a pluggable store
+  src/ai/               Optional model socket (ModelProvider) + Ollama provider
+  src/sources.ts        Default feed list
+  test/                 Pipeline tests (fixtures, no network)
+src/main/               Electron main process: SQLite store (node:sqlite), app service, IPC
+src/preload/            Safe bridge between UI and main
+src/renderer/           React UI
+```
+
+Truehorn only talks to storage through the `TruehornStore` interface, so it can be lifted into its
+own engine later without touching the app.
+
+## Known limits (prototype)
+
+- Some sites block or paywall full-text reads; those articles fall back to the feed's description
+  (marked "feed text") and give weaker summaries and fact checks.
+- Default feeds are a starting point. Feed URLs change; a failing feed shows "error" on the Sources page.
+- English only for now.

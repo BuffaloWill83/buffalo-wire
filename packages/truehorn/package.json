@@ -1,0 +1,8 @@
+{
+  "name": "truehorn",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic news pipeline: feeds, extraction, dedupe, opinion filter, extractive summaries, cross-outlet fact checks.",
+  "main": "src/index.ts",
+  "license": "UNLICENSED"
+}

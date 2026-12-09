@@ -1,0 +1,100 @@
+export interface Source {
+  id: string
+  name: string
+  feedUrl: string
+  /** Ownership group. Outlets with the same owner are not counted as independent. */
+  owner: string
+  /** Government / intergovernmental / primary-source publisher. */
+  official?: boolean
+  /** Category label shown in the UI. */
+  category?: string
+  enabled?: boolean
+}
+
+export interface FeedItem {
+  sourceId: string
+  url: string
+  title: string
+  description: string
+  publishedAt: number | null
+  categories: string[]
+  author?: string
+}
+
+export interface OpinionVerdict {
+  /** 0 = straight news, 1 = clearly opinion. */
+  score: number
+  isOpinion: boolean
+  reasons: string[]
+}
+
+export type FactKind = 'number' | 'quote' | 'date'
+
+export interface Fact {
+  kind: FactKind
+  /** The sentence the fact came from. */
+  sentence: string
+  /** Display text, e.g. "12 people" or a quote. */
+  text: string
+  /** Normalized value for numbers (e.g. 1200000), or quote text. */
+  value?: number
+  /** Content words near the fact, used to match the same fact across outlets. */
+  context: string[]
+  /** Who said it, for quotes and attributed sentences. */
+  speaker?: string
+}
+
+export interface Article {
+  id: string
+  url: string
+  sourceId: string
+  title: string
+  byline: string
+  publishedAt: number
+  fetchedAt: number
+  text: string
+  /** True if the text came from the RSS description only (page extraction failed). */
+  textFromFeed: boolean
+  categories: string[]
+  section?: string
+  opinion: OpinionVerdict
+  summary: string[]
+  facts: Fact[]
+  simhash: string
+  minhash: number[]
+  /** id of the earlier article this one is a near-copy of (wire syndication). */
+  duplicateOf?: string | null
+}
+
+export type FactStatus = 'corroborated' | 'single-source' | 'conflicting'
+
+export interface StoryFact {
+  text: string
+  kind: FactKind
+  status: FactStatus
+  /** Independent outlets (owner groups) that reported it. */
+  outlets: string[]
+  sourceIds: string[]
+  official: boolean
+  /** Other values reported for the same thing, when conflicting. */
+  conflicts?: { text: string; sourceIds: string[] }[]
+}
+
+export type StoryBadge = 'corroborated' | 'single-source' | 'conflicting'
+
+export interface Story {
+  id: string
+  title: string
+  articleIds: string[]
+  sourceIds: string[]
+  independentOutlets: number
+  officialSources: number
+  firstSeen: number
+  lastUpdated: number
+  summary: string[]
+  facts: StoryFact[]
+  badge: StoryBadge
+  keywords: string[]
+  /** Share of member articles flagged as opinion (0..1). */
+  opinionShare: number
+}

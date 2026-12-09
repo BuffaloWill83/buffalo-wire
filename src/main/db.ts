@@ -1,0 +1,279 @@
+// SQLite storage using Node's built-in node:sqlite (ships inside Electron, so no native build step).
+// Articles are full-text indexed with FTS5; search ranks with BM25.
+
+import { DatabaseSync } from 'node:sqlite'
+import { DEFAULT_SOURCES, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
+
+export interface Settings {
+  refreshMinutes: number
+  hideOpinion: boolean
+  extractPages: boolean
+  keepDays: number
+  ai: { enabled: boolean; baseUrl: string; models: string[] }
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  refreshMinutes: 30,
+  hideOpinion: true,
+  extractPages: true,
+  keepDays: 14,
+  ai: { enabled: true, baseUrl: 'http://127.0.0.1:11434', models: ['qwen3:4b', 'phi4-mini'] }
+}
+
+export interface SearchHit {
+  id: string
+  title: string
+  url: string
+  sourceId: string
+  publishedAt: number
+  isOpinion: boolean
+  snippet: string
+  score: number
+  storyId: string | null
+}
+
+export class Db implements TruehornStore {
+  readonly db: DatabaseSync
+
+  constructor(file: string) {
+    this.db = new DatabaseSync(file)
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
+    this.migrate()
+  }
+
+  private migrate(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS sources (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, feed_url TEXT NOT NULL, owner TEXT NOT NULL,
+        official INTEGER NOT NULL DEFAULT 0, category TEXT, enabled INTEGER NOT NULL DEFAULT 1,
+        last_fetched INTEGER, last_error TEXT, sort INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS articles (
+        id TEXT PRIMARY KEY, url TEXT NOT NULL UNIQUE, source_id TEXT NOT NULL, title TEXT NOT NULL,
+        published_at INTEGER NOT NULL, fetched_at INTEGER NOT NULL, is_opinion INTEGER NOT NULL,
+        text TEXT NOT NULL, data TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_articles_pub ON articles(published_at);
+      CREATE VIRTUAL TABLE IF NOT EXISTS articles_fts USING fts5(title, text, content='articles', content_rowid='rowid', tokenize='porter unicode61');
+      CREATE TRIGGER IF NOT EXISTS articles_ai AFTER INSERT ON articles BEGIN
+        INSERT INTO articles_fts(rowid, title, text) VALUES (new.rowid, new.title, new.text);
+      END;
+      CREATE TRIGGER IF NOT EXISTS articles_ad AFTER DELETE ON articles BEGIN
+        INSERT INTO articles_fts(articles_fts, rowid, title, text) VALUES ('delete', old.rowid, old.title, old.text);
+      END;
+      CREATE TABLE IF NOT EXISTS stories (
+        id TEXT PRIMARY KEY, last_updated INTEGER NOT NULL, data TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS story_notes (
+        story_id TEXT PRIMARY KEY, model TEXT, note TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS feedback (
+        story_id TEXT PRIMARY KEY, value INTEGER NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS interests (
+        term TEXT PRIMARY KEY, weight REAL NOT NULL, learned INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    `)
+    const count = (this.db.prepare('SELECT COUNT(*) AS n FROM sources').get() as { n: number }).n
+    if (count === 0) DEFAULT_SOURCES.forEach((s, i) => this.upsertSource(s, i))
+  }
+
+  // ---- sources ----
+  listSources(): (Source & { lastFetched: number | null; lastError: string | null })[] {
+    return (this.db.prepare('SELECT * FROM sources ORDER BY sort, name').all() as Record<string, unknown>[]).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      feedUrl: r.feed_url as string,
+      owner: r.owner as string,
+      official: !!r.official,
+      category: (r.category as string) ?? undefined,
+      enabled: !!r.enabled,
+      lastFetched: (r.last_fetched as number) ?? null,
+      lastError: (r.last_error as string) ?? null
+    }))
+  }
+
+  upsertSource(s: Source, sort?: number): void {
+    this.db
+      .prepare(
+        `INSERT INTO sources (id, name, feed_url, owner, official, category, enabled, sort) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name=excluded.name, feed_url=excluded.feed_url, owner=excluded.owner,
+           official=excluded.official, category=excluded.category, enabled=excluded.enabled`
+      )
+      .run(s.id, s.name, s.feedUrl, s.owner || s.name, s.official ? 1 : 0, s.category ?? null, s.enabled === false ? 0 : 1, sort ?? 1000)
+  }
+
+  deleteSource(id: string): void {
+    this.db.prepare('DELETE FROM sources WHERE id = ?').run(id)
+  }
+
+  markSourceFetched(id: string, error: string | null): void {
+    this.db.prepare('UPDATE sources SET last_fetched = ?, last_error = ? WHERE id = ?').run(Date.now(), error, id)
+  }
+
+  // ---- TruehornStore ----
+  knownUrls(urls: string[]): Set<string> {
+    const stmt = this.db.prepare('SELECT 1 FROM articles WHERE url = ?')
+    return new Set(urls.filter((u) => stmt.get(u)))
+  }
+
+  saveArticle(a: Article): void {
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO articles (id, url, source_id, title, published_at, fetched_at, is_opinion, text, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(a.id, a.url, a.sourceId, a.title, a.publishedAt, a.fetchedAt, a.opinion.isOpinion ? 1 : 0, a.text, JSON.stringify({ ...a, text: undefined }))
+  }
+
+  private rowToArticle(r: Record<string, unknown>): Article {
+    return { ...(JSON.parse(r.data as string) as Article), text: r.text as string }
+  }
+
+  recentArticles(sinceMs: number): Article[] {
+    return (this.db.prepare('SELECT text, data FROM articles WHERE published_at >= ? ORDER BY published_at').all(sinceMs) as Record<string, unknown>[]).map(
+      (r) => this.rowToArticle(r)
+    )
+  }
+
+  getArticles(ids: string[]): Article[] {
+    const stmt = this.db.prepare('SELECT text, data FROM articles WHERE id = ?')
+    return ids.map((id) => stmt.get(id) as Record<string, unknown> | undefined).filter(Boolean).map((r) => this.rowToArticle(r!))
+  }
+
+  replaceStories(stories: Story[]): void {
+    this.db.exec('BEGIN')
+    try {
+      this.db.exec('DELETE FROM stories')
+      const ins = this.db.prepare('INSERT OR REPLACE INTO stories (id, last_updated, data) VALUES (?, ?, ?)')
+      for (const s of stories) ins.run(s.id, s.lastUpdated, JSON.stringify(s))
+      this.db.exec('COMMIT')
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+  }
+
+  listStories(): Story[] {
+    return (this.db.prepare('SELECT data FROM stories ORDER BY last_updated DESC').all() as { data: string }[]).map((r) => JSON.parse(r.data))
+  }
+
+  getStory(id: string): Story | null {
+    const r = this.db.prepare('SELECT data FROM stories WHERE id = ?').get(id) as { data: string } | undefined
+    return r ? JSON.parse(r.data) : null
+  }
+
+  storyIdForArticle(articleId: string): string | null {
+    for (const s of this.listStories()) if (s.articleIds.includes(articleId)) return s.id
+    return null
+  }
+
+  prune(keepDays: number): void {
+    const cutoff = Date.now() - keepDays * 86400_000
+    this.db.prepare('DELETE FROM articles WHERE published_at < ?').run(cutoff)
+  }
+
+  // ---- search (BM25) ----
+  search(q: string, limit = 50): SearchHit[] {
+    const terms = q.match(/[\p{L}\p{N}]+/gu) ?? []
+    if (!terms.length) return []
+    const match = terms.map((t) => `"${t}"`).join(' ')
+    const rows = this.db
+      .prepare(
+        `SELECT a.id, a.title, a.url, a.source_id, a.published_at, a.is_opinion,
+                snippet(articles_fts, 1, '[', ']', ' … ', 18) AS snip, bm25(articles_fts, 4.0, 1.0) AS score
+         FROM articles_fts JOIN articles a ON a.rowid = articles_fts.rowid
+         WHERE articles_fts MATCH ? ORDER BY score LIMIT ?`
+      )
+      .all(match, limit) as Record<string, unknown>[]
+    const stories = this.listStories()
+    return rows.map((r) => ({
+      id: r.id as string,
+      title: r.title as string,
+      url: r.url as string,
+      sourceId: r.source_id as string,
+      publishedAt: r.published_at as number,
+      isOpinion: !!r.is_opinion,
+      snippet: r.snip as string,
+      score: -(r.score as number),
+      storyId: stories.find((s) => s.articleIds.includes(r.id as string))?.id ?? null
+    }))
+  }
+
+  // ---- interests & feedback ----
+  listInterests(): (Interest & { learned: boolean })[] {
+    return (this.db.prepare('SELECT term, weight, learned FROM interests ORDER BY learned, weight DESC').all() as Record<string, unknown>[]).map((r) => ({
+      term: r.term as string,
+      weight: r.weight as number,
+      learned: !!r.learned
+    }))
+  }
+
+  setInterest(term: string, weight: number, learned = false): void {
+    const t = term.trim().toLowerCase()
+    if (!t) return
+    this.db
+      .prepare('INSERT INTO interests (term, weight, learned) VALUES (?, ?, ?) ON CONFLICT(term) DO UPDATE SET weight = excluded.weight, learned = excluded.learned')
+      .run(t, weight, learned ? 1 : 0)
+  }
+
+  removeInterest(term: string): void {
+    this.db.prepare('DELETE FROM interests WHERE term = ?').run(term)
+  }
+
+  /** Thumbs up/down nudges learned interests toward the story's keywords. */
+  feedback(storyId: string, value: 1 | -1 | 0): void {
+    const story = this.getStory(storyId)
+    if (value === 0) {
+      this.db.prepare('DELETE FROM feedback WHERE story_id = ?').run(storyId)
+      return
+    }
+    this.db
+      .prepare('INSERT INTO feedback (story_id, value, created_at) VALUES (?, ?, ?) ON CONFLICT(story_id) DO UPDATE SET value = excluded.value')
+      .run(storyId, value, Date.now())
+    if (!story) return
+    const existing = new Map(this.listInterests().map((i) => [i.term, i]))
+    for (const k of story.keywords.slice(0, 3)) {
+      const cur = existing.get(k)
+      if (cur && !cur.learned) continue // never override what you typed yourself
+      const w = Math.max(-1, Math.min(1, (cur?.weight ?? 0) + value * 0.25))
+      if (Math.abs(w) < 0.01) this.removeInterest(k)
+      else this.setInterest(k, w, true)
+    }
+  }
+
+  feedbackMap(): Map<string, number> {
+    return new Map((this.db.prepare('SELECT story_id, value FROM feedback').all() as { story_id: string; value: number }[]).map((r) => [r.story_id, r.value]))
+  }
+
+  // ---- AI notes ----
+  getNote(storyId: string): { note: string; model: string } | null {
+    return (this.db.prepare('SELECT note, model FROM story_notes WHERE story_id = ?').get(storyId) as { note: string; model: string } | undefined) ?? null
+  }
+
+  saveNote(storyId: string, model: string, note: string): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO story_notes (story_id, model, note, created_at) VALUES (?, ?, ?, ?)')
+      .run(storyId, model, note, Date.now())
+  }
+
+  // ---- settings ----
+  getSettings(): Settings {
+    const r = this.db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string } | undefined
+    const saved = r ? (JSON.parse(r.value) as Partial<Settings>) : {}
+    return { ...DEFAULT_SETTINGS, ...saved, ai: { ...DEFAULT_SETTINGS.ai, ...(saved.ai ?? {}) } }
+  }
+
+  saveSettings(s: Settings): void {
+    this.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('app', ?)").run(JSON.stringify(s))
+  }
+
+  getMeta(key: string): string | null {
+    return (this.db.prepare('SELECT value FROM settings WHERE key = ?').get('meta:' + key) as { value: string } | undefined)?.value ?? null
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('meta:' + key, value)
+  }
+}
