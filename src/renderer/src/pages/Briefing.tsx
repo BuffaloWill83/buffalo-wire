@@ -1,7 +1,7 @@
 import { ago, todayLabel, type HomeData, type StoryCard } from '../api'
 import type { Go } from '../nav'
-import { Badge } from '../components/Badge'
-import { Empty, Kicker, LiveTag, SectionHead } from '../components/Bits'
+import { Badge, StoryBadge } from '../components/Badge'
+import { Empty, Kicker, LiveTag, SectionHead, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
 export function Briefing({ data, go }: { data: HomeData | null; go: Go }) {
@@ -25,9 +25,10 @@ export function Briefing({ data, go }: { data: HomeData | null; go: Go }) {
               <li key={s.id} onClick={() => open(s)}>
                 <span className="bd-n">{i + 1}</span>
                 <div>
-                  <div className="brief-kick"><Kicker>{s.category}</Kicker><LiveTag s={s} /><Badge kind={s.badge} small /></div>
+                  <div className="brief-kick"><Kicker>{s.category}</Kicker><LiveTag s={s} /><StoryBadge s={s} /></div>
                   <h3 className="bd-title">{s.title}</h3>
                   {s.summary.slice(0, 2).map((x, j) => <p key={j} className="bd-text">{x}</p>)}
+                  <WhyLine s={s} max={3} />
                 </div>
               </li>
             ))}
@@ -40,7 +41,7 @@ export function Briefing({ data, go }: { data: HomeData | null; go: Go }) {
           )}
           <SectionHead title="Recently verified" icon="check" />
           <BList items={data.verified} empty="Nothing verified yet." open={open} />
-          <div className="planned-note"><Icon name="alert" size={14} /> Rumor resolutions, upcoming events and local information will join the briefing once those features are built.</div>
+          <div className="planned-note"><Icon name="alert" size={14} /> Scheduled briefings, upcoming events and local information are planned. Rumor status changes are on <a onClick={() => go({ page: 'rumors' })}>Rumor Watch</a>.</div>
         </>
       )}
     </div>

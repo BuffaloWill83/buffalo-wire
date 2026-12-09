@@ -1,6 +1,6 @@
 import { ago, type HomeData, type StoryCard } from '../api'
 import type { Go } from '../nav'
-import { Badge } from '../components/Badge'
+import { Badge, StoryBadge } from '../components/Badge'
 import { Empty, Kicker, LiveTag, StoryImage } from '../components/Bits'
 
 export function Breaking({ data, go }: { data: HomeData | null; go: Go }) {
@@ -22,7 +22,7 @@ export function Breaking({ data, go }: { data: HomeData | null; go: Go }) {
                 <div className="brief-kick"><LiveTag s={s} /><Kicker>{s.category}</Kicker></div>
                 <h3 className="row-title">{s.title}</h3>
                 {s.summary[0] && <p className="row-text">{s.summary[0]}</p>}
-                <div className="story-meta"><Badge kind={s.badge} small /><span className="meta-text">{s.independentOutlets} outlets · first seen {ago(s.firstSeen)} · updated {ago(s.lastUpdated)}</span></div>
+                <div className="story-meta"><StoryBadge s={s} /><span className="meta-text">{s.independentOutlets} outlets · first seen {ago(s.firstSeen)} · updated {ago(s.lastUpdated)}</span></div>
               </div>
             </article>
           ))}

@@ -3,16 +3,21 @@ import { bw, type AiStatus, type Settings, type ThemeMode } from '../api'
 import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
 
+const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA']]
+
 export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void }) {
   const [s, setS] = useState<Settings | null>(null)
   const [ai, setAi] = useState<AiStatus | null>(null)
   const [saved, setSaved] = useState(false)
   const [models, setModels] = useState('')
+  const [teams, setTeams] = useState('')
+  const [exported, setExported] = useState<string | null>(null)
 
   useEffect(() => {
     void bw().settings().then((x) => {
       setS(x)
       setModels(x.ai.models.join(', '))
+      setTeams(x.sports.teams.join(', '))
     })
     void bw().aiStatus(true).then(setAi)
   }, [])
@@ -20,7 +25,7 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
   if (!s) return <div className="page" />
 
   const save = async () => {
-    const next = await bw().saveSettings({ ...s, ai: { ...s.ai, models: models.split(',') } })
+    const next = await bw().saveSettings({ ...s, ai: { ...s.ai, models: models.split(',') }, sports: { ...s.sports, teams: teams.split(',').map((t) => t.trim()).filter(Boolean) } })
     setS(next)
     setSaved(true)
     setTimeout(() => setSaved(false), 1800)
@@ -58,9 +63,9 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
 
       <div className="panel">
         <div className="panel-title">Personalize</div>
-        <Row label="Sources" hint="Feeds, owners and official sources."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'sources' })}>Manage sources</button></Row>
+        <Row label="Sources" hint="Feeds, owners, official, preferred and blocked sources."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'sources' })}>Manage sources</button></Row>
         <Row label="Interests" hint="Topics to move up or down."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'interests' })}>Edit interests</button></Row>
-        <Row label="Categories" hint="Follow, hide and reorder."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'categories' })}>Edit categories</button></Row>
+        <Row label="Categories" hint="Follow, hide, reorder, and make your own from keywords."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'categories' })}>Edit categories</button></Row>
         <Row label="Projects" hint="What Project Radar watches for."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'radar' })}>Edit projects</button></Row>
       </div>
 
@@ -72,11 +77,43 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         <Row label="Keep articles for" hint="Older articles are removed from search and stories.">
           <input type="number" min={1} max={90} value={s.keepDays} onChange={(e) => setS({ ...s, keepDays: Number(e.target.value) })} /> <span className="muted">days</span>
         </Row>
-        <Row label="Hide opinion-only stories" hint="Stories made up only of opinion pieces stay out of Today.">
+        <Row label="Hide opinion-only stories" hint="Stories made up only of opinion pieces stay out of Home and your briefing.">
           <Switch checked={s.hideOpinion} onChange={(v) => setS({ ...s, hideOpinion: v })} />
         </Row>
         <Row label="Download full articles" hint="Better summaries and fact checks. Off uses only the feed's short description.">
           <Switch checked={s.extractPages} onChange={(v) => setS({ ...s, extractPages: v })} />
+        </Row>
+      </div>
+
+      <div className="panel">
+        <div className="panel-title"><Icon name="sports" size={16} /> Sports Center</div>
+        <Row label="Leagues" hint="Scores and standings to show.">
+          <div className="chips">
+            {LEAGUES.map(([id, name]) => (
+              <button key={id} className={'chip' + (s.sports.leagues.includes(id) ? ' on' : '')} onClick={() => setS({ ...s, sports: { ...s.sports, leagues: s.sports.leagues.includes(id) ? s.sports.leagues.filter((l) => l !== id) : [...s.sports.leagues, id] } })}>{name}</button>
+            ))}
+          </div>
+        </Row>
+        <Row label="Favorite teams" hint="Their games are listed first. Comma-separated names or abbreviations.">
+          <input className="wide-input" value={teams} onChange={(e) => setTeams(e.target.value)} placeholder="e.g. Bills, Sabres" />
+        </Row>
+      </div>
+
+      <div className="panel">
+        <div className="panel-title"><Icon name="shield" size={16} /> Privacy & your data</div>
+        <p className="muted panel-intro">
+          Buffalo Wire is local-first. Your reading history, interests, projects and settings are stored only on this PC. Nothing is sent anywhere except
+          ordinary requests to the news sources you've turned on (and to Ollama on this PC, if you use it).
+        </p>
+        <Row label="Export your data" hint="Settings, interests, projects, sources, saved stories, history and Rumor Watch, as one JSON file.">
+          <button className="btn btn-quiet btn-sm" onClick={async () => setExported(await bw().exportData())}><Icon name="download" size={14} /> Export…</button>
+        </Row>
+        {exported && <p className="saved"><Icon name="check" size={14} /> Saved to {exported}</p>}
+        <Row label="Reading history" hint="Used for Reading History only, never for ranking.">
+          <button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'history' })}>View or clear</button>
+        </Row>
+        <Row label="Profiles and sync" hint="Separate profiles for each person on this PC, and optional sync between your devices.">
+          <span className="tag">Planned</span>
         </Row>
       </div>
 

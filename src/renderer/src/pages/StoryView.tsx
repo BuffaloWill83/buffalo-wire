@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { StoryFact } from 'truehorn'
 import { ago, bw, clockTime, errMsg, type AiStatus, type Note, type RadarHit, type StoryDetail } from '../api'
 import type { Go } from '../nav'
-import { Badge, Evidence } from '../components/Badge'
+import { Badge, Evidence, RumorStatusPill, StoryBadge } from '../components/Badge'
 import { Kicker, SourceAvatar, StoryImage } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
@@ -45,9 +45,11 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   const news = articles.filter((a) => !a.opinion.isOpinion)
   const byTime = [...articles].sort((a, b) => a.publishedAt - b.publishedAt)
   const leadArt = news[0] ?? articles[0]
-  const verified = story.facts.filter((f) => f.status === 'corroborated')
+  // On an unconfirmed rumor, matching details across outlets are still only reported claims.
+  const unconfirmed = !!d.rumor && d.rumor.status !== 'confirmed'
+  const verified = unconfirmed ? [] : story.facts.filter((f) => f.status === 'corroborated')
   const disputed = story.facts.filter((f) => f.status === 'conflicting')
-  const reported = story.facts.filter((f) => f.status === 'single-source')
+  const reported = story.facts.filter((f) => f.status === 'single-source' || (unconfirmed && f.status === 'corroborated'))
   const category = d.category
 
   const makeNote = async (regen = false) => {
@@ -112,7 +114,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
       <header className="article-head">
         <div className="lead-kickers">
           {category && <Kicker>{category}</Kicker>}
-          <Badge kind={story.badge} small />
+          <StoryBadge s={{ badge: story.badge, rumor: d.rumor }} />
         </div>
         <h1 className="article-headline">{story.title}</h1>
         <div className="byline">
@@ -128,6 +130,14 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
           {leadArt && <button className="btn btn-quiet" onClick={() => bw().openExternal(leadArt.url)}><Icon name="external" size={14} /> Original source</button>}
         </div>
       </header>
+
+      {unconfirmed && (
+        <div className="rumor-banner" onClick={() => go({ page: 'rumors' })}>
+          <Icon name="rumor" size={16} />
+          <span><b>On Rumor Watch:</b> {d.rumor!.reason}. Claims in this story are unconfirmed, so none are shown as verified facts.</span>
+          <RumorStatusPill status={d.rumor!.status} />
+        </div>
+      )}
 
       {story.imageUrl && <StoryImage story={{ ...story, category }} ratio="21 / 9" className="article-image" />}
 

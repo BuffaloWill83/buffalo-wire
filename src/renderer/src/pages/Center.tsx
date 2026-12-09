@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react'
+import { ago, bw, errMsg, type CenterData, type CenterId, type Game, type ScoreBoard, type StandingGroup, type StoryCard } from '../api'
+import type { Go } from '../nav'
+import { Badge, StoryBadge } from '../components/Badge'
+import { AvatarStack, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, WhyLine } from '../components/Bits'
+import { Icon } from '../components/Icon'
+import { InlineError } from '../components/States'
+import { Tile } from './Home'
+
+const ICON: Record<CenterId, string> = { tech: 'tech', sports: 'sports', gaming: 'gaming', printing: 'printer' }
+
+/** Technology, Sports, Gaming and 3D Printing centers: one layout, sections defined by Truehorn rules. */
+export function Center({ id, go, version }: { id: CenterId; go: Go; version: number }) {
+  const [data, setData] = useState<CenterData | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    setData(null)
+    bw().center(id).then(setData, (e) => setErr(errMsg(e)))
+  }, [id, version])
+  const open = (s: StoryCard) => go({ page: 'center', center: id, storyId: s.id })
+
+  return (
+    <div className="page wide">
+      <header className="masthead">
+        <div className="eyebrow"><Icon name={ICON[id]} size={13} /> Category center</div>
+        <div className="masthead-row">
+          <h1 className="page-title">{data?.title ?? ''}</h1>
+          {data && <div className="totals"><span><b>{data.total}</b> stories</span></div>}
+        </div>
+        {data && <p className="masthead-sub">{data.blurb}</p>}
+      </header>
+
+      {id === 'sports' && <Scores />}
+
+      {err ? <InlineError title="This center couldn't load" detail={err} /> : !data ? (
+        <><Skeleton hero lines={3} /><div className="grid-3"><Skeleton /><Skeleton /><Skeleton /></div></>
+      ) : data.total === 0 ? (
+        <Empty icon={ICON[id]} title="No stories here yet">Turn on more sources for this topic on the Sources page, then refresh.</Empty>
+      ) : (
+        <>
+          {data.lead && (
+            <article className="lead lead-compact" onClick={() => open(data.lead!)}>
+              <StoryImage story={data.lead} ratio="16 / 9" className="lead-image" />
+              <div className="lead-body">
+                <div className="lead-kickers"><Kicker>{data.lead.category}</Kicker><LiveTag s={data.lead} /></div>
+                <h2 className="lead-headline">{data.lead.title}</h2>
+                <ul className="lead-points">{data.lead.summary.slice(0, 2).map((x, i) => <li key={i}>{x}</li>)}</ul>
+                <div className="lead-foot">
+                  <StoryBadge s={data.lead} />
+                  <AvatarStack names={data.lead.sourceNames} />
+                  <span className="grow" />
+                  <span className="meta-text">Updated {ago(data.lead.lastUpdated)}</span>
+                </div>
+                <WhyLine s={data.lead} />
+              </div>
+            </article>
+          )}
+          {data.trending.length > 0 && (
+            <section>
+              <SectionHead title="Rising in this center" icon="trend" />
+              <div className="chips">{data.trending.map((t) => <button key={t.term} className="chip" onClick={() => go({ page: 'search', query: t.term })}>{t.term} <span className="meta-text">{t.outlets} outlets</span></button>)}</div>
+            </section>
+          )}
+          {data.sections.map((sec) => (
+            <section key={sec.title}>
+              <SectionHead title={sec.title} note={sec.hint} />
+              {sec.stories.length === 0 ? <p className="muted small-text">Nothing right now.</p> : <div className="grid-4 fill">{sec.stories.slice(0, 4).map((s) => <Tile key={s.id} s={s} onOpen={open} />)}</div>}
+            </section>
+          ))}
+          {data.radar.length > 0 && (
+            <section>
+              <SectionHead title="For your projects" icon="radar" />
+              <ul className="blist">{data.radar.map((h) => <li key={h.project.id + h.story.id} onClick={() => open(h.story)}><b>{h.project.name}:</b> {h.story.title} <span className="meta-text">· mentions {h.matchedKeywords.join(', ')}</span></li>)}</ul>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+function Scores() {
+  const [boards, setBoards] = useState<ScoreBoard[] | null>(null)
+  const [league, setLeague] = useState<string | null>(null)
+  const [tab, setTab] = useState<'scores' | 'standings'>('scores')
+  const [standings, setStandings] = useState<{ groups: StandingGroup[]; illustrative: boolean } | null>(null)
+  const [sErr, setSErr] = useState<string | null>(null)
+  const load = (force = false) => void bw().scores(force).then((b) => {
+    setBoards(b)
+    setLeague((l) => l ?? b.find((x) => x.games.length)?.league ?? b[0]?.league ?? null)
+  })
+  useEffect(() => load(), [])
+  useEffect(() => {
+    if (tab !== 'standings' || !league) return
+    setStandings(null)
+    setSErr(null)
+    bw().standings(league).then(setStandings, (e) => setSErr(errMsg(e)))
+  }, [tab, league])
+
+  const board = boards?.find((b) => b.league === league)
+  return (
+    <section className="scores">
+      <div className="scores-head">
+        <div className="segmented">
+          {(boards ?? []).map((b) => <button key={b.league} className={b.league === league ? 'on' : ''} onClick={() => setLeague(b.league)}>{b.name}</button>)}
+        </div>
+        <span className="grow" />
+        <div className="segmented">
+          <button className={tab === 'scores' ? 'on' : ''} onClick={() => setTab('scores')}>Scores & schedule</button>
+          <button className={tab === 'standings' ? 'on' : ''} onClick={() => setTab('standings')}>Standings</button>
+        </div>
+        <button className="icon-btn" title="Refresh scores" onClick={() => load(true)}><Icon name="refresh" size={15} /></button>
+      </div>
+      {board?.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up teams and scores for demo mode. Real scores load from ESPN when online.</div>}
+      {!boards ? <Skeleton lines={2} /> : tab === 'scores' ? (
+        board?.error ? <InlineError title={`${board.name} scores are unavailable right now`} detail={board.error} onRetry={() => load(true)} /> : !board || board.games.length === 0 ? (
+          <p className="muted small-text">No {board?.name ?? ''} games today or this week.</p>
+        ) : (
+          <div className="score-grid">{board.games.map((g) => <ScoreCard key={g.id} g={g} />)}</div>
+        )
+      ) : sErr ? <InlineError title="Standings are unavailable right now" detail={sErr} /> : !standings ? <Skeleton lines={3} /> : standings.illustrative ? (
+        <p className="muted small-text">Standings aren't shown in demo mode. They load from ESPN when online.</p>
+      ) : (
+        <div className="standings">
+          {standings.groups.map((g) => (
+            <div key={g.name} className="panel flush">
+              <div className="standings-title">{g.name}</div>
+              <table className="table compact">
+                <thead><tr><th>Team</th><th>Record</th><th>Pct / Pts</th><th></th></tr></thead>
+                <tbody>{g.rows.map((r) => <tr key={r.team}><td>{r.team}</td><td>{r.record}</td><td>{r.pct ?? ''}</td><td className="meta-text">{r.extra ?? ''}</td></tr>)}</tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="meta-text">Scores come from ESPN's public data feed, which is unofficial and can change without notice. Pick leagues and favorite teams in Settings.</p>
+    </section>
+  )
+}
+
+function ScoreCard({ g }: { g: Game }) {
+  const line = (t: Game['home']) => (
+    <div className={'score-team' + (t.winner ? ' win' : '')}>
+      <span className="score-abbr">{t.abbr}</span>
+      <span className="score-name">{t.name}</span>
+      <span className="meta-text">{t.record ?? ''}</span>
+      <span className="score-n">{t.score ?? ''}</span>
+    </div>
+  )
+  return (
+    <div className={'score-card ' + g.state}>
+      <div className="score-status">
+        {g.state === 'in' ? <span className="live-tag"><i /> {g.detail}</span> : <span className="meta-text">{g.state === 'pre' ? new Date(g.start).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : g.detail}</span>}
+        {g.broadcast && <span className="meta-text">{g.broadcast}</span>}
+      </div>
+      {line(g.away)}
+      {line(g.home)}
+      {g.venue && <div className="meta-text">{g.venue}</div>}
+    </div>
+  )
+}

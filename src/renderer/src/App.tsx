@@ -17,7 +17,10 @@ import { LiveMonitor } from './pages/LiveMonitor'
 import { Categories } from './pages/Categories'
 import { SavedPage } from './pages/Saved'
 import { Truehorn } from './pages/Truehorn'
-import { Planned } from './pages/Planned'
+import { RumorWatch } from './pages/RumorWatch'
+import { Opportunities } from './pages/Opportunities'
+import { Center } from './pages/Center'
+import { ErrorBoundary, OfflineBanner } from './components/States'
 
 function applyTheme(mode: ThemeMode) {
   const light = mode === 'light' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches)
@@ -139,8 +142,9 @@ export function App() {
       case 'search': return <Search go={go} initial={route.query ?? ''} />
       case 'sources': return <Sources />
       case 'interests': return <Interests />
-      case 'opportunities': return <Planned title="Opportunities" icon="opportunities" what="Truehorn will surface potential business openings, useful tools and under-covered developments from smaller publications, developer communities, repositories and research sources." now="Until then, Discover and Project Radar already pick up releases, development news and matches to your projects." go={go} />
-      case 'rumors': return <Planned title="Rumor Watch" icon="rumor" what="Each tracked claim will show its first report, original source, supporting and contradictory evidence, a timeline, the source's track record and a status (Unverified, Developing, Partially confirmed, Confirmed, Disputed, Debunked, Unresolved), with history kept so you can see how sources performed." now="Today, single-source claims and disputed numbers are already labeled on every story." go={go} />
+      case 'opportunities': return <Opportunities go={go} version={version} />
+      case 'rumors': return <RumorWatch go={go} version={version} />
+      case 'center': return <Center id={route.center ?? 'tech'} go={go} version={version} />
     }
   })()
 
@@ -184,14 +188,19 @@ export function App() {
       <div className="body">
         <aside className="sidebar">
           <nav>
-            {NAV.map(([p, label, icon]) => (
-              <button key={p} className={'nav' + (route.page === p && !route.storyId ? ' active' : '')} onClick={() => go({ page: p })} title={collapsed ? label : undefined}>
+            {NAV.map(([key, label, icon]) => {
+              const center = key.startsWith('center:') ? (key.slice(7) as Route['center']) : undefined
+              const p = center ? 'center' : (key as Route['page'])
+              const active = !route.storyId && route.page === p && (!center || route.center === center)
+              return (
+              <button key={key} className={'nav' + (center ? ' nav-sub' : '') + (active ? ' active' : '')} onClick={() => go({ page: p, center })} title={collapsed ? label : undefined}>
                 <Icon name={icon} />
                 <span className="nav-label">{label}</span>
                 {p === 'breaking' && breaking.length > 0 && <span className="nav-count live">{breaking.length}</span>}
                 {p === 'radar' && alerts > 0 && <span className="nav-count">{alerts}</span>}
               </button>
-            ))}
+              )
+            })}
           </nav>
           <div className="sidebar-foot">
             <button className="btn btn-accent btn-block" disabled={!!progress} onClick={refresh} title="Refresh now">
@@ -206,8 +215,9 @@ export function App() {
         </aside>
 
         <main className="content">
-          <div className="content-inner" key={(route.storyId ?? '') + route.page + (route.category ?? '') + (route.query ?? '')}>
-            {page}
+          <OfflineBanner feedError={error} />
+          <div className="content-inner" key={(route.storyId ?? '') + route.page + (route.center ?? '') + (route.category ?? '') + (route.query ?? '')}>
+            <ErrorBoundary onHome={() => go({ page: 'home' })}>{page}</ErrorBoundary>
           </div>
         </main>
 

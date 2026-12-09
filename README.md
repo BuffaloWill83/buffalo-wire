@@ -103,22 +103,41 @@ RSS feeds ──► fetch article page ──► Readability text extraction
 Accuracy is good enough to be useful, not perfect: the opinion filter and fact matcher are rules and
 word lists, so expect some misses. Every badge links back to the outlets so you can check.
 
-## Screens (v0.3)
+## Screens (v0.4)
 
-Home (lead story, developing strip, briefing, trending topics, project matches, category sections,
-releases/reviews/development, discoveries), My Briefing, Breaking News, Discover, Project Radar,
-Live Monitor, Categories (follow/hide/reorder), Saved Articles, Reading History, Truehorn Intelligence
-(engine status and capabilities) and Settings (dark/light/match Windows). A collapsible
-intelligence panel on the right shows live developments, Project Radar matches, emerging topics and
-in-development items.
+Home (lead story, developing strip, briefing, trending topics, project matches, Rumor Watch and
+Opportunities, category sections, releases/reviews/development, discoveries), My Briefing, Breaking
+News, Discover, Project Radar, **Opportunities**, **Rumor Watch**, Live Monitor, Categories
+(follow/hide/reorder, plus your own keyword categories), the **Technology, Sports, Gaming and 3D
+Printing centers**, Saved Articles, Reading History, Truehorn Intelligence, universal Search and
+Settings.
 
-The article screen separates **Verified facts** (same value from independent owners), **Reported
-claims** (one outlet), **Disputed** items, **Analysis** (optional local model, clearly labeled) and
-**Speculation** (possible outcomes, never styled as fact), with an Investigate view per claim, a
-coverage timeline and a source comparison table.
+- **Article screen** separates Verified facts, Reported claims, Disputed items, Analysis (optional local
+  model) and Speculation. If the story is on Rumor Watch, a banner says so and nothing in it is shown
+  as verified.
+- **Rumor Watch** finds leaks, unnamed-source reports and unconfirmed claims. It tracks each one as
+  Unverified, Developing, Partially confirmed, Confirmed, Disputed, Debunked or Unresolved, and keeps
+  the history after the articles age out.
+- **Opportunities** finds grants, contests and game jams, betas, open-source and free releases, deals,
+  events and calls for submissions. It reads deadlines and puts matches to your projects first.
+- **Sports Center** shows scores, schedules and standings from ESPN's public JSON feed (unofficial;
+  pick leagues and favorite teams in Settings). In demo mode it shows made-up teams labeled
+  Illustrative.
+- **Why you see this.** Every recommended story lists its reasons: Project Radar, your interests, a
+  followed category, a preferred source, or coverage.
+- **Personalization and privacy.** You can mark sources as preferred or blocked, make custom
+  categories and export all your data as JSON (Settings > Privacy). Everything is stored on this PC.
+  Profiles and sync are planned.
+- **States.** Loading skeletons, empty states, an offline banner, per-screen error recovery and
+  inline errors for things like unavailable scores.
 
-Opportunities and Rumor Watch are shown as "planned" screens with no sample data. Scheduled
-briefings, maps, scores and weather alerts are planned too.
+Project Radar starts with Will's projects (BISON, Native AI development, Dead Reckoning, WonderHome,
+RetroSnap, Keepsake Studio, Skateboard Studio) and generic topics. The personal projects have no
+keywords yet, so they match nothing until you add some. Remove any you don't want; that matters
+before you share the app.
+
+See [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) for the design system and
+[packages/truehorn/README.md](packages/truehorn/README.md) for using Truehorn from other apps.
 
 ## Changing the look
 

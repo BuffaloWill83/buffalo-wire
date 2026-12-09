@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { bw, type CategoryPref, type Settings, type StoryCard } from '../api'
+import { bw, type CategoryPref, type CustomCategory, type Settings, type StoryCard } from '../api'
 import type { Go } from '../nav'
 import { Empty, SectionHead } from '../components/Bits'
 import { Icon } from '../components/Icon'
@@ -26,6 +26,7 @@ export function Categories({ go, category, version }: { go: Go; category?: strin
     )
   }
 
+  const saveCustom = async (custom: CustomCategory[]) => setSettings(await bw().saveSettings({ ...settings, customCategories: custom }))
   const update = async (cats: CategoryPref[]) => {
     const next = await bw().saveSettings({ ...settings, categories: cats })
     setSettings(next)
@@ -43,6 +44,16 @@ export function Categories({ go, category, version }: { go: Go; category?: strin
         <h1 className="page-title">Categories</h1>
         <p className="masthead-sub">Follow categories to give them their own section on Home. Hide ones you never want. Use the arrows to set the order. A story's category comes from its sources (set on the <a onClick={() => go({ page: 'sources' })}>Sources</a> page).</p>
       </header>
+      <SectionHead title="Category centers" note="Special layouts" />
+      <div className="center-links">
+        {([['tech', 'Technology', 'tech', 'Announcements, research, tools'], ['sports', 'Sports', 'sports', 'Scores, schedules, standings'], ['gaming', 'Gaming', 'gaming', 'Releases, reviews, dev news'], ['printing', '3D Printing', 'printer', 'Printers, firmware, materials']] as const).map(([id, name, icon, sub]) => (
+          <button key={id} className="center-link" onClick={() => go({ page: 'center', center: id })}>
+            <Icon name={icon} size={20} /><span><b>{name}</b><span className="meta-text">{sub}</span></span>
+          </button>
+        ))}
+      </div>
+      <SectionHead title="Your categories" note="Built from keywords, across all sources" />
+      <CustomCats list={settings.customCategories} onSave={saveCustom} go={go} />
       <SectionHead title="All categories" note={`${settings.categories.filter((c) => c.followed).length} followed`} />
       <div className="panel flush">
         {settings.categories.map((c, i) => (
@@ -56,7 +67,37 @@ export function Categories({ go, category, version }: { go: Go; category?: strin
           </div>
         ))}
       </div>
-      <p className="meta-text">Special layouts per category (sports scores and standings, game releases, product announcements) are planned.</p>
+    </div>
+  )
+}
+
+function CustomCats({ list, onSave, go }: { list: CustomCategory[]; onSave: (l: CustomCategory[]) => void; go: Go }) {
+  const [name, setName] = useState('')
+  const [kw, setKw] = useState('')
+  const add = (e: React.FormEvent) => {
+    e.preventDefault()
+    const keywords = kw.split(',').map((k) => k.trim()).filter(Boolean)
+    if (!name.trim() || !keywords.length) return
+    onSave([...list.filter((c) => c.name !== name.trim()), { name: name.trim(), keywords }])
+    setName('')
+    setKw('')
+  }
+  return (
+    <div className="panel">
+      {list.length === 0 && <p className="muted small-text">Make a category out of any topic, for example “Buffalo” with keywords Buffalo, Erie County, Niagara.</p>}
+      {list.map((c) => (
+        <div key={c.name} className="cat-row">
+          <button className="cat-name" onClick={() => go({ page: 'categories', category: c.name })}>{c.name}</button>
+          <span className="meta-text ellipsis">{c.keywords.join(', ')}</span>
+          <span className="grow" />
+          <button className="icon-btn danger" title="Remove" onClick={() => onSave(list.filter((x) => x.name !== c.name))}><Icon name="trash" size={14} /></button>
+        </div>
+      ))}
+      <form className="inline-form" onSubmit={add}>
+        <input placeholder="Category name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="grow" placeholder="Keywords, comma-separated" value={kw} onChange={(e) => setKw(e.target.value)} />
+        <button className="btn btn-quiet btn-sm"><Icon name="plus" size={14} /> Add</button>
+      </form>
     </div>
   )
 }

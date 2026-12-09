@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ago, hueFor, type StoryCard } from '../api'
 import type { Story } from 'truehorn'
-import { Badge } from './Badge'
+import { Badge, StoryBadge } from './Badge'
 import { Icon } from './Icon'
 
 const GENERIC = new Set(['the', 'news', 'world', 'online', 'times', 'daily', 'us', 'canada', '&', 'and', 'of', 'front', 'page'])
@@ -84,7 +84,7 @@ export function Kicker({ children }: { children: React.ReactNode }) {
 export function StoryMeta({ s, compact }: { s: StoryCard; compact?: boolean }) {
   return (
     <div className="story-meta">
-      <Badge kind={s.badge} small />
+      <StoryBadge s={s} />
       {!compact && (
         <span className="meta-text">
           {s.independentOutlets} {s.independentOutlets === 1 ? 'outlet' : 'outlets'}
@@ -128,6 +128,16 @@ export function Skeleton({ lines = 3, hero }: { lines?: number; hero?: boolean }
         <div className={'sk sk-title' + (hero ? ' big' : '')} />
         {Array.from({ length: lines }, (_, i) => <div key={i} className="sk sk-line" style={{ width: `${92 - i * 14}%` }} />)}
       </div>
+    </div>
+  )
+}
+
+/** "Why am I seeing this?" One line of plain reasons, with the full list on hover. */
+export function WhyLine({ s, max = 2 }: { s: Pick<StoryCard, 'reasons'>; max?: number }) {
+  if (!s.reasons?.length) return null
+  return (
+    <div className="why-line" title={'Why you see this:\n' + s.reasons.join('\n')}>
+      <Icon name="why" size={12} /> {s.reasons.slice(0, max).join(' · ')}
     </div>
   )
 }

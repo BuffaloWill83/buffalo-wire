@@ -18,9 +18,20 @@ const CAPS: [string, 'live' | 'partial' | 'planned', string][] = [
   ['Extractive summaries', 'live', 'LexRank with lead and factuality weighting'],
   ['Emerging topic detection', 'live', 'Names and terms rising across outlets'],
   ['Project monitoring', 'live', 'Keyword matching for Project Radar'],
+  ['Rumor tracking', 'live', 'Leak and unnamed-source wording, confirmations, denials; status history kept'],
+  ['Opportunity identification', 'live', 'Grants, jams, betas, open source, deals, events, deadlines'],
+  ['Relevance scoring', 'live', 'Coverage, independence, recency, interests, projects, preferred sources'],
+  ['Personalized discovery', 'live', 'Every recommendation lists its reasons'],
+  ['Search and retrieval', 'live', 'BM25 full-text search over stories, projects, categories, rumors'],
+  ['Local knowledge storage', 'live', 'SQLite on this PC; export to JSON'],
+  ['Story timelines', 'partial', 'Coverage order per story; long-range timelines planned'],
+  ['Sports data', 'partial', "Scores and standings from ESPN's unofficial public feed"],
   ['Analysis (optional)', 'partial', 'Local model via Ollama, labeled as Analysis'],
   ['Source discovery', 'planned', 'Finding new specialist sources automatically'],
-  ['Evidence tracking over time', 'planned', 'Claim histories for Rumor Watch']
+  ['Historical context', 'planned', 'Linking stories to earlier coverage beyond the 2-week window'],
+  ['Impact analysis', 'partial', 'Optional local model, labeled Analysis; never shown as fact'],
+  ['Notification management', 'planned', 'Desktop alerts for breaking news and project matches'],
+  ['Intelligence distribution', 'planned', 'Local API for other Buffalo Studios apps (SDK available now)']
 ]
 
 export function Truehorn({ ai, lastRefresh, go }: { ai: AiStatus | null; lastRefresh: number | null; go: Go }) {
@@ -33,7 +44,7 @@ export function Truehorn({ ai, lastRefresh, go }: { ai: AiStatus | null; lastRef
       <header className="masthead">
         <div className="eyebrow">Engine</div>
         <h1 className="page-title">Truehorn Intelligence</h1>
-        <p className="masthead-sub">Truehorn is the native engine under Buffalo Wire. It runs on this PC with plain code; the local model is optional.</p>
+        <p className="masthead-sub">Truehorn is the native engine under Buffalo Wire. It runs on this PC with plain code; the local model is optional. Other Buffalo Studios apps can use it as a library (see packages/truehorn/README.md).</p>
       </header>
       <div className="grid-3">
         <div className="stat-box"><span className="glance-n">{on.length}</span><span className="glance-l">active sources</span><span className="meta-text">{failing.length} unreachable</span></div>

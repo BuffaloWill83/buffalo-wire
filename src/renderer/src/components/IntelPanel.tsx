@@ -2,6 +2,7 @@ import { ago, type AiStatus, type HomeData } from '../api'
 import type { Go } from '../nav'
 import { Icon } from './Icon'
 import { LiveTag } from './Bits'
+import { RumorStatusPill } from '../pages/RumorWatch'
 
 /** Right-hand intelligence panel. Shows only real, computed information. */
 export function IntelPanel({ data, go, onClose, ai }: { data: HomeData | null; go: Go; onClose: () => void; ai: AiStatus | null }) {
@@ -79,8 +80,23 @@ export function IntelPanel({ data, go, onClose, ai }: { data: HomeData | null; g
         )}
       </section>
 
+      <section className="intel-sec">
+        <div className="intel-label"><Icon name="rumor" size={13} /> Rumor Watch</div>
+        {(data?.rumors ?? []).length === 0 ? (
+          <p className="intel-empty">No rumors being tracked.</p>
+        ) : (
+          data!.rumors.slice(0, 3).map((r) => (
+            <button key={r.id} className="intel-item" onClick={() => go({ page: 'rumors' })}>
+              <span><RumorStatusPill status={r.status} /></span>
+              <span className="intel-item-title">{r.title}</span>
+              <span className="meta-text">{r.reason}</span>
+            </button>
+          ))
+        )}
+      </section>
+
       <section className="intel-sec intel-foot">
-        <div className="meta-text">Rumor Watch, Opportunities and Upcoming events aren't built yet, so nothing is shown for them.</div>
+        <div className="meta-text">Upcoming events aren't built yet, so nothing is shown for them.</div>
         <div className="meta-text">{ai?.activeModel ? `Local AI: ${ai.activeModel}` : 'Local AI: off (optional)'}</div>
       </section>
     </aside>

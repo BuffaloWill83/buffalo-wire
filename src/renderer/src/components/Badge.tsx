@@ -1,5 +1,17 @@
-import type { FactStatus, StoryBadge } from 'truehorn'
+import type { FactStatus, RumorStatus, StoryBadge } from 'truehorn'
 import { Icon } from './Icon'
+import { RUMOR_STATUS } from '../labels'
+
+export function RumorStatusPill({ status }: { status: RumorStatus }) {
+  const s = RUMOR_STATUS[status]
+  return <span className={'rumor-pill rs-' + s.tone} title={s.tip}>{s.label}</span>
+}
+
+/** Story-level evidence badge. A tracked rumor shows its Rumor Watch status, never "corroborated". */
+export function StoryBadge({ s }: { s: { badge: StoryBadge; rumor?: { status: RumorStatus; reason: string } } }) {
+  if (s.rumor && s.rumor.status !== 'confirmed') return <span className="rumor-badge" title={s.rumor.reason}><Icon name="rumor" size={11} /> <RumorStatusPill status={s.rumor.status} /></span>
+  return <Badge kind={s.badge} small />
+}
 
 const LABEL: Record<StoryBadge | FactStatus, string> = {
   corroborated: 'Corroborated',

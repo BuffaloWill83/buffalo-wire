@@ -1,6 +1,6 @@
-import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron'
 import { join } from 'node:path'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { Db } from './db'
 import { Service } from './service'
 import { DEMO_ITEMS } from './demo'
@@ -106,6 +106,20 @@ app.whenReady().then(() => {
   handle('history', () => db.listHistory())
   handle('clearHistory', () => db.clearHistory())
   handle('openStory', (id: string) => service.openStory(id))
+  handle('rumors', () => service.rumors())
+  handle('deleteRumor', (id: string) => db.deleteRumor(id))
+  handle('opportunities', () => service.opportunities())
+  handle('center', (id: string) => service.center(id as never))
+  handle('scores', (force?: boolean) => service.scores(!!force))
+  handle('standings', (league: string) => service.standings(league))
+  handle('universalSearch', (q: string) => service.universalSearch(q))
+  handle('exportData', async () => {
+    const stamp = new Date().toISOString().slice(0, 10)
+    const res = await dialog.showSaveDialog(win!, { title: 'Export your Buffalo Wire data', defaultPath: `buffalo-wire-export-${stamp}.json`, filters: [{ name: 'JSON', extensions: ['json'] }] })
+    if (res.canceled || !res.filePath) return null
+    writeFileSync(res.filePath, JSON.stringify(service.exportData(), null, 2))
+    return res.filePath
+  })
   handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion() }))
   handle('openExternal', (url: string) => {
     if (/^https?:\/\//i.test(url)) return shell.openExternal(url)

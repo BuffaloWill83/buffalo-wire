@@ -1,4 +1,4 @@
-import type { Article, EmergingTopic, Interest, ModelStatus, Progress, Source, Story } from 'truehorn'
+import type { Article, EmergingTopic, Game, Interest, ModelStatus, OpportunityKind, Progress, RumorStatus, Source, StandingGroup, Story } from 'truehorn'
 
 export interface StoryCard extends Story {
   rank: number
@@ -10,6 +10,52 @@ export interface StoryCard extends Story {
   live: boolean
   developing: boolean
   breaking: boolean
+  reasons: string[]
+  rumor?: { status: RumorStatus; reason: string }
+}
+export interface Rumor {
+  id: string
+  storyId: string
+  title: string
+  status: RumorStatus
+  reason: string
+  firstSeen: number
+  changedAt: number
+  lastSeen: number
+  history: { status: RumorStatus; reason: string; at: number }[]
+  articleIds: string[]
+  sourceIds: string[]
+  sourceNames: string[]
+  cues: string[]
+  live: boolean
+}
+export interface Opportunity {
+  story: StoryCard
+  kinds: OpportunityKind[]
+  deadline: { text: string; at: number } | null
+  projects: string[]
+}
+export type CenterId = 'tech' | 'gaming' | 'printing' | 'sports'
+export interface CenterData {
+  id: CenterId
+  title: string
+  blurb: string
+  lead: StoryCard | null
+  sections: { title: string; hint: string; stories: StoryCard[] }[]
+  trending: EmergingTopic[]
+  radar: RadarHit[]
+  total: number
+}
+export interface ScoreBoard {
+  league: string
+  name: string
+  games: Game[]
+  error: string | null
+  illustrative: boolean
+}
+export interface CustomCategory {
+  name: string
+  keywords: string[]
 }
 export interface Project {
   id: string
@@ -38,6 +84,8 @@ export interface HomeData {
   live: StoryCard[]
   breaking: StoryCard[]
   totals: { stories: number; corroborated: number; conflicting: number; outlets: number }
+  rumors: Rumor[]
+  opportunities: Opportunity[]
   demo: boolean
 }
 export type SavedStory = Story & { at: number }
@@ -70,6 +118,7 @@ export interface StoryDetail {
   saved: boolean
   related: { id: string; title: string; badge: Story['badge']; lastUpdated: number }[]
   category?: string
+  rumor?: Rumor
 }
 export interface SearchHit {
   id: string
@@ -92,9 +141,19 @@ export interface Settings {
   extractPages: boolean
   keepDays: number
   ai: { enabled: boolean; baseUrl: string; models: string[] }
+  preferredSources: string[]
+  blockedSources: string[]
+  customCategories: CustomCategory[]
+  sports: { leagues: string[]; teams: string[] }
+}
+export interface UniversalResults {
+  articles: SearchHit[]
+  projects: Project[]
+  categories: string[]
+  rumors: Rumor[]
 }
 export type AiStatus = ModelStatus & { enabled: boolean }
-export type { Progress, Story, Interest, EmergingTopic }
+export type { Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
 
 interface Bw {
   stories(q: { hideOpinion?: boolean; onlyCorroborated?: boolean; category?: string }): Promise<StoryCard[]>
@@ -127,6 +186,14 @@ interface Bw {
   openStory(id: string): Promise<void>
   appInfo(): Promise<{ demo: boolean; version: string }>
   setTitleBar(light: boolean): Promise<void>
+  rumors(): Promise<Rumor[]>
+  deleteRumor(id: string): Promise<void>
+  opportunities(): Promise<Opportunity[]>
+  center(id: CenterId): Promise<CenterData>
+  scores(force?: boolean): Promise<ScoreBoard[]>
+  standings(league: string): Promise<{ groups: StandingGroup[]; illustrative: boolean }>
+  universalSearch(q: string): Promise<UniversalResults>
+  exportData(): Promise<string | null>
   on(channel: 'progress' | 'refreshed' | 'error', cb: (payload: unknown) => void): () => void
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ago, bw, errMsg, type Project, type RadarHit } from '../api'
 import type { Go } from '../nav'
-import { Badge, Evidence } from '../components/Badge'
+import { Badge, Evidence, StoryBadge } from '../components/Badge'
 import { Empty, Kicker, SectionHead, SourceAvatar } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
@@ -72,7 +72,7 @@ export function Radar({ go, version }: { go: Go; version: number }) {
               <div key={p.id} className={'project-row' + (filter === p.id ? ' active' : '') + (p.paused ? ' paused' : '')} onClick={() => setFilter(p.id)}>
                 <div className="pr-main">
                   <span className="pr-name">{p.name}</span>
-                  <span className="meta-text pr-kw">{p.paused ? 'Paused' : p.keywords.slice(0, 3).join(', ') + (p.keywords.length > 3 ? '…' : '')}</span>
+                  <span className="meta-text pr-kw">{p.paused ? 'Paused' : p.keywords.length === 0 ? <a onClick={(e) => (e.stopPropagation(), startEdit(p))}>Add keywords to start matching</a> : p.keywords.slice(0, 3).join(', ') + (p.keywords.length > 3 ? '…' : '')}</span>
                 </div>
                 {n > 0 && <span className="nav-count">{n}</span>}
                 <span className="pr-actions" onClick={(e) => e.stopPropagation()}>
@@ -102,7 +102,7 @@ export function Radar({ go, version }: { go: Go; version: number }) {
                 <dl className="disc-grid">
                   <dt>What was discovered</dt><dd>{h.story.summary[0] ?? h.story.title}</dd>
                   <dt>Why it's relevant</dt><dd>Mentions {h.matchedKeywords.map((k) => `“${k}”`).join(', ')}, which you're watching for {h.project.name}.</dd>
-                  <dt>Evidence</dt><dd><Badge kind={h.story.badge} small /> {h.story.independentOutlets} independent {h.story.independentOutlets === 1 ? 'outlet' : 'outlets'}{h.story.officialSources ? `, ${h.story.officialSources} official` : ''}</dd>
+                  <dt>Evidence</dt><dd><StoryBadge s={h.story} /> {h.story.independentOutlets} independent {h.story.independentOutlets === 1 ? 'outlet' : 'outlets'}{h.story.officialSources ? `, ${h.story.officialSources} official` : ''}</dd>
                   <dt>Original sources</dt><dd className="disc-sources">{[...new Set(h.story.sourceNames)].map((n) => <span key={n}><SourceAvatar name={n} size={16} /> {n}</span>)}</dd>
                   <dt>Applications, limits, next steps</dt><dd><Evidence kind="analysis" compact /> <span className="muted">Needs the optional local model; open the story to generate analysis.</span></dd>
                 </dl>

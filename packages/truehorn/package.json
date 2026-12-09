@@ -1,8 +1,14 @@
 {
-  "name": "truehorn",
-  "version": "0.1.0",
+  "name": "@buffalo-studios/truehorn",
+  "version": "0.4.0",
   "private": true,
-  "description": "Deterministic news pipeline: feeds, extraction, dedupe, opinion filter, extractive summaries, cross-outlet fact checks.",
+  "description": "Truehorn: the native news-intelligence engine behind Buffalo Wire. Usable on its own by other Buffalo Studios apps.",
+  "type": "module",
   "main": "src/index.ts",
-  "license": "UNLICENSED"
+  "types": "src/index.ts",
+  "dependencies": {
+    "@mozilla/readability": "*",
+    "linkedom": "*",
+    "rss-parser": "*"
+  }
 }

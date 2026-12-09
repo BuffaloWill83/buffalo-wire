@@ -66,7 +66,41 @@ The instruments will study the lunar surface near the Moon's south pole for abou
   { sourceId: '3dpi', url: 'https://demo.test/3dpi/metal', title: 'Open-source firmware brings input shaping to budget 3D printers', publishedAt: h(14), categories: [],
     description: `An open-source firmware project released version 2.0 on Monday, adding input shaping support for more than 60 budget 3D printer models.
 The developers said print speeds can double without visible ringing on supported machines.` },
-  { sourceId: 'espn', url: 'https://demo.test/espn/bills', title: 'Bills clinch playoff spot with 27-20 win over Chiefs', publishedAt: h(20), categories: [],
-    description: `The Buffalo Bills clinched a playoff spot on Sunday with a 27-20 win over the Kansas City Chiefs at Highmark Stadium.
-Quarterback Josh Allen threw for 284 yards and 2 touchdowns, and the defense forced 3 turnovers.` }
+  { sourceId: 'espn', url: 'https://demo.test/espn/rapids', title: 'Riverton Rapids clinch playoff spot with 27-20 win over Lakeport', publishedAt: h(20), categories: [],
+    description: `The Riverton Rapids clinched a playoff spot on Sunday with a 27-20 win over the Lakeport Owls at Harbor Field.
+Quarterback Dana Wells threw for 284 yards and 2 touchdowns, and the defense forced 3 turnovers.` },
+  { sourceId: 'espn', url: 'https://demo.test/espn/owls-injury', title: 'Owls place starting center on injured reserve', publishedAt: h(16), categories: [],
+    description: `The Lakeport Owls placed starting center Marcus Hale on injured reserve on Monday with an ankle injury, the team said.
+Hale will miss at least four games.` },
+  // Rumor Watch examples (fictional companies)
+  { sourceId: 'verge', url: 'https://demo.test/verge/arcwell-handheld', title: "Arcwell's next handheld reportedly delayed to 2028", publishedAt: h(26), categories: [],
+    description: `Arcwell has pushed its next handheld console to 2028, according to people familiar with the company's plans.
+The device was expected to launch late next year.` },
+  { sourceId: 'engadget', url: 'https://demo.test/engadget/arcwell-denies', title: 'Arcwell denies report that its handheld is delayed', publishedAt: h(5), categories: [],
+    description: `Arcwell denied a report that its next handheld had slipped to 2028, telling Engadget the schedule has not changed.
+The company did not give a release date.` },
+  { sourceId: 'tomshw', url: 'https://demo.test/tomshw/nimbus-leak', title: 'Leaked benchmark shows Nimbus X2 laptop chip with 16 cores', publishedAt: h(9), categories: [],
+    description: `A leaked benchmark listing shows an unannounced Nimbus X2 laptop processor with 16 cores and a 5.1 GHz boost clock.
+Nimbus has not commented on the listing.` },
+  { sourceId: 'polygon', url: 'https://demo.test/polygon/ironvale', title: 'Studio Lantern reportedly cancels Ironvale sequel, sources say', publishedAt: h(30), categories: [],
+    description: `Studio Lantern has cancelled its Ironvale sequel after two years of development, sources familiar with the project said.` },
+  { sourceId: 'gamedev', url: 'https://demo.test/gamedev/ironvale-confirmed', title: 'Studio Lantern confirms Ironvale sequel cancelled', publishedAt: h(4), categories: [],
+    description: `Studio Lantern confirmed on Tuesday that it has cancelled the Ironvale sequel, saying the team will move to a new project.
+About 40 developers worked on the game, the studio said.` },
+  // Opportunities (fictional programs)
+  { sourceId: 'hackaday', url: 'https://demo.test/hackaday/open-hw-challenge', title: 'Open Hardware Challenge opens with $50,000 in prizes', publishedAt: h(12), categories: [],
+    description: `The Open Hardware Challenge opened on Monday with $50,000 in prizes for open-source hardware projects, including Raspberry Pi and ESP32 builds.
+Entries close March 1, the organizers said.` },
+  { sourceId: 'gamedev', url: 'https://demo.test/gamedev/winter-jam', title: 'Winter indie game jam opens to solo developers', publishedAt: h(15), categories: [],
+    description: `A winter game jam for solo indie game developers opened on Tuesday, with a theme to be announced at the start.
+Submissions close Jan. 12, the organizers said. Games made in Godot, Unity or Unreal Engine are eligible.` },
+  { sourceId: '3dpi', url: 'https://demo.test/3dpi/slicer-open', title: 'Popular slicer goes open source under the GPL', publishedAt: h(18), categories: [],
+    description: `The developers of a popular 3D printer slicer released its full source code under the GPL on Monday.
+The project said community builds for Windows, macOS and Linux are available now.` },
+  { sourceId: '3dpi', url: 'https://demo.test/3dpi/recycled-petg', title: 'Filament maker launches recycled PETG line', publishedAt: h(22), categories: [],
+    description: `A filament maker launched a PETG filament made from 100 percent recycled bottles on Tuesday, priced at $22 per kilogram.
+The company said the material prints at the same temperatures as standard PETG.` },
+  { sourceId: 'polygon', url: 'https://demo.test/polygon/hollow-crown', title: 'Hollow Crown enters early access on Steam next week', publishedAt: h(13), categories: [],
+    description: `The indie strategy game Hollow Crown enters early access on Steam next week at $19.99, its developer said.
+The early access period is expected to last about a year.` }
 ]

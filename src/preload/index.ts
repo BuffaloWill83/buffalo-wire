@@ -32,6 +32,14 @@ const api = {
   clearHistory: () => invoke('clearHistory'),
   openStory: (id: string) => invoke('openStory', id),
   appInfo: () => invoke('appInfo'),
+  rumors: () => invoke('rumors'),
+  deleteRumor: (id: string) => invoke('deleteRumor', id),
+  opportunities: () => invoke('opportunities'),
+  center: (id: string) => invoke('center', id),
+  scores: (force?: boolean) => invoke('scores', force),
+  standings: (league: string) => invoke('standings', league),
+  universalSearch: (q: string) => invoke('universalSearch', q),
+  exportData: () => invoke('exportData'),
   setTitleBar: (light: boolean) => invoke('setTitleBar', light),
   on: (channel: 'progress' | 'refreshed' | 'error', cb: (payload: unknown) => void) => {
     const fn = (_e: unknown, p: unknown) => cb(p)

@@ -1,7 +1,21 @@
 // App logic between the database, the Truehorn pipeline and the UI. No Electron imports here.
 
-import { GENERAL_CATEGORIES, OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
-import type { Db, Project, SearchHit, Settings } from './db'
+import {
+  findDeadline,
+  LEAGUES,
+  fetchScoreboard,
+  fetchStandings,
+  type Game,
+  opportunityKinds,
+  type OpportunityKind,
+  rumorEvidence,
+  rumorStatus,
+  type RumorArticle,
+  type StandingGroup,
+  GENERAL_CATEGORIES,
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
+import type { Db, Project, Rumor, SearchHit, Settings } from './db'
+import { CENTERS, type CenterId } from './centers'
 
 export interface StoryCard extends Story {
   rank: number
@@ -16,6 +30,43 @@ export interface StoryCard extends Story {
   developing: boolean
   /** Fast-spreading: first seen in the last 3 hours and already 3+ independent outlets. */
   breaking: boolean
+  /** Plain-language reasons this story is shown to you, most personal first. */
+  reasons: string[]
+  /** Set when Rumor Watch tracks this story; the UI shows the rumor status instead of "corroborated". */
+  rumor?: { status: Rumor['status']; reason: string }
+}
+
+export interface Opportunity {
+  story: StoryCard
+  kinds: OpportunityKind[]
+  deadline: { text: string; at: number } | null
+  projects: string[]
+}
+
+export interface CenterData {
+  id: CenterId
+  title: string
+  blurb: string
+  lead: StoryCard | null
+  sections: { title: string; hint: string; stories: StoryCard[] }[]
+  trending: EmergingTopic[]
+  radar: RadarHit[]
+  total: number
+}
+
+export interface ScoreBoard {
+  league: string
+  name: string
+  games: Game[]
+  error: string | null
+  illustrative: boolean
+}
+
+export interface UniversalResults {
+  articles: (SearchHit & { sourceName: string })[]
+  projects: Project[]
+  categories: string[]
+  rumors: Rumor[]
 }
 
 export interface RadarHit {
@@ -39,6 +90,8 @@ export interface HomeData {
   live: StoryCard[]
   breaking: StoryCard[]
   totals: { stories: number; corroborated: number; conflicting: number; outlets: number }
+  rumors: (Rumor & { live: boolean; sourceNames: string[] })[]
+  opportunities: Opportunity[]
   demo: boolean
 }
 
@@ -50,12 +103,31 @@ export interface StoryDetail {
   saved: boolean
   related: { id: string; title: string; badge: Story['badge']; lastUpdated: number }[]
   category?: string
+  rumor?: Rumor
 }
 
 export interface StoryQuery {
   hideOpinion?: boolean
   onlyCorroborated?: boolean
   category?: string
+}
+
+/** Made-up games for demo mode only, with fictional teams, labeled Illustrative in the UI. */
+function demoGames(league: string): Game[] {
+  const t = (name: string, abbr: string, score: string | null, record: string, winner = false) => ({ name, abbr, score, record, logo: null, winner })
+  const now = Date.now()
+  const H = 3600_000
+  if (league !== 'nfl' && league !== 'nhl') return []
+  return league === 'nfl'
+    ? [
+        { id: 'd1', league, state: 'in', detail: '3rd · 8:42', start: now - 2 * H, home: t('Riverton Rapids', 'RIV', '20', '9-4'), away: t('Lakeport Owls', 'LKP', '17', '7-6'), venue: 'Harbor Field', broadcast: null },
+        { id: 'd2', league, state: 'post', detail: 'Final', start: now - 20 * H, home: t('Granite City Forge', 'GCF', '13', '5-8'), away: t('Northshore Pilots', 'NSP', '27', '10-3', true), venue: null, broadcast: null },
+        { id: 'd3', league, state: 'pre', detail: 'Sun 1:00 PM', start: now + 70 * H, home: t('Lakeport Owls', 'LKP', null, '7-6'), away: t('Granite City Forge', 'GCF', null, '5-8'), venue: null, broadcast: null }
+      ]
+    : [
+        { id: 'd4', league, state: 'post', detail: 'Final/OT', start: now - 22 * H, home: t('Riverton Ice', 'RIC', '3', '15-9-3', true), away: t('Pine Hollow Lynx', 'PHL', '2', '12-11-4'), venue: null, broadcast: null },
+        { id: 'd5', league, state: 'pre', detail: 'Tonight 7:00 PM', start: now + 8 * H, home: t('Summit Bay Gulls', 'SBG', null, '14-10-2'), away: t('Riverton Ice', 'RIC', null, '15-9-3'), venue: null, broadcast: null }
+      ]
 }
 
 export class Service {
@@ -86,7 +158,8 @@ export class Service {
       return { newArticles: 0, stories: this.db.listStories().length, errors: 0 }
     }
     const settings = this.db.getSettings()
-    const sources = this.db.listSources()
+    const blocked = new Set(settings.blockedSources)
+    const sources = this.db.listSources().filter((s) => !blocked.has(s.id))
     const p = run({
       sources,
       store: this.db,
@@ -100,6 +173,7 @@ export class Service {
       const errs = new Map(res.feedErrors.filter((e) => !e.error.startsWith('http')).map((e) => [e.sourceId, e.error]))
       for (const s of sources.filter((s) => s.enabled)) this.db.markSourceFetched(s.id, errs.get(s.id) ?? null)
       this.db.prune(settings.keepDays)
+      this.trackRumors()
       this.db.setMeta('lastRefresh', String(Date.now()))
       this.emit('refreshed', { newArticles: res.newArticles, stories: res.stories, errors: errs.size })
       return { newArticles: res.newArticles, stories: res.stories, errors: errs.size }
@@ -122,7 +196,14 @@ export class Service {
     const feedback = this.db.feedbackMap()
     const sources = new Map(this.db.listSources().map((s) => [s.id, s]))
     const saved = this.db.savedIds()
-    const hidden = new Set(this.db.getSettings().categories.filter((c) => c.hidden).map((c) => c.name))
+    const settings = this.db.getSettings()
+    const hidden = new Set(settings.categories.filter((c) => c.hidden).map((c) => c.name))
+    const followed = new Set(settings.categories.filter((c) => c.followed).map((c) => c.name))
+    const preferred = new Set(settings.preferredSources)
+    const blocked = new Set(settings.blockedSources)
+    const projects = this.db.listProjects().filter((p) => !p.paused && p.keywords.length)
+    const custom = settings.customCategories.find((c) => c.name === q.category)
+    const rumorOf = new Map(this.db.listRumors().map((r) => [r.storyId, { status: r.status, reason: r.reason }]))
     const now = Date.now()
     const categoryOf = (s: Story): string => {
       const counts = new Map<string, number>()
@@ -134,39 +215,67 @@ export class Service {
     }
     return this.db
       .listStories()
+      .filter((s) => !s.sourceIds.every((id) => blocked.has(id)))
       .filter((s) => !(q.hideOpinion && s.opinionShare >= 0.999))
       .filter((s) => !q.onlyCorroborated || s.badge === 'corroborated')
       .map((s) => {
         const fb = feedback.get(s.id) ?? 0
         const category = categoryOf(s)
+        const rumor = rumorOf.get(s.id)
+        const unconfirmed = !!rumor && rumor.status !== 'confirmed'
+        const matched = interestMatch(s, interests).matched
+        const prefs = s.sourceIds.filter((id) => preferred.has(id)).map((id) => sources.get(id)?.name ?? id)
+        const hay = this.haystack(s)
+        const onRadar = projects.filter((p) => this.matchKeywords(hay, p.keywords).length).map((p) => p.name)
+        const reasons = [
+          ...onRadar.slice(0, 2).map((n) => `Project Radar: ${n}`),
+          ...(matched.length ? [`Matches your interest${matched.length > 1 ? 's' : ''}: ${matched.slice(0, 3).join(', ')}`] : []),
+          ...(followed.has(category) ? [`You follow ${category}`] : []),
+          ...(prefs.length ? [`From ${prefs[0]}, a preferred source`] : []),
+          ...(fb > 0 ? ['You liked this story'] : []),
+          ...(unconfirmed ? [`Rumor Watch: ${rumor!.reason}`] : s.badge === 'corroborated' ? [`Details match across ${s.independentOutlets} independent outlets`] : []),
+          ...(now - s.firstSeen < 3 * 3600_000 && s.independentOutlets >= 3 ? ['Spreading fast across outlets'] : []),
+          ...(s.independentOutlets >= 3 && s.badge !== 'corroborated' ? [`Covered by ${s.independentOutlets} independent outlets`] : [])
+        ]
+        if (!reasons.length) reasons.push(s.independentOutlets === 1 ? 'Recent, from one outlet' : `Covered by ${s.independentOutlets} outlets`)
         return {
+          reasons,
+          rumor,
           ...s,
           category,
           saved: saved.has(s.id),
           live: now - s.lastUpdated < 3600_000,
           developing: s.articleIds.length >= 2 && now - s.lastUpdated < 3 * 3600_000 && s.lastUpdated - s.firstSeen > 30 * 60_000,
           breaking: now - s.firstSeen < 3 * 3600_000 && s.independentOutlets >= 3,
-          rank: rankStory(s, { interests, now }) + fb * 0.5,
-          matched: interestMatch(s, interests).matched,
+          rank: rankStory(s, { interests, now }) + fb * 0.5 + (prefs.length ? 0.3 : 0) + (onRadar.length ? 0.2 : 0),
+          matched,
           feedback: fb,
           sourceNames: s.sourceIds.map((id) => sources.get(id)?.name ?? id)
         }
       })
       .filter((s) => s.feedback >= 0)
-      .filter((s) => !q.category || s.category === q.category)
+      .filter((s) => !q.category || (custom ? this.matchKeywords(this.haystack(s), custom.keywords).length > 0 : s.category === q.category))
       .filter((s) => q.category || !hidden.has(s.category))
       .sort((a, b) => b.rank - a.rank)
+  }
+
+  private haystack(s: Pick<Story, 'title' | 'summary'>): string {
+    return ' ' + [s.title, ...s.summary].join(' ').toLowerCase() + ' '
+  }
+
+  /** Keywords found as whole words in a lowercase haystack. */
+  private matchKeywords(hay: string, keywords: string[]): string[] {
+    return keywords.filter((k) => {
+      const kw = k.toLowerCase().trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return kw && new RegExp(`(^|[^a-z0-9])${kw}([^a-z0-9]|$)`).test(hay)
+    })
   }
 
   radar(cards = this.stories({ hideOpinion: false })): RadarHit[] {
     const hits: (RadarHit & { score: number })[] = []
     for (const p of this.db.listProjects().filter((p) => !p.paused)) {
       for (const st of cards) {
-        const hay = ' ' + [st.title, ...st.summary].join(' ').toLowerCase() + ' '
-        const matched = p.keywords.filter((k) => {
-          const kw = k.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-          return new RegExp(`(^|[^a-z0-9])${kw}([^a-z0-9]|$)`).test(hay)
-        })
+        const matched = this.matchKeywords(this.haystack(st), p.keywords)
         if (matched.length) hits.push({ project: { id: p.id, name: p.name }, story: st, matchedKeywords: matched, score: matched.length + st.rank })
       }
     }
@@ -203,7 +312,7 @@ export class Service {
       discoveries: rest.filter((c) => !GENERAL_CATEGORIES.has(c.category) && (c.kinds.length > 0 || c.independentOutlets === 1)).slice(0, 6),
       verified: byRecent.filter((c) => c.badge === 'corroborated').slice(0, 6),
       radar: this.radar(all).slice(0, 8),
-      releases: all.filter((c) => c.kinds.includes('release')).slice(0, 5),
+      releases: all.filter((c) => c.kinds.includes('release') && !(c.rumor && c.rumor.status !== 'confirmed')).slice(0, 5),
       reviews: all.filter((c) => c.kinds.includes('review')).slice(0, 5),
       development: all.filter((c) => c.kinds.includes('development')).slice(0, 5),
       live: byRecent.filter((c) => c.live).slice(0, 8),
@@ -214,8 +323,165 @@ export class Service {
         conflicting: cards.filter((c) => c.badge === 'conflicting').length,
         outlets: new Set(cards.flatMap((c) => c.sourceIds)).size
       },
+      rumors: this.rumors().filter((r) => !['confirmed', 'debunked', 'unresolved'].includes(r.status) || Date.now() - r.changedAt < 24 * 3600_000).slice(0, 5),
+      opportunities: this.opportunities().slice(0, 4),
       demo: this.isDemo
     }
+  }
+
+  // ---------------- Rumor Watch ----------------
+
+  /** Re-check every current story for rumor cues and update tracked rumors and their history. */
+  trackRumors(now = Date.now()): void {
+    const sources = new Map(this.db.listSources().map((s) => [s.id, s]))
+    const tracked = this.db.listRumors()
+    const touched = new Set<string>()
+    for (const story of this.db.listStories()) {
+      if (story.opinionShare >= 0.999) continue
+      const prev = tracked.find((r) => r.storyId === story.id || r.articleIds.some((id) => story.articleIds.includes(id)))
+      const arts: RumorArticle[] = this.db.getArticles(story.articleIds).map((a) => ({
+        id: a.id,
+        title: a.title,
+        lead: a.summary.slice(0, 2).join(' ') || a.text.slice(0, 400),
+        sourceId: a.sourceId,
+        owner: sources.get(a.sourceId)?.owner ?? a.sourceId,
+        official: !!sources.get(a.sourceId)?.official,
+        publishedAt: a.publishedAt
+      }))
+      const ev = rumorEvidence(arts)
+      if (!ev.isRumor && !prev) continue
+      const v = rumorStatus(ev, story, { now, lastChange: prev?.changedAt })
+      const changed = !prev || prev.status !== v.status
+      const r: Rumor = {
+        id: prev?.id ?? 'r' + story.id,
+        storyId: story.id,
+        title: prev?.title ?? story.title,
+        status: v.status,
+        reason: v.reason,
+        firstSeen: prev?.firstSeen ?? ev.firstRumorAt ?? story.firstSeen,
+        changedAt: changed ? now : prev!.changedAt,
+        lastSeen: now,
+        history: changed ? [...(prev?.history ?? []), { status: v.status, reason: v.reason, at: now }] : prev!.history,
+        articleIds: [...new Set([...(prev?.articleIds ?? []), ...story.articleIds])],
+        sourceIds: [...new Set([...(prev?.sourceIds ?? []), ...story.sourceIds])],
+        cues: [...new Set([...(prev?.cues ?? []), ...ev.rumorCues])]
+      }
+      this.db.saveRumor(r)
+      touched.add(r.id)
+    }
+    // Claims that dropped out of the news keep their last status, then go Unresolved after 3 quiet days.
+    for (const r of tracked) {
+      if (touched.has(r.id) || ['confirmed', 'debunked', 'unresolved'].includes(r.status)) continue
+      if (now - r.changedAt > 72 * 3600_000) {
+        const reason = 'No new evidence in 3 days'
+        this.db.saveRumor({ ...r, status: 'unresolved', reason, changedAt: now, history: [...r.history, { status: 'unresolved', reason, at: now }] })
+      }
+    }
+  }
+
+  rumors(): (Rumor & { live: boolean; sourceNames: string[] })[] {
+    const sources = new Map(this.db.listSources().map((s) => [s.id, s.name]))
+    const live = new Set(this.db.listStories().map((s) => s.id))
+    return this.db.listRumors().map((r) => ({ ...r, live: live.has(r.storyId), sourceNames: r.sourceIds.map((id) => sources.get(id) ?? id) }))
+  }
+
+  // ---------------- Opportunities ----------------
+
+  opportunities(now = Date.now()): Opportunity[] {
+    const cards = this.stories({ hideOpinion: true })
+    const projects = this.db.listProjects().filter((p) => !p.paused && p.keywords.length)
+    const out: (Opportunity & { score: number })[] = []
+    for (const st of cards) {
+      const t = st.title + ' \n ' + st.summary.slice(0, 3).join(' ')
+      const kinds = opportunityKinds(t)
+      if (!kinds.length) continue
+      const deadline = findDeadline(st.summary.join(' ') + ' ' + st.title, now)
+      if (deadline && deadline.at < now) continue
+      const hay = this.haystack(st)
+      const matchedProjects = projects.filter((p) => this.matchKeywords(hay, p.keywords).length).map((p) => p.name)
+      const soon = deadline ? Math.max(0, 1 - (deadline.at - now) / (30 * 86400_000)) : 0
+      out.push({ story: st, kinds, deadline, projects: matchedProjects, score: matchedProjects.length * 2 + soon + st.rank })
+    }
+    return out.sort((a, b) => b.score - a.score).map(({ score: _s, ...o }) => o)
+  }
+
+  // ---------------- Category centers ----------------
+
+  center(id: CenterId): CenterData {
+    const def = CENTERS[id]
+    if (!def) throw new Error('Unknown center')
+    const cards = this.stories({ hideOpinion: this.db.getSettings().hideOpinion }).filter(
+      (c) => def.categories.includes(c.category) || (def.match ? def.match.test(c.title + ' ' + c.summary[0]) : false)
+    )
+    const lead = cards.find((c) => c.imageUrl) ?? cards[0] ?? null
+    const rest = cards.filter((c) => c.id !== lead?.id)
+    const unconfirmed = (c: StoryCard) => !!c.rumor && c.rumor.status !== 'confirmed'
+    const articles = new Map<string, { title: string; sourceId: string; publishedAt: number }>()
+    const ids = new Set(cards.flatMap((c) => c.articleIds))
+    for (const a of this.db.recentArticles(Date.now() - 72 * 3600_000)) if (ids.has(a.id)) articles.set(a.id, a)
+    return {
+      id,
+      title: def.title,
+      blurb: def.blurb,
+      lead,
+      sections: def.sections.map((r) => ({ title: r.title, hint: r.hint, stories: rest.filter((c) => r.test(c) && !(r.factual && unconfirmed(c))).slice(0, 6) })),
+      trending: emergingTopics(cards, articles, Date.now(), 12, 72, 8),
+      radar: this.radar(cards).slice(0, 6),
+      total: cards.length
+    }
+  }
+
+  // ---------------- Sports data ----------------
+
+  private scoreCache = new Map<string, { at: number; board: ScoreBoard }>()
+
+  async scores(force = false): Promise<ScoreBoard[]> {
+    const { leagues, teams } = this.db.getSettings().sports
+    const fav = teams.map((t) => t.toLowerCase())
+    const isFav = (g: Game) => fav.some((f) => [g.home.name, g.away.name, g.home.abbr, g.away.abbr].some((n) => n.toLowerCase().includes(f)))
+    const boards = await Promise.all(
+      LEAGUES.filter((l) => leagues.includes(l.id)).map(async (l): Promise<ScoreBoard> => {
+        if (this.demoItems) return { league: l.id, name: l.name, games: demoGames(l.id), error: null, illustrative: true }
+        const c = this.scoreCache.get(l.id)
+        if (c && !force && Date.now() - c.at < 2 * 60_000) return c.board
+        try {
+          const games = await fetchScoreboard(l)
+          const board = { league: l.id, name: l.name, games, error: null, illustrative: false }
+          this.scoreCache.set(l.id, { at: Date.now(), board })
+          return board
+        } catch (e) {
+          return { league: l.id, name: l.name, games: [], error: e instanceof Error ? e.message : String(e), illustrative: false }
+        }
+      })
+    )
+    const order = { in: 0, pre: 1, post: 2 }
+    for (const b of boards) b.games = [...b.games].sort((a, b2) => Number(isFav(b2)) - Number(isFav(a)) || order[a.state] - order[b2.state] || a.start - b2.start)
+    return boards
+  }
+
+  async standings(leagueId: string): Promise<{ groups: StandingGroup[]; illustrative: boolean }> {
+    const l = LEAGUES.find((x) => x.id === leagueId)
+    if (!l) throw new Error('Unknown league')
+    if (this.demoItems) return { groups: [], illustrative: true }
+    return { groups: await fetchStandings(l), illustrative: false }
+  }
+
+  // ---------------- Universal search & export ----------------
+
+  universalSearch(q: string): UniversalResults {
+    const needle = q.trim().toLowerCase()
+    if (!needle) return { articles: [], projects: [], categories: [], rumors: [] }
+    const settings = this.db.getSettings()
+    return {
+      articles: this.search(q),
+      projects: this.db.listProjects().filter((p) => [p.name, p.description, ...p.keywords].some((x) => x.toLowerCase().includes(needle))),
+      categories: [...settings.categories.map((c) => c.name), ...settings.customCategories.map((c) => c.name)].filter((c) => c.toLowerCase().includes(needle)),
+      rumors: this.db.listRumors().filter((r) => r.title.toLowerCase().includes(needle)).slice(0, 10)
+    }
+  }
+
+  exportData(): Record<string, unknown> {
+    return this.db.exportAll()
   }
 
   /** Other current stories sharing headline keywords. */
@@ -273,7 +539,8 @@ export class Service {
     }))
     const n = this.db.getNote(id)
     const category = this.stories({ hideOpinion: false }).find((c) => c.id === id)?.category
-    return { story, articles, category, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
+    const rumor = this.db.listRumors().find((r) => r.storyId === id)
+    return { story, articles, category, rumor, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
   }
 
   search(q: string): (SearchHit & { sourceName: string })[] {

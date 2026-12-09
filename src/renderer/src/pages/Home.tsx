@@ -1,8 +1,10 @@
 import { ago, todayLabel, type HomeData, type StoryCard } from '../api'
 import type { Go } from '../nav'
-import { Badge } from '../components/Badge'
-import { AvatarStack, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, StoryMeta } from '../components/Bits'
+import { Badge, StoryBadge } from '../components/Badge'
+import { AvatarStack, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, StoryMeta, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
+import { OPPORTUNITY } from '../labels'
+import { RumorStatusPill } from './RumorWatch'
 
 export function Home({ data, go, refreshing, lastRefresh }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null }) {
   const open = (s: StoryCard) => go({ page: 'home', storyId: s.id })
@@ -45,7 +47,7 @@ export function Home({ data, go, refreshing, lastRefresh }: { data: HomeData | n
             {lead.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}
           </ul>
           <div className="lead-evidence">
-            <Badge kind={lead.badge} small />
+            <StoryBadge s={lead} />
             <span className="meta-text">
               {lead.independentOutlets} independent {lead.independentOutlets === 1 ? 'outlet' : 'outlets'}
               {lead.officialSources > 0 && ` · ${lead.officialSources} official`}
@@ -88,6 +90,7 @@ export function Home({ data, go, refreshing, lastRefresh }: { data: HomeData | n
                   <div className="brief-kick"><Kicker>{s.category}</Kicker><LiveTag s={s} />{s.matched.map((m) => <span key={m} className="tag tag-interest">{m}</span>)}</div>
                   <div className="brief-title">{s.title}</div>
                   <StoryMeta s={s} />
+                  <WhyLine s={s} />
                 </div>
                 <StoryImage story={s} ratio="4 / 3" className="brief-thumb" />
               </li>
@@ -133,11 +136,45 @@ export function Home({ data, go, refreshing, lastRefresh }: { data: HomeData | n
                 <span className="radar-project"><Icon name="radar" size={12} /> {h.project.name}</span>
                 <span className="radar-title">{h.story.title}</span>
                 <span className="meta-text">Why: mentions {h.matchedKeywords.map((k) => `“${k}”`).join(', ')}</span>
-                <span className="radar-foot"><Badge kind={h.story.badge} small /> <span className="meta-text">{ago(h.story.lastUpdated)}</span></span>
+                <span className="radar-foot"><StoryBadge s={h.story} /> <span className="meta-text">{ago(h.story.lastUpdated)}</span></span>
               </button>
             ))}
           </div>
         </section>
+      )}
+
+      {/* Rumor Watch + Opportunities */}
+      {(data.rumors.length > 0 || data.opportunities.length > 0) && (
+        <div className="split even">
+          <section>
+            <SectionHead title="Rumor Watch" icon="rumor" action={<button className="link-btn" onClick={() => go({ page: 'rumors' })}>All rumors <Icon name="chevronRight" size={13} /></button>} />
+            {data.rumors.length === 0 ? <p className="muted small-text">No rumors being tracked.</p> : (
+              <ul className="rumor-mini">
+                {data.rumors.map((r) => (
+                  <li key={r.id} onClick={() => go({ page: 'rumors' })}>
+                    <RumorStatusPill status={r.status} />
+                    <span className="rm-title">{r.title}</span>
+                    <span className="meta-text">{r.reason} · {ago(r.changedAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section>
+            <SectionHead title="Opportunities" icon="opportunities" action={<button className="link-btn" onClick={() => go({ page: 'opportunities' })}>All opportunities <Icon name="chevronRight" size={13} /></button>} />
+            {data.opportunities.length === 0 ? <p className="muted small-text">None spotted right now.</p> : (
+              <ul className="rumor-mini">
+                {data.opportunities.map((o) => (
+                  <li key={o.story.id} onClick={() => open(o.story)}>
+                    <span className="opp-kind"><Icon name={OPPORTUNITY[o.kinds[0]].icon} size={12} /> {OPPORTUNITY[o.kinds[0]].label}</span>
+                    <span className="rm-title">{o.story.title}</span>
+                    <span className="meta-text">{o.deadline ? `Deadline ${o.deadline.text}` : 'No deadline stated'}{o.projects.length ? ` · matches ${o.projects.join(', ')}` : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       )}
 
       {/* Category sections */}
@@ -210,7 +247,7 @@ export function FactTally({ s }: { s: StoryCard }) {
 
 export function Tile({ s, onOpen }: { s: StoryCard; onOpen: (s: StoryCard) => void }) {
   return (
-    <article className="tile" onClick={() => onOpen(s)}>
+    <article className="tile" onClick={() => onOpen(s)} title={s.reasons?.length ? 'Why you see this: ' + s.reasons.join('; ') : undefined}>
       <StoryImage story={s} ratio="16 / 10" />
       <div className="tile-body">
         <div className="tile-kick"><Kicker>{s.category}</Kicker><LiveTag s={s} /></div>

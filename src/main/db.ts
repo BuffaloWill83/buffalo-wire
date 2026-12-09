@@ -2,7 +2,7 @@
 // Articles are full-text indexed with FTS5; search ranks with BM25.
 
 import { DatabaseSync } from 'node:sqlite'
-import { CATEGORIES, DEFAULT_SOURCES, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
+import { CATEGORIES, DEFAULT_SOURCES, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
 
 export interface Project {
   id: string
@@ -12,8 +12,19 @@ export interface Project {
   paused: boolean
 }
 
-/** Starter projects (editable). Only generic topics; users add their own projects. */
+/** The first entries of DEFAULT_PROJECTS are Will's own projects (added in seed v2). */
+const PERSONAL_PROJECTS = 7
+const ADD_KEYWORDS = 'Add the names, tools and topics this project cares about as keywords.'
+
+/** Starter projects (editable, removable). Will's own projects come first; they need keywords to match anything. */
 export const DEFAULT_PROJECTS: Omit<Project, 'id' | 'paused'>[] = [
+  { name: 'BISON', description: ADD_KEYWORDS, keywords: [] },
+  { name: 'Native AI development', description: 'AI that runs natively on ordinary PCs', keywords: ['on-device AI', 'NPU', 'ONNX', 'small language model', 'DirectML', 'llama.cpp'] },
+  { name: 'Dead Reckoning', description: ADD_KEYWORDS, keywords: [] },
+  { name: 'WonderHome', description: ADD_KEYWORDS, keywords: [] },
+  { name: 'RetroSnap', description: ADD_KEYWORDS, keywords: [] },
+  { name: 'Keepsake Studio', description: ADD_KEYWORDS, keywords: [] },
+  { name: 'Skateboard Studio', description: ADD_KEYWORDS, keywords: [] },
   { name: 'Local AI models', description: 'Running models on my own hardware', keywords: ['local AI', 'Ollama', 'llama.cpp', 'GGUF', 'Qwen', 'Phi-4', 'on-device AI', 'open-weight model'] },
   { name: 'Raspberry Pi', description: '', keywords: ['Raspberry Pi', 'Pi 5', 'RP2040', 'RP2350'] },
   { name: '3D printing', description: '', keywords: ['3D printing', '3D printer', 'additive manufacturing', 'filament', 'Bambu Lab', 'Prusa'] },
@@ -21,6 +32,26 @@ export const DEFAULT_PROJECTS: Omit<Project, 'id' | 'paused'>[] = [
   { name: 'Independent game development', description: '', keywords: ['indie game', 'game engine', 'Godot', 'Unreal Engine', 'Unity', 'Steam Next Fest', 'game developer'] },
   { name: 'Reverse engineering', description: '', keywords: ['reverse engineering', 'decompiler', 'Ghidra', 'firmware', 'jailbreak'] }
 ]
+
+export interface CustomCategory {
+  name: string
+  keywords: string[]
+}
+
+export interface Rumor {
+  id: string
+  storyId: string
+  title: string
+  status: RumorStatus
+  reason: string
+  firstSeen: number
+  changedAt: number
+  lastSeen: number
+  history: { status: RumorStatus; reason: string; at: number }[]
+  articleIds: string[]
+  sourceIds: string[]
+  cues: string[]
+}
 
 export type ThemeMode = 'dark' | 'light' | 'system'
 
@@ -39,6 +70,12 @@ export interface Settings {
   extractPages: boolean
   keepDays: number
   ai: { enabled: boolean; baseUrl: string; models: string[] }
+  /** Source ids ranked higher and named as a reason. */
+  preferredSources: string[]
+  /** Source ids that are never fetched or shown. */
+  blockedSources: string[]
+  customCategories: CustomCategory[]
+  sports: { leagues: string[]; teams: string[] }
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -48,7 +85,11 @@ export const DEFAULT_SETTINGS: Settings = {
   hideOpinion: true,
   extractPages: true,
   keepDays: 14,
-  ai: { enabled: true, baseUrl: 'http://127.0.0.1:11434', models: ['qwen3:4b', 'phi4-mini'] }
+  ai: { enabled: true, baseUrl: 'http://127.0.0.1:11434', models: ['qwen3:4b', 'phi4-mini'] },
+  preferredSources: [],
+  blockedSources: [],
+  customCategories: [],
+  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [] }
 }
 
 export interface SearchHit {
@@ -111,12 +152,19 @@ export class Db implements TruehornStore {
       );
       CREATE TABLE IF NOT EXISTS saved (story_id TEXT PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL, saved_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS history (story_id TEXT PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL, opened_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS rumors (id TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, data TEXT NOT NULL);
     `)
     const count = (this.db.prepare('SELECT COUNT(*) AS n FROM sources').get() as { n: number }).n
     if (count === 0) DEFAULT_SOURCES.forEach((s, i) => this.upsertSource(s, i))
-    if (this.getMeta('projectsSeeded') == null) {
-      DEFAULT_PROJECTS.forEach((p) => this.saveProject({ ...p, id: '', paused: false }))
-      this.setMeta('projectsSeeded', '1')
+    // v2 seeds add Will's projects; existing ones (or ones the user removed earlier) are not re-added.
+    const seeded = this.getMeta('projectsSeeded')
+    if (seeded !== '2') {
+      const have = new Set(this.listProjects().map((p) => p.name.toLowerCase()))
+      const firstRun = seeded == null
+      DEFAULT_PROJECTS.filter((p, i) => !have.has(p.name.toLowerCase()) && (firstRun || i < PERSONAL_PROJECTS)).forEach((p, i) =>
+        this.saveProject({ ...p, id: '', paused: false }, i)
+      )
+      this.setMeta('projectsSeeded', '2')
     }
   }
 
@@ -131,7 +179,7 @@ export class Db implements TruehornStore {
     }))
   }
 
-  saveProject(p: Project): Project {
+  saveProject(p: Project, order = 0): Project {
     const id = p.id || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
     const keywords = p.keywords.map((k) => k.trim()).filter(Boolean)
     this.db
@@ -139,12 +187,43 @@ export class Db implements TruehornStore {
         `INSERT INTO projects (id, name, description, keywords, paused, created_at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET name=excluded.name, description=excluded.description, keywords=excluded.keywords, paused=excluded.paused`
       )
-      .run(id, p.name.trim(), p.description ?? '', JSON.stringify(keywords), p.paused ? 1 : 0, Date.now())
+      .run(id, p.name.trim(), p.description ?? '', JSON.stringify(keywords), p.paused ? 1 : 0, Date.now() + order)
     return { ...p, id, keywords }
   }
 
   deleteProject(id: string): void {
     this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
+  }
+
+  // ---- Rumor Watch (kept after the articles are pruned) ----
+  listRumors(): Rumor[] {
+    return (this.db.prepare('SELECT data FROM rumors ORDER BY changed_at DESC').all() as { data: string }[]).map((r) => JSON.parse(r.data))
+  }
+
+  saveRumor(r: Rumor): void {
+    this.db.prepare('INSERT OR REPLACE INTO rumors (id, changed_at, data) VALUES (?, ?, ?)').run(r.id, r.changedAt, JSON.stringify(r))
+  }
+
+  deleteRumor(id: string): void {
+    this.db.prepare('DELETE FROM rumors WHERE id = ?').run(id)
+  }
+
+  /** Everything the user owns, for Settings > Export. Articles are left out (they can be refetched). */
+  exportAll(): Record<string, unknown> {
+    const rows = (sql: string) => this.db.prepare(sql).all()
+    return {
+      app: 'Buffalo Wire',
+      format: 1,
+      exportedAt: new Date().toISOString(),
+      settings: this.getSettings(),
+      interests: this.listInterests(),
+      projects: this.listProjects(),
+      sources: this.listSources().map(({ lastFetched: _f, lastError: _e, ...s }) => s),
+      saved: this.listSaved(),
+      history: this.listHistory(),
+      feedback: rows('SELECT story_id, value, created_at FROM feedback'),
+      rumors: this.listRumors()
+    }
   }
 
   // ---- saved & history (snapshots survive article pruning) ----
@@ -357,7 +436,7 @@ export class Db implements TruehornStore {
   getSettings(): Settings {
     const r = this.db.prepare("SELECT value FROM settings WHERE key = 'app'").get() as { value: string } | undefined
     const saved = r ? (JSON.parse(r.value) as Partial<Settings>) : {}
-    const merged = { ...DEFAULT_SETTINGS, ...saved, ai: { ...DEFAULT_SETTINGS.ai, ...(saved.ai ?? {}) } }
+    const merged = { ...DEFAULT_SETTINGS, ...saved, ai: { ...DEFAULT_SETTINGS.ai, ...(saved.ai ?? {}) }, sports: { ...DEFAULT_SETTINGS.sports, ...(saved.sports ?? {}) } }
     // keep categories the user hasn't seen yet (added in an update) at the end
     const known = new Set(merged.categories.map((c) => c.name))
     merged.categories = [...merged.categories, ...CATEGORIES.filter((c) => !known.has(c)).map((name) => ({ name, hidden: false, followed: false }))]
