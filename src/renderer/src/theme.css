@@ -1,0 +1,69 @@
+/*
+ * Buffalo Wire design tokens.
+ * Every color, font, radius, shadow and spacing value the UI uses lives here,
+ * so a new visual design can be dropped in by editing this one file.
+ */
+:root {
+  /* Type */
+  --font-ui: 'Inter Variable', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-headline: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+  --font-mono: 'Cascadia Code', Consolas, monospace;
+  --text-xs: 11.5px;
+  --text-sm: 13px;
+  --text-md: 14.5px;
+  --text-lg: 17px;
+  --head-card: 20px;
+  --head-hero: 30px;
+  --head-page: 36px;
+
+  /* Surfaces (dark) */
+  --bg: #0e1014;
+  --bg-elev: #13161b;
+  --surface: #181c22;
+  --surface-2: #1e232b;
+  --surface-hover: #222833;
+  --line: #262c36;
+  --line-strong: #353d4a;
+
+  /* Text */
+  --text: #eceef2;
+  --text-2: #b9c0cb;
+  --text-3: #7f8896;
+
+  /* Brand */
+  --brand: #f0a93b;
+  --brand-2: #e0722f;
+  --brand-ink: #1b1206;
+  --brand-soft: rgba(240, 169, 59, 0.12);
+  --brand-gradient: linear-gradient(135deg, #f6c35b 0%, #f0a93b 45%, #e0722f 100%);
+
+  /* Status */
+  --ok: #43c08a;
+  --ok-soft: rgba(67, 192, 138, 0.12);
+  --ok-line: rgba(67, 192, 138, 0.35);
+  --warn: #e3b048;
+  --warn-soft: rgba(227, 176, 72, 0.12);
+  --warn-line: rgba(227, 176, 72, 0.35);
+  --bad: #ef6f5e;
+  --bad-soft: rgba(239, 111, 94, 0.12);
+  --bad-line: rgba(239, 111, 94, 0.4);
+  --info: #6aa8f0;
+  --info-soft: rgba(106, 168, 240, 0.12);
+  --opinion: #b996ef;
+  --opinion-soft: rgba(185, 150, 239, 0.13);
+
+  /* Shape & depth */
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 6px 24px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --ring: 0 0 0 3px rgba(240, 169, 59, 0.35);
+
+  /* Layout */
+  --sidebar-w: 232px;
+  --titlebar-h: 40px;
+  --content-max: 860px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}

@@ -23,6 +23,8 @@
     "rss-parser": "^3.13.0"
   },
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/source-serif-4": "^5.3.2",
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -50,13 +52,16 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "BuffaloWire-Setup-${version}.${ext}"
+      "artifactName": "BuffaloWire-Setup-${version}.${ext}",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     }
   },
   "overrides": {

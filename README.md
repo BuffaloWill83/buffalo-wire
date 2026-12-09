@@ -102,6 +102,14 @@ RSS feeds ──► fetch article page ──► Readability text extraction
 Accuracy is good enough to be useful, not perfect: the opinion filter and fact matcher are rules and
 word lists, so expect some misses. Every badge links back to the outlets so you can check.
 
+## Changing the look
+
+All colors, fonts, spacing, radii and shadows are tokens in `src/renderer/src/theme.css`, so a new
+visual design can be applied there without touching components. Component styles are in
+`src/renderer/src/styles.css`. The logo is `build/icon.svg` (regenerate the PNG with
+`npx electron scripts/render-icon.cjs`, then make `build/icon.ico` from it). Fonts (Inter and
+Source Serif 4) are bundled, so the app looks the same offline.
+
 ## Code layout
 
 ```

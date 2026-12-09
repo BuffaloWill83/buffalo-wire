@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { ago, bw, type SearchHit } from '../api'
+import { SourceAvatar } from '../components/Bits'
+import { Icon } from '../components/Icon'
 
 export function Search({ onOpen }: { onOpen: (id: string) => void }) {
   const [q, setQ] = useState('')
@@ -10,30 +12,41 @@ export function Search({ onOpen }: { onOpen: (id: string) => void }) {
   }
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>Search</h1>
+      <header className="masthead">
+        <h1 className="page-title">Search</h1>
+        <p className="masthead-sub">Everything pulled in the last two weeks, ranked by relevance.</p>
       </header>
-      <form onSubmit={go} className="row">
-        <input autoFocus className="grow" placeholder="Search everything you've pulled (last 14 days)…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="primary">Search</button>
+      <form onSubmit={go} className="searchbar">
+        <Icon name="search" />
+        <input autoFocus placeholder="Search people, places, topics…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn btn-primary btn-sm">Search</button>
       </form>
-      {hits && hits.length === 0 && <p className="muted">No matches.</p>}
-      <ul className="hits">
+      {hits && <div className="section-label">{hits.length} result{hits.length === 1 ? '' : 's'}</div>}
+      {hits && hits.length === 0 && <div className="empty"><h3>No matches</h3><p>Try fewer or different words.</p></div>}
+      <div className="stack">
         {hits?.map((h) => (
-          <li key={h.id}>
-            <div className="cov-head">
-              <b>{h.sourceName}</b>
-              {h.isOpinion && <span className="tag tag-opinion">opinion</span>}
-              <span className="muted small">{ago(h.publishedAt)}</span>
+          <div key={h.id} className="card hit" onClick={() => h.storyId && onOpen(h.storyId)}>
+            <SourceAvatar name={h.sourceName} size={28} />
+            <div className="cov-main">
+              <div className="cov-head">
+                <b>{h.sourceName}</b>
+                <span className="meta-text">{ago(h.publishedAt)}</span>
+                {h.isOpinion && <span className="tag tag-opinion">Opinion</span>}
+              </div>
+              <div className="hit-title">{h.title}</div>
+              <div className="snippet">
+                {h.snippet.split(/(\[[^\]]*\])/).map((part, i) =>
+                  part.startsWith('[') ? <mark key={i}>{part.slice(1, -1)}</mark> : <span key={i}>{part}</span>
+                )}
+              </div>
+              <div className="cov-actions" onClick={(e) => e.stopPropagation()}>
+                {h.storyId && <button className="btn btn-ghost btn-sm" onClick={() => onOpen(h.storyId!)}><Icon name="today" size={14} /> Open story</button>}
+                <button className="btn btn-ghost btn-sm" onClick={() => bw().openExternal(h.url)}><Icon name="external" size={14} /> Original</button>
+              </div>
             </div>
-            <div className="cov-title">
-              {h.storyId ? <button className="link" onClick={() => onOpen(h.storyId!)}>{h.title}</button> : h.title}
-            </div>
-            <div className="muted small snippet">{h.snippet}</div>
-            <button className="link small" onClick={() => bw().openExternal(h.url)}>Open original ↗</button>
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
     </div>
   )
 }

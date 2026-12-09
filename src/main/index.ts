@@ -1,10 +1,12 @@
 import { app, BrowserWindow, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { Db } from './db'
 import { Service } from './service'
 import { DEMO_ITEMS } from './demo'
 
 let win: BrowserWindow | null = null
+const ICON = join(__dirname, '../../build/icon.png')
 let service: Service
 let timer: NodeJS.Timeout | null = null
 
@@ -25,8 +27,12 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     title: 'Buffalo Wire',
-    backgroundColor: '#111418',
+    backgroundColor: '#0e1014',
     autoHideMenuBar: true,
+    // Frameless look with native Windows min/max/close buttons drawn over the app's own title bar.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#0e1014', symbolColor: '#b9c0cb', height: 40 },
+    ...(existsSync(ICON) ? { icon: ICON } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

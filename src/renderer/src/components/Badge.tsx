@@ -1,4 +1,5 @@
 import type { FactStatus, StoryBadge } from 'truehorn'
+import { Icon } from './Icon'
 
 const LABEL: Record<StoryBadge | FactStatus, string> = {
   corroborated: 'Corroborated',
@@ -6,9 +7,9 @@ const LABEL: Record<StoryBadge | FactStatus, string> = {
   conflicting: 'Conflicting'
 }
 const ICON: Record<StoryBadge | FactStatus, string> = {
-  corroborated: '✔',
-  'single-source': '●',
-  conflicting: '⚠'
+  corroborated: 'check',
+  'single-source': 'dot',
+  conflicting: 'alert'
 }
 const TIP: Record<StoryBadge | FactStatus, string> = {
   corroborated: 'Reported by two or more independent outlets',
@@ -19,7 +20,7 @@ const TIP: Record<StoryBadge | FactStatus, string> = {
 export function Badge({ kind, small }: { kind: StoryBadge | FactStatus; small?: boolean }) {
   return (
     <span className={`badge badge-${kind}${small ? ' badge-small' : ''}`} title={TIP[kind]}>
-      {ICON[kind]} {LABEL[kind]}
+      <Icon name={ICON[kind]} size={small ? 12 : 14} /> {LABEL[kind]}
     </span>
   )
 }

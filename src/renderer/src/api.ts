@@ -78,3 +78,17 @@ export function errMsg(e: unknown): string {
   const s = e instanceof Error ? e.message : String(e)
   return s.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
+
+export function hueFor(s: string): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return h % 360
+}
+
+export function todayLabel(): string {
+  return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+}
+
+export function badgeTone(b: string): 'ok' | 'warn' | 'bad' {
+  return b === 'corroborated' ? 'ok' : b === 'conflicting' ? 'bad' : 'warn'
+}

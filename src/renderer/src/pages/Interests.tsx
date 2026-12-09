@@ -20,10 +20,10 @@ export function Interests() {
 
   return (
     <div className="page">
-      <header className="page-head">
-        <h1>Interests</h1>
+      <header className="masthead">
+        <h1 className="page-title">Interests</h1>
       </header>
-      <p className="muted">Stories matching these move up (or down, for “less”). ▲/▼ on stories also teaches it.</p>
+      <p className="muted lead-text">Stories matching these move up (or down, for “less”). ▲/▼ on stories also teaches it.</p>
       <form className="row" onSubmit={add}>
         <input className="grow" placeholder="Topic, place, team, company… e.g. Buffalo Bills" value={term} onChange={(e) => setTerm(e.target.value)} />
         <select value={weight} onChange={(e) => setWeight(Number(e.target.value))}>
@@ -32,9 +32,9 @@ export function Interests() {
           <option value={-0.5}>Less</option>
           <option value={-1}>Hide-ish</option>
         </select>
-        <button className="primary">Add</button>
+        <button className="btn btn-primary">Add</button>
       </form>
-      <h3>Yours</h3>
+      <div className="section-label">Yours</div>
       <div className="chips">
         {mine.length === 0 && <span className="muted">None yet.</span>}
         {mine.map((r) => (
@@ -44,7 +44,7 @@ export function Interests() {
           </span>
         ))}
       </div>
-      <h3>Learned from your votes</h3>
+      <div className="section-label">Learned from your votes</div>
       <div className="chips">
         {learned.length === 0 && <span className="muted">Nothing learned yet.</span>}
         {learned.map((r) => (
