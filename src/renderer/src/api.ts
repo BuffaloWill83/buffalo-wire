@@ -69,6 +69,12 @@ export interface RadarHit {
   story: StoryCard
   matchedKeywords: string[]
 }
+export interface TabData {
+  breaking: { breaking: StoryCard[]; developing: StoryCard[]; live: StoryCard[]; latest: StoryCard[] }
+  discover: { specialist: StoryCard[]; releases: StoryCard[]; development: StoryCard[]; reviews: StoryCard[]; underRadar: StoryCard[] }
+  briefing: StoryCard[]
+}
+
 export interface HomeData {
   lead: StoryCard | null
   developing: StoryCard[]
@@ -116,6 +122,7 @@ export interface WireItem {
   publishedAt: number
   isOpinion: boolean
   storyId: string | null
+  imageUrl?: string | null
 }
 export interface StoryDetail {
   story: Story
@@ -180,11 +187,12 @@ export type FeedHealth = 'ok' | 'failing' | 'error' | 'stale' | 'waiting' | 'off
 export interface SourceHealthRow { id: string; health: FeedHealth; note: string; newest: number | null }
 export interface WeatherAlert {
   id: string; event: string; headline: string; severity: 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown'
-  urgency: string; areas: string; effective: number; ends: number | null; description: string; instruction: string | null
+  urgency: string; areas: string; effective: number; ends: number | null; description: string; instruction: string | null; sender?: string
 }
-export interface ForecastPeriod { name: string; temperature: number; unit: string; short: string; detail: string; wind: string; isDaytime: boolean }
+export interface ForecastPeriod { name: string; temperature: number; unit: string; short: string; detail: string; wind: string; isDaytime: boolean; precip?: number | null; icon?: string; start?: number }
+export interface HourlyPeriod { start: number; temperature: number; short: string; precip: number | null; wind: string; icon?: string }
 export interface WeatherData {
-  place: string; alerts: WeatherAlert[]; forecast: { place: string; periods: ForecastPeriod[] } | null
+  place: string; alerts: WeatherAlert[]; forecast: { place: string; periods: ForecastPeriod[]; hourly?: HourlyPeriod[] } | null
   error: string | null; illustrative: boolean; updated: number
 }
 export interface FollowedRow {
@@ -224,6 +232,7 @@ interface Bw {
   impactNote(id: string, regen?: boolean): Promise<Note>
   openExternal(url: string): Promise<void>
   home(): Promise<HomeData>
+  tabs(): Promise<TabData>
   latest(): Promise<WireItem[]>
   radar(): Promise<RadarHit[]>
   projects(): Promise<Project[]>

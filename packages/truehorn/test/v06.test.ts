@@ -71,3 +71,22 @@ describe('community sources', () => {
     expect(st.badge).not.toBe('corroborated')
   })
 })
+
+describe('hourly forecast', () => {
+  it('parses NWS hourly periods with precipitation chance', async () => {
+    const { parseHourly } = await import('truehorn')
+    const h = parseHourly({ properties: { periods: [{ startTime: '2026-12-13T10:00:00-05:00', temperature: 47, shortForecast: 'Sunny', probabilityOfPrecipitation: { value: 10 }, windSpeed: '5 mph', windDirection: 'S' }] } })
+    expect(h[0]).toMatchObject({ temperature: 47, short: 'Sunny', precip: 10, wind: '5 mph S' })
+    expect(() => parseHourly({})).toThrow()
+  })
+})
+
+describe('article photo fallbacks', () => {
+  it('uses JSON-LD image, then the first real body photo, when og:image is missing', async () => {
+    const { extractArticle } = await import('truehorn')
+    const ld = extractArticle('<html><head><script type="application/ld+json">{"@type":"NewsArticle","image":{"url":"https://x.test/ld.jpg"}}</script></head><body><article><p>Hi</p></article></body></html>', 'https://x.test/a')
+    expect(ld.imageUrl).toBe('https://x.test/ld.jpg')
+    const body = extractArticle('<html><body><article><img src="/logo.png"><img src="/img/photo.jpg" width="800"><p>Text</p></article></body></html>', 'https://x.test/a')
+    expect(body.imageUrl).toBe('https://x.test/img/photo.jpg')
+  })
+})

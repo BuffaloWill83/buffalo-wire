@@ -1,16 +1,20 @@
-import type { HomeData, StoryCard } from '../api'
+import { useEffect, useState } from 'react'
+import { bw, type HomeData, type StoryCard, type TabData } from '../api'
 import type { Go } from '../nav'
 import { Empty, SectionHead } from '../components/Bits'
 import { Tile } from './Home'
 
-export function Discover({ data, go }: { data: HomeData | null; go: Go }) {
+export function Discover({ data, go, version }: { data: HomeData | null; go: Go; version: number }) {
+  const [tab, setTab] = useState<TabData['discover'] | null>(null)
+  useEffect(() => void bw().tabs().then((t) => setTab(t.discover)), [version])
   const open = (s: StoryCard) => go({ page: 'discover', storyId: s.id })
-  if (!data) return <div className="page wide" />
+  if (!data || !tab) return <div className="page wide" />
   const sections: [string, StoryCard[], string][] = [
-    ['From specialist sources', data.discoveries, 'Technology, science, electronics, gaming and other specialist feeds'],
-    ['Releases', data.releases, 'Launches, ships, now available'],
-    ['In development', data.development, 'Betas, roadmaps, delays, plans'],
-    ['Reviews', data.reviews, 'Opinion by nature; labeled as such']
+    ['From specialist sources', tab.specialist, 'Technology, science, electronics, gaming and other specialist feeds, not already on Home'],
+    ['Under the radar', tab.underRadar, 'Reported by one outlet so far: worth a look, not yet confirmed'],
+    ['Releases', tab.releases, 'Launches, ships, now available'],
+    ['In development', tab.development, 'Betas, roadmaps, delays, plans'],
+    ['Reviews', tab.reviews, 'Opinion by nature; labeled as such']
   ]
   return (
     <div className="page wide">
@@ -34,10 +38,10 @@ export function Discover({ data, go }: { data: HomeData | null; go: Go }) {
       {sections.map(([title, items, note]) => (
         <section key={title}>
           <SectionHead title={title} note={note} />
-          {items.length === 0 ? <p className="muted small-text">Nothing right now.</p> : <div className="grid-4">{items.slice(0, 8).map((s) => <Tile key={s.id} s={s} onOpen={open} />)}</div>}
+          {items.length === 0 ? <p className="muted small-text">Nothing right now.</p> : <div className="grid-4">{items.slice(0, 12).map((s) => <Tile key={s.id} s={s} onOpen={open} />)}</div>}
         </section>
       ))}
-      {data.discoveries.length + data.releases.length + data.development.length === 0 && <Empty icon="discover" title="Nothing to discover yet">Refresh to pull from the specialist feeds.</Empty>}
+      {tab.specialist.length + tab.underRadar.length + tab.releases.length + tab.development.length === 0 && <Empty icon="discover" title="Nothing to discover yet">Refresh to pull from the specialist feeds.</Empty>}
     </div>
   )
 }

@@ -141,7 +141,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   glass: true,
   categories: CATEGORIES.map((name) => ({ name, hidden: false, followed: false })),
-  refreshMinutes: 30,
+  refreshMinutes: 15,
   hideOpinion: true,
   extractPages: true,
   keepDays: 14,

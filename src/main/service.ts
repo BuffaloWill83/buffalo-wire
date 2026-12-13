@@ -112,6 +112,12 @@ export interface RadarHit {
   matchedKeywords: string[]
 }
 
+export interface TabData {
+  breaking: { breaking: StoryCard[]; developing: StoryCard[]; live: StoryCard[]; latest: StoryCard[] }
+  discover: { specialist: StoryCard[]; releases: StoryCard[]; development: StoryCard[]; reviews: StoryCard[]; underRadar: StoryCard[] }
+  briefing: StoryCard[]
+}
+
 export interface HomeData {
   lead: StoryCard | null
   developing: StoryCard[]
@@ -207,11 +213,22 @@ function demoWeather(place: string): WeatherData {
     forecast: {
       place,
       periods: [
-        { name: 'Tonight', temperature: 24, unit: 'F', short: 'Snow showers', detail: '', wind: '15 mph WSW', isDaytime: false },
-        { name: 'Thursday', temperature: 29, unit: 'F', short: 'Light snow', detail: '', wind: '20 mph W', isDaytime: true },
-        { name: 'Thursday Night', temperature: 21, unit: 'F', short: 'Snow showers likely', detail: '', wind: '10 mph W', isDaytime: false },
-        { name: 'Friday', temperature: 31, unit: 'F', short: 'Mostly cloudy', detail: '', wind: '5 mph SW', isDaytime: true }
-      ]
+        { name: 'Tonight', temperature: 24, unit: 'F', short: 'Snow showers', detail: 'Illustrative sample: snow showers, low around 24.', wind: '15 mph WSW', isDaytime: false, precip: 60 },
+        { name: 'Thursday', temperature: 29, unit: 'F', short: 'Light snow', detail: 'Illustrative sample: light snow, high near 29.', wind: '20 mph W', isDaytime: true, precip: 50 },
+        { name: 'Thursday Night', temperature: 21, unit: 'F', short: 'Snow showers likely', detail: '', wind: '10 mph W', isDaytime: false, precip: 60 },
+        { name: 'Friday', temperature: 31, unit: 'F', short: 'Mostly cloudy', detail: '', wind: '5 mph SW', isDaytime: true, precip: 20 },
+        { name: 'Friday Night', temperature: 22, unit: 'F', short: 'Partly cloudy', detail: '', wind: '5 mph S', isDaytime: false, precip: null },
+        { name: 'Saturday', temperature: 38, unit: 'F', short: 'Sunny', detail: '', wind: '10 mph S', isDaytime: true, precip: null },
+        { name: 'Saturday Night', temperature: 30, unit: 'F', short: 'Chance rain', detail: '', wind: '10 mph S', isDaytime: false, precip: 40 },
+        { name: 'Sunday', temperature: 44, unit: 'F', short: 'Rain likely', detail: '', wind: '15 mph SW', isDaytime: true, precip: 70 }
+      ],
+      hourly: Array.from({ length: 24 }, (_, i) => ({
+        start: Math.floor(now / 3600_000) * 3600_000 + i * 3600_000,
+        temperature: Math.round(26 - 4 * Math.sin(((i + 4) / 24) * Math.PI * 2)),
+        short: i < 8 ? 'Snow showers' : i < 16 ? 'Light snow' : 'Cloudy',
+        precip: i < 8 ? 60 : i < 16 ? 40 : 15,
+        wind: '15 mph W'
+      }))
     }
   }
 }
@@ -480,6 +497,46 @@ export class Service {
       rumors: this.rumors().filter((r) => !['confirmed', 'debunked', 'unresolved'].includes(r.status) || Date.now() - r.changedAt < 24 * 3600_000).slice(0, 5),
       opportunities: this.opportunities().slice(0, 4),
       demo: this.isDemo
+    }
+  }
+
+  /**
+   * Deeper, page-specific lists for Breaking, Discover and Briefing, so those pages are not
+   * just the few stories already on Home. Photo-bearing stories are preferred where the rank ties.
+   */
+  tabs(): TabData {
+    const settings = this.db.getSettings()
+    const cards = this.stories({ hideOpinion: settings.hideOpinion })
+    const all = this.stories({ hideOpinion: false })
+    const home = this.home()
+    const onHome = new Set([home.lead, ...home.briefing, ...home.developing].filter(Boolean).map((c) => c!.id))
+    const byRecent = [...cards].sort((a, b) => b.lastUpdated - a.lastUpdated)
+    const photoFirst = (list: StoryCard[]) => [...list.filter((c) => c.imageUrl), ...list.filter((c) => !c.imageUrl)]
+    const notHome = (list: StoryCard[]) => list.filter((c) => !onHome.has(c.id))
+    const specialist = cards.filter((c) => !GENERAL_CATEGORIES.has(c.category))
+
+    // Briefing: the biggest story in each category first (breadth), then the next biggest overall.
+    const seenCat = new Set<string>()
+    const breadth: StoryCard[] = []
+    for (const c of cards) if (!seenCat.has(c.category) && c.independentOutlets >= 2) (seenCat.add(c.category), breadth.push(c))
+    const briefing = [...breadth, ...cards.filter((c) => !breadth.includes(c))].slice(0, 12)
+
+    const breaking = byRecent.filter((c) => c.breaking)
+    const live = byRecent.filter((c) => c.live && !c.breaking)
+    const developing = byRecent.filter((c) => c.developing && !c.breaking && !c.live)
+    // The next most-covered recent stories, so Breaking is never a near-empty copy of Home.
+    const latestBig = byRecent.filter((c) => !c.breaking && !c.developing && !c.live && c.independentOutlets >= 2 && Date.now() - c.lastUpdated < 12 * 3600_000)
+
+    return {
+      breaking: { breaking: breaking.slice(0, 20), developing: developing.slice(0, 20), live: live.slice(0, 20), latest: latestBig.slice(0, 20) },
+      discover: {
+        specialist: photoFirst(notHome(specialist.filter((c) => c.kinds.length === 0))).slice(0, 12),
+        releases: photoFirst(all.filter((c) => c.kinds.includes('release') && !(c.rumor && c.rumor.status !== 'confirmed'))).slice(0, 8),
+        development: photoFirst(all.filter((c) => c.kinds.includes('development'))).slice(0, 8),
+        reviews: photoFirst(all.filter((c) => c.kinds.includes('review'))).slice(0, 8),
+        underRadar: photoFirst(notHome(cards.filter((c) => c.independentOutlets === 1 && !c.breaking))).slice(0, 12)
+      },
+      briefing
     }
   }
 
@@ -822,7 +879,7 @@ export class Service {
   }
 
   /** Newest articles across all sources, for the Live Monitor wire. */
-  latest(limit = 150): { id: string; title: string; url: string; sourceName: string; category: string; publishedAt: number; isOpinion: boolean; storyId: string | null }[] {
+  latest(limit = 150): { id: string; title: string; url: string; sourceName: string; category: string; publishedAt: number; isOpinion: boolean; storyId: string | null; imageUrl: string | null }[] {
     const sources = new Map(this.db.listSources().map((s) => [s.id, s]))
     const storyOf = new Map<string, string>()
     for (const st of this.db.listStories()) for (const a of st.articleIds) storyOf.set(a, st.id)
@@ -838,7 +895,8 @@ export class Service {
         category: sources.get(a.sourceId)?.category ?? 'World',
         publishedAt: a.publishedAt,
         isOpinion: a.opinion.isOpinion,
-        storyId: storyOf.get(a.id) ?? null
+        storyId: storyOf.get(a.id) ?? null,
+        imageUrl: a.imageUrl ?? null
       }))
   }
 

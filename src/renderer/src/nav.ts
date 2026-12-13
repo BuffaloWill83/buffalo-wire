@@ -1,6 +1,6 @@
 export type Page =
   | 'home' | 'briefing' | 'breaking' | 'discover' | 'radar' | 'opportunities' | 'rumors' | 'live'
-  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests'
+  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather'
 
 export interface Route {
   page: Page

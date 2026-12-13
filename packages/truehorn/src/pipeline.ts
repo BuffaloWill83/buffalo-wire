@@ -34,6 +34,8 @@ export interface RunOptions {
   extractPages?: boolean
   maxPerFeed?: number
   concurrency?: number
+  /** How many recent photo-less articles to retry for a photo per run (default 25). */
+  photoBackfill?: number
   /** How far back stories are rebuilt from. */
   windowHours?: number
   onProgress?: (p: Progress) => void
@@ -123,6 +125,9 @@ export function buildStories(articles: Article[], sources: Source[], windowHours
   return clusterArticles(articles, { windowHours }).map((c) => buildStory(c, srcMap))
 }
 
+/** Articles already retried for a photo in this session, so each is only fetched once more. */
+const photoTried = new Set<string>()
+
 export async function run(opts: RunOptions): Promise<RunResult> {
   const { store, onProgress } = opts
   const sources = opts.sources.filter((s) => s.enabled !== false)
@@ -171,6 +176,24 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   const recentBefore = store.recentArticles(since)
   markDuplicates(created, [...recentBefore, ...created])
   for (const a of created) store.saveArticle(a)
+
+  // Photo backfill: retry a few recent articles that came in without a photo (page was slow,
+  // blocked, or extracted before the body-image fallback existed). Bounded so refresh stays quick.
+  if (opts.extractPages !== false) {
+    const missing = recentBefore
+      .filter((a) => !a.imageUrl && !a.duplicateOf && !photoTried.has(a.id) && now - a.publishedAt < 24 * 3600_000 && !/news\.google\.com|reddit\.com/.test(a.url))
+      .sort((a, b) => b.publishedAt - a.publishedAt)
+      .slice(0, opts.photoBackfill ?? 25)
+    await pool(missing, opts.concurrency ?? 6, async (a) => {
+      photoTried.add(a.id)
+      try {
+        const img = extractArticle(await getPage(a.url), a.url).imageUrl
+        if (img) store.saveArticle({ ...a, imageUrl: img })
+      } catch {
+        /* leave it without a photo */
+      }
+    })
+  }
 
   onProgress?.({ phase: 'stories', done: 0, total: 1 })
   const recent = store.recentArticles(since)

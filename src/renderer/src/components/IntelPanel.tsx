@@ -24,7 +24,7 @@ export function IntelPanel({ data, go, onClose, ai, weather, closing }: { data: 
         <button className="icon-btn" onClick={onClose} title="Hide panel"><Icon name="panel" size={16} /></button>
       </div>
 
-      <WeatherSection w={weather} />
+      <WeatherSection w={weather} onOpen={() => go({ page: 'weather' })} />
 
       <section className="intel-sec">
         <div className="intel-label"><span className="pulse" /> Live developments</div>

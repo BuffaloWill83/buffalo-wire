@@ -21,6 +21,7 @@ const api = {
   impactNote: (id: string, regen?: boolean) => invoke('impactNote', id, regen),
   openExternal: (url: string) => invoke('openExternal', url),
   home: () => invoke('home'),
+  tabs: () => invoke('tabs'),
   latest: () => invoke('latest'),
   radar: () => invoke('radar'),
   projects: () => invoke('projects'),

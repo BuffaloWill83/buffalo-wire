@@ -156,3 +156,37 @@ describe('v0.6: places, mute words, catch-up, source balance', async () => {
     expect(db.listSources().some((x) => x.id === src.id)).toBe(false)
   })
 })
+
+describe('Live-run fixes: page-specific tabs and weather', async () => {
+  const db = new Db(':memory:')
+  const svc = new Service(db, () => {}, DEMO_ITEMS)
+  await svc.refresh()
+
+  it('Discover does not repeat the stories already at the top of Home', () => {
+    const home = svc.home()
+    const onHome = new Set([home.lead, ...home.briefing, ...home.developing].filter(Boolean).map((c) => c!.id))
+    const t = svc.tabs()
+    for (const s of [...t.discover.specialist, ...t.discover.underRadar]) expect(onHome.has(s.id)).toBe(false)
+  })
+
+  it('Briefing leads with one story per category before repeating a category', () => {
+    const b = svc.tabs().briefing
+    const multiCats = new Set(b.filter((s) => s.independentOutlets >= 2).map((s) => s.category)).size
+    const firstCats = b.slice(0, multiCats).map((s) => s.category)
+    expect(multiCats).toBeGreaterThan(1)
+    expect(new Set(firstCats).size).toBe(firstCats.length)
+  })
+
+  it('wire items carry a photo field for thumbnails', () => {
+    const items = svc.latest()
+    expect(items.length).toBeGreaterThan(0)
+    expect(items.every((i) => 'imageUrl' in i)).toBe(true)
+  })
+
+  it('demo weather has a week and 24 hours, labeled illustrative', async () => {
+    const w = await svc.weather()
+    expect(w?.illustrative).toBe(true)
+    expect(w?.forecast?.periods.length).toBeGreaterThanOrEqual(8)
+    expect(w?.forecast?.hourly?.length).toBe(24)
+  })
+})

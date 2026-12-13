@@ -1,15 +1,19 @@
-import { ago, todayLabel, type HomeData, type StoryCard } from '../api'
+import { useEffect, useState } from 'react'
+import { ago, bw, todayLabel, type HomeData, type StoryCard } from '../api'
 import type { Go } from '../nav'
 import { Badge, StoryBadge } from '../components/Badge'
-import { Empty, Kicker, LiveTag, SectionHead, WhyLine } from '../components/Bits'
+import { Empty, Kicker, LiveTag, SectionHead, StoryImage, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
-export function Briefing({ data, go }: { data: HomeData | null; go: Go }) {
+export function Briefing({ data, go, version }: { data: HomeData | null; go: Go; version: number }) {
+  const [picks, setPicks] = useState<StoryCard[] | null>(null)
+  useEffect(() => void bw().tabs().then((t) => setPicks(t.briefing)), [version])
   const open = (s: StoryCard) => go({ page: 'briefing', storyId: s.id })
   if (!data) return <div className="page" />
   const hour = new Date().getHours()
   const part = hour < 12 ? 'Morning' : hour < 18 ? 'Afternoon' : 'Evening'
-  const major = [data.lead, ...data.briefing].filter(Boolean).slice(0, 6) as StoryCard[]
+  // The top story in each area first, so the briefing covers the whole day, not just the top headline.
+  const major = picks ?? []
   return (
     <div className="page">
       <header className="masthead">
@@ -24,12 +28,13 @@ export function Briefing({ data, go }: { data: HomeData | null; go: Go }) {
             {major.map((s, i) => (
               <li key={s.id} onClick={() => open(s)}>
                 <span className="bd-n">{i + 1}</span>
-                <div>
+                <div className="bd-body">
                   <div className="brief-kick"><Kicker>{s.category}</Kicker><LiveTag s={s} /><StoryBadge s={s} /></div>
                   <h3 className="bd-title">{s.title}</h3>
                   {s.summary.slice(0, 2).map((x, j) => <p key={j} className="bd-text">{x}</p>)}
                   <WhyLine s={s} max={3} />
                 </div>
+                <StoryImage story={s} ratio="4 / 3" className="bd-thumb" />
               </li>
             ))}
           </ol>

@@ -1,33 +1,48 @@
-import { ago, type HomeData, type StoryCard } from '../api'
+import { useEffect, useState } from 'react'
+import { ago, bw, type StoryCard, type TabData } from '../api'
 import type { Go } from '../nav'
-import { Badge, StoryBadge } from '../components/Badge'
-import { Empty, Kicker, LiveTag, StoryImage } from '../components/Bits'
+import { StoryBadge } from '../components/Badge'
+import { Empty, Kicker, LiveTag, SectionHead, StoryImage } from '../components/Bits'
 
-export function Breaking({ data, go }: { data: HomeData | null; go: Go }) {
+export function Breaking({ go, version }: { go: Go; version: number }) {
+  const [data, setData] = useState<TabData['breaking'] | null>(null)
+  useEffect(() => void bw().tabs().then((t) => setData(t.breaking)), [version])
   const open = (s: StoryCard) => go({ page: 'breaking', storyId: s.id })
-  const items = data ? [...data.breaking, ...data.developing.filter((d) => !data.breaking.some((b) => b.id === d.id)), ...data.live.filter((l) => !data.breaking.some((b) => b.id === l.id) && !data.developing.some((d) => d.id === l.id))] : []
+  const sections: [string, StoryCard[], string][] = data
+    ? [
+        ['Breaking', data.breaking, 'First seen in the last 3 hours, already covered by 3+ independent outlets'],
+        ['Live', data.live, 'Updated in the last hour'],
+        ['Developing', data.developing, 'New coverage still arriving'],
+        ['Big stories today', data.latest, 'Covered by 2+ outlets in the last 12 hours']
+      ]
+    : []
+  const total = sections.reduce((n, [, l]) => n + l.length, 0)
   return (
     <div className="page">
       <header className="masthead">
         <div className="eyebrow">Breaking News</div>
         <h1 className="page-title">What's moving now</h1>
-        <p className="masthead-sub"><b>Breaking</b> = first seen in the last 3 hours and already covered by 3+ independent outlets. <b>Developing</b> = new coverage still arriving. <b>Live</b> = updated in the last hour.</p>
+        <p className="masthead-sub">Everything moving right now, newest first, grouped by how fast it is changing. Home shows only the top few.</p>
       </header>
-      {items.length === 0 ? <Empty icon="breaking" title="Nothing breaking">Quiet right now. This page fills automatically.</Empty> : (
-        <div className="stack">
-          {items.map((s) => (
-            <article key={s.id} className="row-card" onClick={() => open(s)}>
-              <StoryImage story={s} ratio="4 / 3" className="row-thumb" />
-              <div className="row-body">
-                <div className="brief-kick"><LiveTag s={s} /><Kicker>{s.category}</Kicker></div>
-                <h3 className="row-title">{s.title}</h3>
-                {s.summary[0] && <p className="row-text">{s.summary[0]}</p>}
-                <div className="story-meta"><StoryBadge s={s} /><span className="meta-text">{s.independentOutlets} outlets · first seen {ago(s.firstSeen)} · updated {ago(s.lastUpdated)}</span></div>
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
+      {data && total === 0 && <Empty icon="breaking" title="Nothing breaking">Quiet right now. This page fills automatically.</Empty>}
+      {sections.filter(([, l]) => l.length).map(([title, items, note]) => (
+        <section key={title}>
+          <SectionHead title={title} note={note} />
+          <div className="stack">
+            {items.map((s) => (
+              <article key={s.id} className="row-card" onClick={() => open(s)}>
+                <StoryImage story={s} ratio="4 / 3" className="row-thumb" />
+                <div className="row-body">
+                  <div className="brief-kick"><LiveTag s={s} /><Kicker>{s.category}</Kicker></div>
+                  <h3 className="row-title">{s.title}</h3>
+                  {s.summary[0] && <p className="row-text">{s.summary[0]}</p>}
+                  <div className="story-meta"><StoryBadge s={s} /><span className="meta-text">{s.independentOutlets} outlets · first seen {ago(s.firstSeen)} · updated {ago(s.lastUpdated)}</span></div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   )
 }

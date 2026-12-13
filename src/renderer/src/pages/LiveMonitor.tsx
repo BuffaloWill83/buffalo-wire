@@ -16,7 +16,7 @@ export function LiveMonitor({ go, version }: { go: Go; version: number }) {
       <header className="masthead">
         <div className="eyebrow"><span className="pulse" /> Live Monitor</div>
         <h1 className="page-title">The wire</h1>
-        <p className="masthead-sub">Every article as it arrives, newest first. No pop-ups: this page just updates after each refresh. Maps, scores, weather alerts and market feeds are planned.</p>
+        <p className="masthead-sub">Every article as it arrives, newest first. It updates by itself after each refresh.</p>
       </header>
       <div className="toolbar">
         <div className="chips">
@@ -29,6 +29,7 @@ export function LiveMonitor({ go, version }: { go: Go; version: number }) {
           {shown.map((i) => (
             <li key={i.id} onClick={() => (i.storyId ? go({ page: 'live', storyId: i.storyId }) : bw().openExternal(i.url))}>
               <span className="wire-time">{clockTime(i.publishedAt)}</span>
+              {i.imageUrl ? <img className="wire-thumb" src={i.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} /> : <span className="wire-thumb none" />}
               <SourceAvatar name={i.sourceName} size={20} />
               <span className="wire-src">{i.sourceName}</span>
               <span className="wire-title">{i.title}</span>

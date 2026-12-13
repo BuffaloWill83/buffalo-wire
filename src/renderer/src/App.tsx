@@ -9,6 +9,7 @@ import { Welcome } from './pages/Welcome'
 import { IntelPanel } from './components/IntelPanel'
 import { NAV, type Route } from './nav'
 import { Home } from './pages/Home'
+import { Weather } from './pages/Weather'
 import { StoryView } from './pages/StoryView'
 import { Search } from './pages/Search'
 import { Sources } from './pages/Sources'
@@ -68,6 +69,9 @@ export function applyLook(s: Settings) {
 
 export function App() {
   const [route, setRoute] = useState<Route>({ page: 'home' })
+  const routeRef = useRef(route)
+  routeRef.current = route
+  const atTopOfHome = () => routeRef.current.page === 'home' && !routeRef.current.storyId && (document.querySelector('.content')?.scrollTop ?? 0) < 400
   const [progress, setProgress] = useState<Progress | null>(null)
   const [lastRefresh, setLastRefresh] = useState<number | null>(null)
   const [version, setVersion] = useState(0)
@@ -158,7 +162,9 @@ export function App() {
       const ids = new Set([h.lead, ...h.briefing, ...h.developing, ...h.categories.flatMap((c) => c.stories)].filter(Boolean).map((x) => x!.id))
       if (knownIds.current && knownIds.current.size > 0) {
         const fresh = [...ids].filter((id) => !knownIds.current!.has(id)).length
-        if (fresh) setNewCount((n) => n + fresh)
+        // Home updates in place. The pill only appears when you're scrolled down or on another
+        // page, so new stories never shift what you're reading without telling you.
+        if (fresh && !atTopOfHome()) setNewCount((n) => n + fresh)
       }
       knownIds.current = ids
       setHome(h)
@@ -217,9 +223,9 @@ export function App() {
     if (route.storyId) return <StoryView id={route.storyId} go={go} onBack={() => setRoute({ ...route, storyId: null })} />
     switch (route.page) {
       case 'home': return <Home data={home} go={go} refreshing={!!progress} lastRefresh={lastRefresh} weather={weather} />
-      case 'briefing': return <Briefing data={home} go={go} />
-      case 'breaking': return <Breaking data={home} go={go} />
-      case 'discover': return <Discover data={home} go={go} />
+      case 'briefing': return <Briefing data={home} go={go} version={version} />
+      case 'breaking': return <Breaking go={go} version={version} />
+      case 'discover': return <Discover data={home} go={go} version={version} />
       case 'radar': return <Radar go={go} version={version} />
       case 'live': return <LiveMonitor go={go} version={version} />
       case 'categories': return <Categories go={go} category={route.category} version={version} />
@@ -227,6 +233,7 @@ export function App() {
       case 'history': return <SavedPage kind="history" go={go} />
       case 'truehorn': return <Truehorn ai={ai} lastRefresh={lastRefresh} go={go} />
       case 'settings': return <SettingsPage go={go} onAi={setAi} />
+      case 'weather': return <Weather initial={weather} />
       case 'search': return <Search go={go} initial={route.query ?? ''} />
       case 'sources': return <Sources />
       case 'interests': return <Interests />
@@ -263,7 +270,7 @@ export function App() {
           <kbd>Enter</kbd>
         </form>
         <div className="topbar-actions">
-          <WeatherPill w={weather} onClick={() => (localStorage.setItem('bw.panel', 'open'), setPanelOpen(true), go({ page: 'home' }))} />
+          <WeatherPill w={weather} onClick={() => go({ page: 'weather' })} />
           {breaking.length > 0 && (
             <button className="breaking-pill" onClick={() => go({ page: 'breaking' })} title="Stories spreading fast across independent outlets">
               <i /> {breaking.length} breaking
@@ -314,7 +321,7 @@ export function App() {
           </div>
         </aside>
 
-        <main className={'content' + (rainOn ? ' has-rain' + (route.storyId ? ' rain-reading' : '') : '')}>
+        <main className={'content' + (rainOn ? ' has-rain' + (route.storyId ? ' rain-reading' : '') : '')} onScroll={() => newCount > 0 && atTopOfHome() && (document.querySelector('.content')?.scrollTop ?? 0) < 80 && setNewCount(0)}>
           {rainOn && <div className="rain-wrap"><CodeRain /></div>}
           {newCount > 0 && (
             <button className="new-pill" onClick={showNew}><Icon name="refresh" size={13} /> {newCount} new {newCount === 1 ? 'story' : 'stories'}</button>

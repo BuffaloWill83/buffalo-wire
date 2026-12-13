@@ -35,10 +35,10 @@ export function WeatherAlerts({ w, compact = false }: { w: WeatherData | null; c
 }
 
 /** Intel panel section: alerts plus the next few forecast periods (National Weather Service). */
-export function WeatherSection({ w }: { w: WeatherData | null }) {
+export function WeatherSection({ w, onOpen }: { w: WeatherData | null; onOpen?: () => void }) {
   if (!w) return null
   return (
-    <section className="intel-sec">
+    <section className={'intel-sec' + (onOpen ? ' clickable' : '')} onClick={onOpen} title={onOpen ? 'Open the full forecast' : undefined}>
       <div className="intel-label"><Icon name="sun" size={13} /> Weather · {w.place}</div>
       {w.error && !w.forecast ? (
         <p className="intel-empty">{w.error}</p>
@@ -54,7 +54,7 @@ export function WeatherSection({ w }: { w: WeatherData | null }) {
               </div>
             ))}
           </div>
-          <p className="intel-foot meta-text">{w.illustrative ? 'Illustrative demo weather. ' : ''}National Weather Service · {ago(w.updated)}</p>
+          <p className="intel-foot meta-text">{w.illustrative ? 'Illustrative demo weather. ' : ''}National Weather Service · {ago(w.updated)}{onOpen && <> · <a>Full forecast</a></>}</p>
         </>
       )}
     </section>

@@ -25,8 +25,8 @@ function meta(doc: Document, ...names: string[]): string {
   return ''
 }
 
-function jsonLd(doc: Document): { types: string[]; section: string; author: string; date: string } {
-  const out = { types: [] as string[], section: '', author: '', date: '' }
+function jsonLd(doc: Document): { types: string[]; section: string; author: string; date: string; image: string } {
+  const out = { types: [] as string[], section: '', author: '', date: '', image: '' }
   for (const s of Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))) {
     try {
       const data = JSON.parse(s.textContent ?? '')
@@ -45,6 +45,11 @@ function jsonLd(doc: Document): { types: string[]; section: string; author: stri
           out.author = list.map((x) => (typeof x === 'string' ? x : (x as { name?: string })?.name ?? '')).filter(Boolean).join(', ')
         }
         if (!out.date && n['datePublished']) out.date = String(n['datePublished'])
+        const img = n['image'] as unknown
+        if (img && !out.image) {
+          const first = Array.isArray(img) ? img[0] : img
+          out.image = typeof first === 'string' ? first : (first as { url?: string })?.url ?? ''
+        }
       }
     } catch {
       /* ignore bad JSON-LD */
@@ -53,13 +58,32 @@ function jsonLd(doc: Document): { types: string[]; section: string; author: stri
   return out
 }
 
+/** First real photo in the article body, skipping logos, icons, avatars and tracking pixels. */
+function contentImage(document: Document): string | null {
+  const scope = document.querySelector('article') ?? document.querySelector('main') ?? document.body
+  if (!scope) return null
+  for (const img of Array.from(scope.querySelectorAll('img')).slice(0, 15)) {
+    const src = img.getAttribute('src') || img.getAttribute('data-src') || img.getAttribute('data-lazy-src') || ''
+    if (!src || src.startsWith('data:') || /logo|icon|avatar|sprite|pixel|badge|spacer|\.svg(\?|$)|\.gif(\?|$)/i.test(src)) continue
+    const w = Number(img.getAttribute('width') ?? 0)
+    if (w && w < 300) continue
+    return src
+  }
+  return null
+}
+
 export function extractArticle(html: string, url: string): Extracted {
   const { document } = parseHTML(html) as unknown as { document: Document }
   const ld = jsonLd(document)
   const section = ld.section || meta(document, 'article:section', 'parsely-section', 'section', 'og:article:section', 'category')
   const date = ld.date || meta(document, 'article:published_time', 'datePublished', 'pubdate', 'date', 'parsely-pub-date')
   const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null
-  let imageUrl: string | null = meta(document, 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src', 'thumbnailUrl') || null
+  let imageUrl: string | null =
+    meta(document, 'og:image', 'og:image:url', 'og:image:secure_url', 'twitter:image', 'twitter:image:src', 'thumbnailUrl') ||
+    ld.image ||
+    document.querySelector('link[rel="image_src"]')?.getAttribute('href') ||
+    contentImage(document) ||
+    null
   if (imageUrl) {
     try {
       imageUrl = new URL(imageUrl, url).toString()

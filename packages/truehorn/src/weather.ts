@@ -25,11 +25,28 @@ export interface ForecastPeriod {
   detail: string
   wind: string
   isDaytime: boolean
+  /** Chance of precipitation, percent, when NWS gives one. */
+  precip?: number | null
+  /** NWS condition icon URL (api.weather.gov). */
+  icon?: string
+  start?: number
+}
+
+export interface HourlyPeriod {
+  start: number
+  temperature: number
+  short: string
+  precip: number | null
+  wind: string
+  icon?: string
 }
 
 export interface Forecast {
   place: string
+  /** Day and night periods, up to 7 days. */
   periods: ForecastPeriod[]
+  /** Next 24 hours, when the hourly forecast is available. */
+  hourly?: HourlyPeriod[]
 }
 
 type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -77,21 +94,47 @@ export function parseForecast(points: unknown, forecast: unknown): Forecast {
   if (!Array.isArray(periods)) throw new Error('Unexpected forecast format')
   return {
     place: loc ? `${loc.city}, ${loc.state}` : '',
-    periods: periods.slice(0, 6).map((p: J) => ({
+    periods: periods.slice(0, 14).map((p: J) => ({
       name: String(p.name ?? ''),
       temperature: Number(p.temperature),
       unit: String(p.temperatureUnit ?? 'F'),
       short: String(p.shortForecast ?? ''),
       detail: String(p.detailedForecast ?? ''),
       wind: [p.windSpeed, p.windDirection].filter(Boolean).join(' '),
-      isDaytime: !!p.isDaytime
+      isDaytime: !!p.isDaytime,
+      precip: precipOf(p),
+      icon: typeof p.icon === 'string' ? p.icon : undefined,
+      start: Date.parse(p.startTime ?? '') || undefined
     }))
   }
+}
+
+const precipOf = (p: J): number | null => {
+  const v = p?.probabilityOfPrecipitation?.value
+  return typeof v === 'number' ? v : null
+}
+
+export function parseHourly(json: unknown, hours = 24): HourlyPeriod[] {
+  const periods = (json as J)?.properties?.periods
+  if (!Array.isArray(periods)) throw new Error('Unexpected hourly format')
+  return periods.slice(0, hours).map((p: J) => ({
+    start: Date.parse(p.startTime ?? '') || 0,
+    temperature: Number(p.temperature),
+    short: String(p.shortForecast ?? ''),
+    precip: precipOf(p),
+    wind: [p.windSpeed, p.windDirection].filter(Boolean).join(' '),
+    icon: typeof p.icon === 'string' ? p.icon : undefined
+  }))
 }
 
 export async function fetchForecast(lat: number, lon: number, fetchFn: typeof fetch = fetch): Promise<Forecast> {
   const points = await getJson(`https://api.weather.gov/points/${pt(lat, lon)}`, fetchFn)
   const url = points?.properties?.forecast
   if (!url) throw new Error('No forecast for this location (NWS covers the US only)')
-  return parseForecast(points, await getJson(url, fetchFn))
+  const hourlyUrl = points?.properties?.forecastHourly
+  const [daily, hourly] = await Promise.all([
+    getJson(url, fetchFn),
+    hourlyUrl ? getJson(hourlyUrl, fetchFn).then((j) => parseHourly(j)).catch(() => undefined) : Promise.resolve(undefined)
+  ])
+  return { ...parseForecast(points, daily), hourly }
 }

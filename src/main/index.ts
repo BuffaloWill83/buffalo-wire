@@ -264,6 +264,7 @@ app.whenReady().then(() => {
   handle('aiStatus', (force?: boolean) => service.aiStatus(!!force))
   handle('impactNote', (id: string, regen?: boolean) => service.impactNote(id, !!regen))
   handle('home', () => service.home())
+  handle('tabs', () => service.tabs())
   handle('latest', () => service.latest())
   handle('radar', () => service.radar())
   handle('projects', () => db.listProjects())
