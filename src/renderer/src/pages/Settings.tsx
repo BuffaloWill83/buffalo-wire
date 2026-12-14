@@ -199,6 +199,9 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         <Row label="Hide opinion-only stories" hint="Stories made up only of opinion pieces stay out of Home and your briefing.">
           <Switch checked={s.hideOpinion} onChange={(v) => setS({ ...s, hideOpinion: v })} />
         </Row>
+        <Row label="Hide low-value items" hint="Promo codes, shopping deals, puzzle hints, lottery numbers, how-to-watch guides and sponsored posts.">
+          <Switch checked={s.hideLowValue ?? true} onChange={(v) => setS({ ...s, hideLowValue: v })} />
+        </Row>
         <Row label="Download full articles" hint="Better summaries and fact checks. Off uses only the feed's short description.">
           <Switch checked={s.extractPages} onChange={(v) => setS({ ...s, extractPages: v })} />
         </Row>

@@ -87,6 +87,8 @@ export interface Settings {
   /** Order = display order. */
   categories: CategoryPref[]
   refreshMinutes: number
+  /** Hide promo codes, deals, puzzle hints, lottery numbers, how-to-watch guides and sponsored posts. */
+  hideLowValue: boolean
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
@@ -142,6 +144,7 @@ export const DEFAULT_SETTINGS: Settings = {
   glass: true,
   categories: CATEGORIES.map((name) => ({ name, hidden: false, followed: false })),
   refreshMinutes: 15,
+  hideLowValue: true,
   hideOpinion: true,
   extractPages: true,
   keepDays: 14,

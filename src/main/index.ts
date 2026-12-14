@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
@@ -394,6 +394,11 @@ app.whenReady().then(() => {
   }
   // First refresh shortly after start so the window shows immediately (after first-run setup).
   if (db.getSettings().setupDone) setTimeout(() => void refreshAndAlert(), 1500)
+  // After the PC wakes from sleep, catch up right away instead of waiting for the next timer tick.
+  powerMonitor.on('resume', () => {
+    const last = service.lastRefresh() ?? 0
+    if (db.getSettings().setupDone && Date.now() - last > 10 * 60_000) setTimeout(() => void refreshAndAlert(), 5000)
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

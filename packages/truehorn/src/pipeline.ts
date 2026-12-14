@@ -172,7 +172,8 @@ export async function run(opts: RunOptions): Promise<RunResult> {
   })
 
   const windowHours = opts.windowHours ?? 48
-  const since = now - windowHours * 2 * 3600_000
+  // Stories are built from the last window only; older articles stay searchable but don't make stories.
+  const since = now - windowHours * 3600_000
   const recentBefore = store.recentArticles(since)
   markDuplicates(created, [...recentBefore, ...created])
   for (const a of created) store.saveArticle(a)

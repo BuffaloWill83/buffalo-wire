@@ -18,6 +18,7 @@ import {
   type RumorArticle,
   type StandingGroup,
   GENERAL_CATEGORIES,
+  lowValueReason,
   OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
@@ -340,6 +341,7 @@ export class Service {
       .filter((s) => !s.sourceIds.every((id) => blocked.has(id)))
       .filter((s) => !mute.length || this.matchKeywords(this.haystack(s), mute).length === 0)
       .filter((s) => !(q.hideOpinion && s.opinionShare >= 0.999))
+      .filter((s) => !settings.hideLowValue || !lowValueReason(s.title))
       .filter((s) => !q.onlyCorroborated || s.badge === 'corroborated')
       .map((s) => {
         const fb = feedback.get(s.id) ?? 0
@@ -888,6 +890,7 @@ export class Service {
     for (const st of this.db.listStories()) for (const a of st.articleIds) storyOf.set(a, st.id)
     return this.db
       .recentArticles(Date.now() - 48 * 3600_000)
+      .filter((a) => !this.db.getSettings().hideLowValue || !lowValueReason(a.title, a.url))
       .sort((a, b) => b.publishedAt - a.publishedAt)
       .slice(0, limit)
       .map((a) => ({

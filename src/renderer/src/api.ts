@@ -154,6 +154,8 @@ export interface Settings {
   glass: boolean
   categories: CategoryPref[]
   refreshMinutes: number
+  /** Hide promo codes, deals, puzzle hints, lottery numbers, how-to-watch guides and sponsored posts. */
+  hideLowValue: boolean
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number

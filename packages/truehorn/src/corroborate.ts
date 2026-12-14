@@ -199,13 +199,16 @@ function shortClaim(sentence: string, numText: string): string {
 }
 
 function pickTitle(articles: Article[]): Article {
-  if (articles.length <= 2) return articles[0]
+  // Newest wins ties, so a story's headline follows the latest development.
+  const byTime = [...articles].sort((a, b) => a.publishedAt - b.publishedAt)
+  if (byTime.length <= 2) return byTime[byTime.length - 1]
+  articles = byTime
   const toks = articles.map((a) => new Set(contentTokens(a.title)))
   let best = 0
   let bestScore = -1
   toks.forEach((t, i) => {
     const s = toks.reduce((acc, u, j) => (i === j ? acc : acc + jaccard(t, u)), 0)
-    if (s > bestScore) {
+    if (s >= bestScore) {
       bestScore = s
       best = i
     }

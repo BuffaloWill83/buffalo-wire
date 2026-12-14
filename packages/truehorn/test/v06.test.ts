@@ -90,3 +90,33 @@ describe('article photo fallbacks', () => {
     expect(body.imageUrl).toBe('https://x.test/img/photo.jpg')
   })
 })
+
+describe('stale and low-value fixes', () => {
+  it('flags promo codes, deals, puzzle hints and lottery numbers but not real news', async () => {
+    const { lowValueReason } = await import('truehorn')
+    expect(lowValueReason('Fanatics Sportsbook Promo Code FOXNEWS: Bet $50, get $250')).toBeTruthy()
+    expect(lowValueReason('Best Black Friday TV deals still available')).toBeTruthy()
+    expect(lowValueReason("Today's Wordle hints and answer #1650")).toBeTruthy()
+    expect(lowValueReason('Powerball winning numbers for Saturday')).toBeTruthy()
+    expect(lowValueReason('How to watch Colts vs Texans: time, TV channel')).toBeTruthy()
+    expect(lowValueReason('Serbia begins three days of mourning after factory blast')).toBeNull()
+    expect(lowValueReason('Fed lowers key rate for third time this year')).toBeNull()
+  })
+
+  it('splits a days-long topic into daily stories instead of one ever-growing story', async () => {
+    const { clusterArticles } = await import('truehorn')
+    const h = 3600_000
+    const t0 = Date.parse('2026-12-10T08:00:00Z')
+    const mk = (i: number, title: string, at: number) => ({ id: 'a' + i, title, text: title + '. ' + title, publishedAt: at, duplicateOf: null }) as never
+    const arts = [
+      mk(1, 'Serbia explosives factory blast kills 13', t0),
+      mk(2, 'Serbia explosives factory blast death toll rises', t0 + 5 * h),
+      mk(3, 'Serbia explosives factory blast investigation opens', t0 + 20 * h),
+      mk(4, 'Serbia explosives factory blast mourning begins', t0 + 40 * h),
+      mk(5, 'Serbia explosives factory blast owner arrested', t0 + 60 * h)
+    ]
+    const clusters = clusterArticles(arts, { windowHours: 48 })
+    expect(clusters.length).toBeGreaterThan(1)
+    expect(Math.max(...clusters.map((c) => c.length))).toBeLessThan(5)
+  })
+})

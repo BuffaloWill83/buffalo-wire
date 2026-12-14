@@ -16,11 +16,17 @@ export interface ClusterOptions {
   threshold?: number
   /** Max hours between an article and the cluster's newest article. */
   windowHours?: number
+  /**
+   * Max hours a single story may span from its first article. Ongoing news (a war, a trial)
+   * becomes a new story each day instead of one ever-growing story stuck at the top.
+   */
+  maxSpanHours?: number
 }
 
 export function clusterArticles(articles: Article[], opts: ClusterOptions = {}): Article[][] {
   const threshold = opts.threshold ?? 0.3
   const windowMs = (opts.windowHours ?? 48) * 3600_000
+  const spanMs = (opts.maxSpanHours ?? 30) * 3600_000
   const sorted = [...articles].sort((a, b) => a.publishedAt - b.publishedAt)
   const toks = sorted.map(features)
   const df = new Map<string, number>()
@@ -41,13 +47,17 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
     members: number[]
     centroid: Vec
     newest: number
+    oldest: number
     /** title words of all members, to require a shared headline topic */
     titleWords: Map<string, number>
   }
   const titleToks = sorted.map((a) => new Set(contentTokens(a.title)))
+  // Only words that run through the cluster's headlines count. Counting every word ever seen let
+  // a big story keep absorbing unrelated articles as its vocabulary grew.
   const sharedTitle = (c: C, i: number) => {
+    const need = Math.max(1, Math.ceil(c.members.length * 0.25))
     let n = 0
-    for (const t of titleToks[i]) if (c.titleWords.has(t)) n++
+    for (const t of titleToks[i]) if ((c.titleWords.get(t) ?? 0) >= need) n++
     return n
   }
   const clusters: C[] = []
@@ -64,6 +74,7 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
     let bestSim = threshold
     for (const c of clusters) {
       if (a.publishedAt - c.newest > windowMs) continue
+      if (a.publishedAt - c.oldest > spanMs) continue
       if (sharedTitle(c, i) < 2) continue
       const s = cosine(vecs[i], c.centroid)
       if (s > bestSim) {
@@ -73,7 +84,7 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
     }
     if (best) add(best, i)
     else {
-      const c: C = { members: [], centroid: new Map(), newest: a.publishedAt, titleWords: new Map() }
+      const c: C = { members: [], centroid: new Map(), newest: a.publishedAt, oldest: a.publishedAt, titleWords: new Map() }
       clusters.push(c)
       add(c, i)
     }
