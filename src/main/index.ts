@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { Db } from './db'
 import { Service, type AppAlert } from './service'
@@ -22,7 +22,6 @@ const startHidden = process.argv.includes('--hidden')
 registerBrandScheme()
 
 // One window only: a second launch focuses the first.
-if (!process.env.BW_SCREENSHOT && !app.requestSingleInstanceLock()) app.quit()
 app.on('second-instance', () => showWindow())
 
 function send(channel: string, payload: unknown): void {
@@ -221,8 +220,26 @@ function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => R |
   ipcMain.handle(channel, (_e, ...args) => fn(...(args as T)))
 }
 
-// Optional overrides: BW_DATA_DIR = where the database lives (portable installs, testing).
+// One data folder for both `npm start` and the installed app (%APPDATA%\Buffalo Wire). Earlier
+// `npm start` runs used %APPDATA%\buffalo-wire; carry that database over the first time.
+// Optional override: BW_DATA_DIR = where the database lives (portable installs, testing).
 if (process.env.BW_DATA_DIR) app.setPath('userData', process.env.BW_DATA_DIR)
+else {
+  const dir = join(app.getPath('appData'), 'Buffalo Wire')
+  const old = join(app.getPath('appData'), 'buffalo-wire')
+  app.setPath('userData', dir)
+  try {
+    if (!existsSync(join(dir, 'buffalo-wire.db')) && existsSync(join(old, 'buffalo-wire.db'))) {
+      mkdirSync(dir, { recursive: true })
+      for (const f of ['buffalo-wire.db', 'buffalo-wire.db-wal', 'buffalo-wire.db-shm']) if (existsSync(join(old, f))) copyFileSync(join(old, f), join(dir, f))
+    }
+  } catch {
+    /* start fresh if the copy fails */
+  }
+}
+
+// After userData is settled, so the installed app and `npm start` share one lock.
+if (!process.env.BW_SCREENSHOT && !app.requestSingleInstanceLock()) app.quit()
 
 app.whenReady().then(() => {
   const userData = app.getPath('userData')
