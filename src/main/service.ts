@@ -456,7 +456,10 @@ export class Service {
     const cards = this.stories({ hideOpinion: settings.hideOpinion })
     const all = this.stories({ hideOpinion: false })
     const byRecent = [...cards].sort((a, b) => b.lastUpdated - a.lastUpdated)
-    const lead = cards.slice(0, 4).find((c) => c.imageUrl) ?? cards[0] ?? null
+    // Lead: a top story with a photo that is new today. Older stories can still rank high, but the
+    // lead should move on, so anything first seen more than 18 hours ago is skipped while newer ones exist.
+    const fresh = cards.filter((c) => Date.now() - c.firstSeen < 18 * 3600_000)
+    const lead = fresh.slice(0, 6).find((c) => c.imageUrl) ?? fresh[0] ?? cards.slice(0, 4).find((c) => c.imageUrl) ?? cards[0] ?? null
     const rest = cards.filter((c) => c.id !== lead?.id)
     const followed = settings.categories.filter((c) => c.followed && !c.hidden).map((c) => c.name)
     const order = settings.categories.filter((c) => !c.hidden).map((c) => c.name)

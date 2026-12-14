@@ -35,8 +35,12 @@ export function rankStory(story: Story, prefs: RankPrefs): number {
   const now = prefs.now ?? Date.now()
   const ageH = Math.max(0, (now - story.lastUpdated) / 3600_000)
   const recency = Math.pow(0.5, ageH / (prefs.halfLifeHours ?? 12))
+  // A long-running story keeps getting fresh articles, so lastUpdated alone would keep it on top
+  // for days. Fade it by how long ago it first appeared too (after a day's grace, half per day).
+  const firstH = Math.max(0, (now - story.firstSeen) / 3600_000)
+  const staleness = Math.pow(0.5, Math.max(0, firstH - 24) / 24)
   const coverage = 1 + 0.35 * Math.log2(1 + story.independentOutlets)
   const interest = interestMatch(story, prefs.interests).score
   const official = story.officialSources > 0 ? 0.1 : 0
-  return recency * coverage * (1 + Math.max(-0.9, interest)) + official - 0.5 * story.opinionShare
+  return recency * staleness * coverage * (1 + Math.max(-0.9, interest)) + official - 0.5 * story.opinionShare
 }

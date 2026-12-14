@@ -190,3 +190,14 @@ describe('Live-run fixes: page-specific tabs and weather', async () => {
     expect(w?.forecast?.hourly?.length).toBe(24)
   })
 })
+
+describe('Lead story moves on', () => {
+  it('a days-old story that keeps getting updates no longer outranks a fresh one', async () => {
+    const { rankStory } = await import('truehorn')
+    const now = Date.now()
+    const base = { independentOutlets: 6, officialSources: 0, opinionShare: 0, title: 'x', summary: [], facts: [], keywords: [] } as never as Parameters<typeof rankStory>[0]
+    const old = rankStory({ ...base, firstSeen: now - 4 * 86400_000, lastUpdated: now - 600_000 }, { interests: [], now })
+    const fresh = rankStory({ ...base, independentOutlets: 4, firstSeen: now - 3 * 3600_000, lastUpdated: now - 1800_000 }, { interests: [], now })
+    expect(fresh).toBeGreaterThan(old)
+  })
+})

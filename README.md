@@ -48,6 +48,9 @@ click **More info → Run anyway**.
 `npm run dist:dir` builds an unpacked folder (`release\win-unpacked\Buffalo Wire.exe`) without an
 installer, which is quicker for testing.
 
+`npm run dist:cross` builds the same installer from Linux or macOS without Wine (see
+`scripts/build-installer.cjs`).
+
 ### Updates for friends (no GitHub needed)
 
 1. Put `latest.yml` and `BuffaloWire-Setup-x.y.z.exe` from `release\` in any web folder you can

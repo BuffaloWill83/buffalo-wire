@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "dist": "electron-vite build && electron-builder --win --x64 --publish never",
-    "dist:dir": "electron-vite build && electron-builder --win --x64 --dir --publish never"
+    "dist:dir": "electron-vite build && electron-builder --win --x64 --dir --publish never",
+    "dist:cross": "electron-vite build && node scripts/build-installer.cjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
