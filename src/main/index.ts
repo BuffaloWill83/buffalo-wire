@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { Db } from './db'
 import { Service, type AppAlert } from './service'
@@ -20,6 +20,23 @@ let quitting = false
 const startHidden = process.argv.includes('--hidden')
 
 registerBrandScheme()
+
+// If startup fails, say so on screen and leave a log in the data folder instead of quietly exiting.
+let reportedCrash = false
+function reportCrash(kind: string, err: unknown): void {
+  const text = `${new Date().toISOString()} ${kind}: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`
+  try {
+    const dir = app.getPath('userData')
+    mkdirSync(dir, { recursive: true })
+    appendFileSync(join(dir, 'error-log.txt'), text)
+  } catch { /* nothing more we can do */ }
+  if (!win && !reportedCrash && app.isReady()) {
+    reportedCrash = true
+    dialog.showErrorBox('Buffalo Wire could not start', `${text}\nThis is also saved in error-log.txt in %APPDATA%\\Buffalo Wire. Send it to Claude to fix.`)
+  }
+}
+process.on('uncaughtException', (e) => reportCrash('Startup error', e))
+process.on('unhandledRejection', (e) => reportCrash('Unhandled error', e))
 
 // One window only: a second launch focuses the first.
 app.on('second-instance', () => showWindow())
@@ -244,6 +261,10 @@ else {
 if (!process.env.BW_SCREENSHOT && !app.requestSingleInstanceLock()) app.quit()
 
 app.whenReady().then(() => {
+  try { startApp() } catch (e) { reportCrash('Startup error', e) }
+})
+
+function startApp(): void {
   const userData = app.getPath('userData')
   mkdirSync(userData, { recursive: true })
   const dbFile = join(userData, 'buffalo-wire.db')
@@ -408,7 +429,7 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
-})
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' && !tray) app.quit()
