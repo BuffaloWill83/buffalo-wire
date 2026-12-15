@@ -24,6 +24,8 @@ export function Weather({ initial, embedded }: { initial: WeatherData | null; em
   if (!w) return <div className="page"><Empty icon="alert" title="Weather is off or unavailable">{err ?? 'Turn weather on in Settings → Weather.'}</Empty></div>
   const periods = w.forecast?.periods ?? []
   const now = periods[0]
+  const cur = w.forecast?.current ?? null
+  const radar = w.forecast?.radarStation ?? null
   const days = pairDays(periods)
   return (
     <div className={embedded ? 'weather-page embedded' : 'page weather-page'}>
@@ -46,17 +48,29 @@ export function Weather({ initial, embedded }: { initial: WeatherData | null; em
         </section>
       ))}
 
-      {now && (
+      {(now || cur) && (
         <section className="wx-now">
-          <WxIcon icon={now.icon} size={84} short={now.short} />
-          <div className="wx-now-temp">{now.temperature}°<span>{now.unit}</span></div>
+          <WxIcon icon={cur?.icon ?? now?.icon} size={84} short={cur?.text || now?.short} />
+          <div className="wx-now-temp">{cur?.tempF ?? now?.temperature}°<span>F</span></div>
           <div className="wx-now-body">
-            <div className="wx-now-name">{now.name} · {now.short}</div>
-            {now.detail && <p className="wx-now-detail">{now.detail}</p>}
-            <div className="meta-text">Wind {now.wind || 'calm'}{now.precip != null ? ` · ${now.precip}% chance of precipitation` : ''}</div>
+            <div className="wx-now-name">{cur ? <>Right now · {cur.text || now?.short}</> : <>{now!.name} · {now!.short}</>}</div>
+            {cur?.feelsF != null && cur.feelsF !== cur.tempF && <div className="wx-feels">Feels like {cur.feelsF}°</div>}
+            {now?.detail && <p className="wx-now-detail"><b>{now.name}:</b> {now.detail}</p>}
+            <div className="meta-text">{cur ? `Observed ${ago(cur.at)} at ${cur.station}` : `Wind ${now?.wind || 'calm'}`}</div>
           </div>
         </section>
       )}
+
+      <section className="wx-stats">
+        {cur?.windMph != null && <Stat label="Wind" value={`${cur.windDir ?? ''} ${cur.windMph} mph`} note={cur.gustMph ? `gusts ${cur.gustMph} mph` : undefined} />}
+        {cur?.humidity != null && <Stat label="Humidity" value={`${cur.humidity}%`} />}
+        {cur?.dewpointF != null && <Stat label="Dew point" value={`${cur.dewpointF}°`} />}
+        {cur?.pressureInHg != null && <Stat label="Pressure" value={`${cur.pressureInHg.toFixed(2)} in`} />}
+        {cur?.visibilityMi != null && <Stat label="Visibility" value={`${cur.visibilityMi} mi`} />}
+        {now?.precip != null && <Stat label={`Precip ${now.name.toLowerCase()}`} value={`${now.precip}%`} />}
+        {w.sun?.sunrise != null && <Stat label="Sunrise" value={clock(w.sun.sunrise)} icon="sun" />}
+        {w.sun?.sunset != null && <Stat label="Sunset" value={clock(w.sun.sunset)} icon="moon" note={w.sun.sunrise != null ? `${daylight(w.sun.sunrise, w.sun.sunset)} of daylight` : undefined} />}
+      </section>
 
       {w.forecast?.hourly && w.forecast.hourly.length > 0 && (
         <section>
@@ -82,6 +96,28 @@ export function Weather({ initial, embedded }: { initial: WeatherData | null; em
         </section>
       )}
 
+      {radar && (
+        <section>
+          <h2 className="wx-h">Radar</h2>
+          <RadarLoop station={radar} />
+        </section>
+      )}
+
+      {periods.length > 0 && (
+        <section>
+          <h2 className="wx-h">Day by day</h2>
+          <ul className="wx-detail-list">
+            {periods.map((p) => (
+              <li key={p.name + (p.start ?? '')} className={p.isDaytime ? '' : 'night'}>
+                <WxIcon icon={p.icon} size={40} short={p.short} />
+                <div className="wx-dl-name">{p.name}<span>{p.isDaytime ? 'High' : 'Low'} {p.temperature}°{p.precip ? ` · ${p.precip}% precip` : ''}</span></div>
+                <p>{p.detail || p.short}{p.wind ? ` Wind ${p.wind}.` : ''}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <p className="meta-text wx-foot">
         Forecasts cover US locations. Change the place in Settings → Weather.
         {coords && <> <a onClick={() => bw().openExternal(`https://forecast.weather.gov/MapClick.php?lat=${coords.lat}&lon=${coords.lon}`)}>Open on weather.gov</a></>}
@@ -97,7 +133,7 @@ function Hourly({ hours }: { hours: HourlyPeriod[] }) {
   return (
     <div className="wx-hours">
       {hours.map((h) => (
-        <div key={h.start} className="wx-hour" title={`${h.short} · wind ${h.wind}`}>
+        <div key={h.start} className="wx-hour" title={`${h.short} · wind ${h.wind}${h.humidity != null ? ` · humidity ${h.humidity}%` : ""}`}>
           <span className="wx-hour-t">{hourLabel(h.start)}</span>
           <span className="wx-hour-bar"><i style={{ height: `${20 + ((h.temperature - lo) / Math.max(1, hi - lo)) * 60}%` }} /></span>
           <b>{h.temperature}°</b>
@@ -132,4 +168,35 @@ function pairDays(periods: ForecastPeriod[]): [ForecastPeriod | null, ForecastPe
 function maxPrecip(d: ForecastPeriod | null, n: ForecastPeriod | null): string {
   const v = Math.max(d?.precip ?? 0, n?.precip ?? 0)
   return v > 0 ? `${v}%` : ''
+}
+
+const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const daylight = (a: number, b: number) => { const m = Math.round((b - a) / 60000); return `${Math.floor(m / 60)}h ${m % 60}m` }
+
+function Stat({ label, value, note, icon }: { label: string; value: string; note?: string; icon?: string }) {
+  return (
+    <div className="wx-stat">
+      <span className="wx-stat-l">{icon && <Icon name={icon} size={12} />} {label}</span>
+      <b>{value}</b>
+      {note && <span className="meta-text">{note}</span>}
+    </div>
+  )
+}
+
+/** The NWS radar loop for the nearest radar site (public domain, radar.weather.gov). */
+function RadarLoop({ station }: { station: string }) {
+  const [bad, setBad] = useState(false)
+  const [n, setN] = useState(0)
+  useEffect(() => { const t = setInterval(() => setN((x) => x + 1), 5 * 60_000); return () => clearInterval(t) }, [])
+  const src = `https://radar.weather.gov/ridge/standard/${station}_loop.gif?t=${n}`
+  return (
+    <div className="wx-radar">
+      {bad ? (
+        <div className="wx-radar-off"><Icon name="cloud" size={22} /> The radar image from radar.weather.gov didn't load. <a onClick={() => bw().openExternal(`https://radar.weather.gov/station/${station.toLowerCase()}/standard`)}>Open radar in the browser</a></div>
+      ) : (
+        <img src={src} alt={`Radar loop, ${station}`} referrerPolicy="no-referrer" onError={() => setBad(true)} />
+      )}
+      <span className="meta-text">NWS radar {station} · loop of the last hour · refreshes every 5 minutes</span>
+    </div>
+  )
 }

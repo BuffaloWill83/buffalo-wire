@@ -5,6 +5,7 @@ import { Badge, StoryBadge } from '../components/Badge'
 import { AvatarStack, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
 import { InlineError } from '../components/States'
+import { Helmet, isFootball, TeamLogo } from '../components/Teams'
 import { Tile } from './Home'
 
 const ICON: Record<CenterId, string> = { tech: 'tech', sports: 'sports', gaming: 'gaming', printing: 'printer' }
@@ -85,6 +86,8 @@ function Scores() {
   const [tab, setTab] = useState<'scores' | 'standings'>('scores')
   const [standings, setStandings] = useState<{ groups: StandingGroup[]; illustrative: boolean } | null>(null)
   const [sErr, setSErr] = useState<string | null>(null)
+  const [favorites, setFavorites] = useState<string[]>([])
+  useEffect(() => void bw().settings().then((x) => setFavorites(x.sports.teams)), [])
   const load = (force = false) => void bw().scores(force).then((b) => {
     setBoards(b)
     setLeague((l) => l ?? b.find((x) => x.games.length)?.league ?? b[0]?.league ?? null)
@@ -116,7 +119,7 @@ function Scores() {
         board?.error ? <InlineError title={`${board.name} scores are unavailable right now`} detail={board.error} onRetry={() => load(true)} /> : !board || board.games.length === 0 ? (
           <p className="muted small-text">No {board?.name ?? ''} games today or this week.</p>
         ) : (
-          <div className="score-grid">{board.games.map((g) => <ScoreCard key={g.id} g={g} />)}</div>
+          <div className="score-grid">{board.games.map((g) => <ScoreCard key={g.id} g={g} favorites={favorites} />)}</div>
         )
       ) : sErr ? <InlineError title="Standings are unavailable right now" detail={sErr} /> : !standings ? <Skeleton lines={3} /> : standings.illustrative ? (
         <p className="muted small-text">Standings aren't shown in demo mode. They load from ESPN when online.</p>
@@ -127,7 +130,7 @@ function Scores() {
               <div className="standings-title">{g.name}</div>
               <table className="table compact">
                 <thead><tr><th>Team</th><th>Record</th><th>Pct / Pts</th><th></th></tr></thead>
-                <tbody>{g.rows.map((r) => <tr key={r.team}><td>{r.team}</td><td>{r.record}</td><td>{r.pct ?? ''}</td><td className="meta-text">{r.extra ?? ''}</td></tr>)}</tbody>
+                <tbody>{g.rows.map((r) => <tr key={r.team}><td><span className="st-team"><TeamLogo t={{ logo: r.logo ?? null, abbr: r.abbr, name: r.team, color: null }} size={20} /> {r.team}</span></td><td>{r.record}</td><td>{r.pct ?? ''}</td><td className="meta-text">{r.extra ?? ''}</td></tr>)}</tbody>
               </table>
             </div>
           ))}
@@ -138,24 +141,64 @@ function Scores() {
   )
 }
 
-function ScoreCard({ g }: { g: Game }) {
+function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
+  const fav = (t: Game['home']) => favorites.some((f) => f && (t.name.toLowerCase().includes(f.toLowerCase()) || t.abbr.toLowerCase() === f.toLowerCase()))
+  const football = isFootball(g.league)
+  const nPeriods = Math.max(g.home.periods?.length ?? 0, g.away.periods?.length ?? 0)
   const line = (t: Game['home']) => (
-    <div className={'score-team' + (t.winner ? ' win' : '')}>
-      <span className="score-abbr">{t.abbr}</span>
-      <span className="score-name">{t.name}</span>
+    <div className={'score-team' + (t.winner ? ' win' : '') + (fav(t) ? ' fav' : '')}>
+      <TeamLogo t={t} size={30} />
+      <span className="score-name">
+        {t.name}
+        {g.situation?.possession === t.abbr && <span className="possession" title="Has the ball">●</span>}
+        {fav(t) && <span className="fav-star" title="One of your teams">★</span>}
+      </span>
       <span className="meta-text">{t.record ?? ''}</span>
       <span className="score-n">{t.score ?? ''}</span>
     </div>
   )
+  const accent = (t: Game['home']) => t.color ?? 'var(--line-strong)'
   return (
-    <div className={'score-card ' + g.state}>
+    <div className={'score-card ' + g.state} style={{ ['--away' as string]: accent(g.away), ['--home' as string]: accent(g.home) }}>
+      <div className="score-accent" />
       <div className="score-status">
         {g.state === 'in' ? <span className="live-tag"><i /> {g.detail}</span> : <span className="meta-text">{g.state === 'pre' ? new Date(g.start).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : g.detail}</span>}
         {g.broadcast && <span className="meta-text">{g.broadcast}</span>}
       </div>
+      {football && (
+        <div className="matchup">
+          <Helmet t={g.away} size={70} />
+          <span className="matchup-at">{g.state === 'pre' ? 'at' : `${g.away.score ?? ''} – ${g.home.score ?? ''}`}</span>
+          <Helmet t={g.home} size={70} flip />
+        </div>
+      )}
       {line(g.away)}
       {line(g.home)}
+      {nPeriods > 0 && (
+        <table className="linescore">
+          <thead><tr><th />{Array.from({ length: nPeriods }, (_, i) => <th key={i}>{periodLabel(g.league, i)}</th>)}<th>T</th></tr></thead>
+          <tbody>
+            {[g.away, g.home].map((t) => (
+              <tr key={t.abbr}><td>{t.abbr}</td>{Array.from({ length: nPeriods }, (_, i) => <td key={i}>{t.periods?.[i] ?? ''}</td>)}<td className="tot">{t.score ?? ''}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {g.situation && <div className="situation"><b>{g.situation.text}</b>{g.situation.lastPlay && <span className="meta-text"> · Last play: {g.situation.lastPlay}</span>}</div>}
+      {g.leaders && g.leaders.length > 0 && (
+        <ul className="leaders">
+          {g.leaders.slice(0, 3).map((l) => <li key={l.category + l.name}><span className="ld-cat">{l.category}</span><b>{l.name}</b>{l.teamAbbr && <span className="meta-text">{l.teamAbbr}</span>}<span className="ld-val">{l.value}</span></li>)}
+        </ul>
+      )}
+      {g.headline && <p className="score-headline">{g.headline}</p>}
       {g.venue && <div className="meta-text">{g.venue}</div>}
     </div>
   )
+}
+
+function periodLabel(league: string, i: number): string {
+  if (league === 'nhl') return i < 3 ? String(i + 1) : 'OT'
+  if (league === 'mlb') return String(i + 1)
+  if (league === 'mls') return i < 2 ? (i === 0 ? '1H' : '2H') : 'ET'
+  return i < 4 ? String(i + 1) : 'OT'
 }

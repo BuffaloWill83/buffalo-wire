@@ -30,3 +30,36 @@ describe('Why it matters / The big picture', () => {
     expect(c.whyItMatters).toBeUndefined()
   })
 })
+
+import { parseObservation, parseScoreboard, sunTimes } from 'truehorn'
+
+describe('weather details', () => {
+  it('converts a station observation to US units', () => {
+    const c = parseObservation({ properties: { timestamp: '2026-12-15T15:00:00Z', textDescription: 'Light Snow', temperature: { value: -4 }, windChill: { value: -10 }, dewpoint: { value: -6 }, relativeHumidity: { value: 85.4 }, windSpeed: { value: 24 }, windGust: { value: null }, windDirection: { value: 250 }, barometricPressure: { value: 101660 }, visibility: { value: 4023 } } }, 'Terre Haute (KHUF)')
+    expect(c).toMatchObject({ station: 'Terre Haute (KHUF)', tempF: 25, feelsF: 14, dewpointF: 21, humidity: 85, windMph: 15, gustMph: null, windDir: 'WSW', pressureInHg: 30.02, visibilityMi: 2.5 })
+  })
+  it('computes sunrise and sunset for Terre Haute in December', () => {
+    const { sunrise, sunset } = sunTimes(39.4667, -87.4139, new Date('2026-12-15T12:00:00Z'))
+    // About 8:03 AM and 5:27 PM Eastern (13:03 and 22:27 UTC).
+    expect(Math.abs(sunrise! - Date.parse('2026-12-15T13:03:00Z'))).toBeLessThan(10 * 60_000)
+    expect(Math.abs(sunset! - Date.parse('2026-12-15T22:27:00Z'))).toBeLessThan(10 * 60_000)
+  })
+})
+
+describe('scoreboard extras', () => {
+  it('reads team colors, line scores, leaders and the down and distance', () => {
+    const games = parseScoreboard({ events: [{ id: '1', date: '2026-12-14T18:00Z', status: { type: { state: 'in', shortDetail: '3rd 8:42' } }, competitions: [{
+      situation: { downDistanceText: '2nd & 7 at IND 34', possession: '11', lastPlay: { text: 'Pass for 6 yards' } },
+      leaders: [{ shortDisplayName: 'PASS', leaders: [{ displayValue: '18/26, 214 YDS', athlete: { shortName: 'A. Passer' }, team: { id: '11' } }] }],
+      competitors: [
+        { homeAway: 'home', score: '20', team: { id: '11', displayName: 'Home Team', abbreviation: 'HOM', color: '002c5f', alternateColor: 'a2aaad', logo: 'https://a.example/hom.png' }, linescores: [{ value: 7 }, { value: 6 }, { value: 7 }] },
+        { homeAway: 'away', score: '17', team: { id: '22', displayName: 'Away Team', abbreviation: 'AWY', color: 'zzz' }, linescores: [{ value: 3 }, { value: 14 }, { value: 0 }] }
+      ] }] }] }, 'nfl')
+    const g = games[0]
+    expect(g.home.color).toBe('#002c5f')
+    expect(g.away.color).toBeNull()
+    expect(g.home.periods).toEqual(['7', '6', '7'])
+    expect(g.situation).toEqual({ text: '2nd & 7 at IND 34', possession: 'HOM', lastPlay: 'Pass for 6 yards' })
+    expect(g.leaders?.[0]).toEqual({ category: 'PASS', name: 'A. Passer', value: '18/26, 214 YDS', teamAbbr: 'HOM' })
+  })
+})

@@ -204,10 +204,15 @@ export interface WeatherAlert {
   urgency: string; areas: string; effective: number; ends: number | null; description: string; instruction: string | null; sender?: string
 }
 export interface ForecastPeriod { name: string; temperature: number; unit: string; short: string; detail: string; wind: string; isDaytime: boolean; precip?: number | null; icon?: string; start?: number }
-export interface HourlyPeriod { start: number; temperature: number; short: string; precip: number | null; wind: string; icon?: string }
+export interface HourlyPeriod { start: number; temperature: number; short: string; precip: number | null; wind: string; icon?: string; humidity?: number | null; dewpointF?: number | null }
+export interface Conditions {
+  station: string; at: number; text: string; tempF: number | null; feelsF: number | null; dewpointF: number | null; humidity: number | null
+  windMph: number | null; gustMph: number | null; windDir: string | null; pressureInHg: number | null; visibilityMi: number | null; icon?: string
+}
 export interface WeatherData {
-  place: string; alerts: WeatherAlert[]; forecast: { place: string; periods: ForecastPeriod[]; hourly?: HourlyPeriod[] } | null
+  place: string; alerts: WeatherAlert[]; forecast: { place: string; periods: ForecastPeriod[]; hourly?: HourlyPeriod[]; current?: Conditions | null; radarStation?: string | null } | null
   error: string | null; illustrative: boolean; updated: number
+  sun?: { sunrise: number | null; sunset: number | null }
 }
 export interface FollowedRow {
   storyId: string; title: string; articleIds: string[]; knownFacts: string[]; rumorStatus: RumorStatus | null

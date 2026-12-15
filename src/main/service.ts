@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -93,6 +93,8 @@ export interface WeatherData {
   error: string | null
   illustrative: boolean
   updated: number
+  /** Sunrise and sunset today at the weather place, computed locally. */
+  sun?: { sunrise: number | null; sunset: number | null }
 }
 
 /** A desktop notification to show. `route` is where clicking it goes. */
@@ -248,26 +250,41 @@ function demoWeather(place: string): WeatherData {
         temperature: Math.round(26 - 4 * Math.sin(((i + 4) / 24) * Math.PI * 2)),
         short: i < 8 ? 'Snow showers' : i < 16 ? 'Light snow' : 'Cloudy',
         precip: i < 8 ? 60 : i < 16 ? 40 : 15,
-        wind: '15 mph W'
-      }))
+        wind: '15 mph W',
+        humidity: i < 16 ? 88 : 75,
+        dewpointF: 20
+      })),
+      current: { station: 'Sample station (illustrative)', at: now - 20 * 60_000, text: 'Light snow', tempF: 25, feelsF: 14, dewpointF: 21, humidity: 84, windMph: 16, gustMph: 28, windDir: 'WSW', pressureInHg: 30.02, visibilityMi: 2.5 },
+      radarStation: 'KIND'
     }
   }
 }
 
 /** Made-up games for demo mode only, with fictional teams, labeled Illustrative in the UI. */
 function demoGames(league: string): Game[] {
-  const t = (name: string, abbr: string, score: string | null, record: string, winner = false) => ({ name, abbr, score, record, logo: null, winner })
+  // Fictional teams with made-up colors. No real team names, logos or colors.
+  const C: Record<string, [string, string]> = {
+    RIV: ['#1f4e8c', '#d9a441'], LKP: ['#5b2a86', '#c0c0c0'], GCF: ['#7a2e1d', '#e0e0e0'], NSP: ['#0f6b5c', '#f2c14e'],
+    RIC: ['#123c69', '#9ad1f5'], PHL: ['#2f5d2a', '#e8d9a8'], SBG: ['#d1495b', '#273043']
+  }
+  const t = (name: string, abbr: string, score: string | null, record: string, winner = false, periods?: string[]) =>
+    ({ name, abbr, id: abbr, score, record, logo: null, winner, color: C[abbr]?.[0] ?? null, altColor: C[abbr]?.[1] ?? null, periods })
   const now = Date.now()
   const H = 3600_000
   if (league !== 'nfl' && league !== 'nhl') return []
   return league === 'nfl'
     ? [
-        { id: 'd1', league, state: 'in', detail: '3rd · 8:42', start: now - 2 * H, home: t('Riverton Rapids', 'RIV', '20', '9-4'), away: t('Lakeport Owls', 'LKP', '17', '7-6'), venue: 'Harbor Field', broadcast: null },
-        { id: 'd2', league, state: 'post', detail: 'Final', start: now - 20 * H, home: t('Granite City Forge', 'GCF', '13', '5-8'), away: t('Northshore Pilots', 'NSP', '27', '10-3', true), venue: null, broadcast: null },
-        { id: 'd3', league, state: 'pre', detail: 'Sun 1:00 PM', start: now + 70 * H, home: t('Lakeport Owls', 'LKP', null, '7-6'), away: t('Granite City Forge', 'GCF', null, '5-8'), venue: null, broadcast: null }
+        {
+          id: 'd1', league, state: 'in', detail: '3rd · 8:42', start: now - 2 * H, home: t('Riverton Rapids', 'RIV', '20', '9-4', false, ['7', '6', '7']), away: t('Lakeport Owls', 'LKP', '17', '7-6', false, ['3', '14', '0']), venue: 'Harbor Field', broadcast: 'Sample TV',
+          situation: { text: '2nd & 7 at LKP 34', possession: 'RIV', lastPlay: 'J. Mercer pass short right to D. Ames for 6 yards (illustrative).' },
+          leaders: [{ category: 'PASS', name: 'J. Mercer', value: '18/26, 214 YDS, 2 TD', teamAbbr: 'RIV' }, { category: 'RUSH', name: 'T. Okafor', value: '14 CAR, 71 YDS', teamAbbr: 'LKP' }, { category: 'REC', name: 'D. Ames', value: '6 REC, 88 YDS', teamAbbr: 'RIV' }],
+          headline: null
+        },
+        { id: 'd2', league, state: 'post', detail: 'Final', start: now - 20 * H, home: t('Granite City Forge', 'GCF', '13', '5-8', false, ['3', '7', '0', '3']), away: t('Northshore Pilots', 'NSP', '27', '10-3', true, ['7', '10', '7', '3']), venue: 'Forge Stadium', broadcast: null, leaders: [{ category: 'PASS', name: 'K. Lindqvist', value: '24/31, 281 YDS, 3 TD', teamAbbr: 'NSP' }], headline: 'Pilots pull away in the second half (illustrative).' },
+        { id: 'd3', league, state: 'pre', detail: 'Sun 1:00 PM', start: now + 70 * H, home: t('Lakeport Owls', 'LKP', null, '7-6'), away: t('Granite City Forge', 'GCF', null, '5-8'), venue: 'Lakeport Dome', broadcast: 'Sample TV' }
       ]
     : [
-        { id: 'd4', league, state: 'post', detail: 'Final/OT', start: now - 22 * H, home: t('Riverton Ice', 'RIC', '3', '15-9-3', true), away: t('Pine Hollow Lynx', 'PHL', '2', '12-11-4'), venue: null, broadcast: null },
+        { id: 'd4', league, state: 'post', detail: 'Final/OT', start: now - 22 * H, home: t('Riverton Ice', 'RIC', '3', '15-9-3', true, ['1', '0', '1', '1']), away: t('Pine Hollow Lynx', 'PHL', '2', '12-11-4', false, ['0', '2', '0', '0']), venue: null, broadcast: null },
         { id: 'd5', league, state: 'pre', detail: 'Tonight 7:00 PM', start: now + 8 * H, home: t('Summit Bay Gulls', 'SBG', null, '14-10-2'), away: t('Riverton Ice', 'RIC', null, '15-9-3'), venue: null, broadcast: null }
       ]
 }
@@ -804,7 +821,7 @@ export class Service {
   async weather(force = false): Promise<WeatherData | null> {
     const w = this.db.getSettings().weather
     if (!w.enabled) return null
-    if (this.demoItems) return demoWeather(w.place)
+    if (this.demoItems) return { ...demoWeather(w.place), sun: sunTimes(w.lat, w.lon) }
     if (!force && this.weatherCache && this.weatherCache.place === w.place && Date.now() - this.weatherCache.updated < 15 * 60_000) return this.weatherCache
     const [alerts, forecast] = await Promise.allSettled([fetchAlerts(w.lat, w.lon), fetchForecast(w.lat, w.lon)])
     const err = [alerts, forecast].find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined
@@ -814,7 +831,8 @@ export class Service {
       forecast: forecast.status === 'fulfilled' ? forecast.value : this.weatherCache?.forecast ?? null,
       error: err ? String(err.reason instanceof Error ? err.reason.message : err.reason) : null,
       illustrative: false,
-      updated: Date.now()
+      updated: Date.now(),
+      sun: sunTimes(w.lat, w.lon)
     }
     return this.weatherCache
   }
@@ -863,7 +881,7 @@ export class Service {
       const fresh = verified.filter((t) => !f.knownFacts.includes(t))
       const rs = rumors.get(cur.id)?.status ?? null
       const stamp = Date.now()
-      for (const t of fresh) followedAlerts.push({ key: `${f.storyId}:${t}`, kind: 'followed', title: 'New confirmed detail · ' + cur.title, body: t, route: { page: 'saved', storyId: cur.id } })
+      for (const t of fresh) followedAlerts.push({ key: `${f.storyId}:${t}`, kind: 'followed', title: 'New confirmed detail · ' + cur.title, body: t, route: { page: 'following', storyId: cur.id } })
       if (rs && rs !== f.rumorStatus) followedAlerts.push({ key: `${f.storyId}:rumor:${rs}`, kind: 'followed', title: 'Rumor Watch update · ' + cur.title, body: `Status is now ${rs.replace('-', ' ')}.`, route: { page: 'rumors' } })
       if (fresh.length || rs !== f.rumorStatus || cur.id !== f.storyId)
         this.db.saveFollowed({ ...f, storyId: cur.id, articleIds: cur.articleIds, knownFacts: [...f.knownFacts, ...fresh], rumorStatus: rs, lastNews: fresh.length || rs !== f.rumorStatus ? stamp : f.lastNews })
@@ -881,13 +899,13 @@ export class Service {
     if (settings.weather.enabled) {
       const w = await this.weather().catch(() => null)
       const wx: AppAlert[] = (w?.alerts ?? []).filter((a) => a.severity !== 'Minor').map((a) => ({
-        key: a.id, kind: 'weather', title: `${a.event} · ${w!.place}`, body: a.headline, route: { page: 'home' }
+        key: a.id, kind: 'weather', title: `${a.event} · ${w!.place}`, body: a.headline, route: { page: 'weather' }
       }))
       // Other US places the user follows (NWS covers the US only).
       if (!this.demoItems)
         for (const p of settings.places.filter((p) => p.lat != null && p.lon != null && /united states|^us$|usa/i.test(p.country) && p.name !== settings.weather.place)) {
           const alerts = await fetchAlerts(p.lat!, p.lon!).catch(() => [])
-          wx.push(...alerts.filter((a) => a.severity !== 'Minor').map((a): AppAlert => ({ key: a.id, kind: 'weather', title: `${a.event} · ${p.name}`, body: a.headline, route: { page: 'home' } })))
+          wx.push(...alerts.filter((a) => a.severity !== 'Minor').map((a): AppAlert => ({ key: a.id, kind: 'weather', title: `${a.event} · ${p.name}`, body: a.headline, route: { page: 'weather' } })))
         }
       take('weather', wx)
     }

@@ -25,6 +25,19 @@ export interface TeamLine {
   record: string | null
   logo: string | null
   winner: boolean
+  id?: string
+  /** Team colors from the feed, as #rrggbb. */
+  color?: string | null
+  altColor?: string | null
+  /** Points per period (quarters, periods, innings). */
+  periods?: string[]
+}
+
+export interface GameLeader {
+  category: string
+  name: string
+  value: string
+  teamAbbr: string | null
 }
 
 export interface Game {
@@ -37,11 +50,22 @@ export interface Game {
   away: TeamLine
   venue: string | null
   broadcast: string | null
+  /** Football: "2nd & 7 at KC 34" and which team has the ball. */
+  situation?: { text: string; possession: string | null; lastPlay: string | null } | null
+  leaders?: GameLeader[]
+  /** Short recap or preview line from the feed. */
+  headline?: string | null
 }
 
 type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
+const hex = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f]{6}$/i.test(v) ? '#' + v.toLowerCase() : null)
+
 const team = (c: J | undefined): TeamLine => ({
+  id: c?.team?.id != null ? String(c.team.id) : undefined,
+  color: hex(c?.team?.color),
+  altColor: hex(c?.team?.alternateColor),
+  periods: Array.isArray(c?.linescores) ? c.linescores.map((l: J) => String(l?.displayValue ?? l?.value ?? '')) : undefined,
   name: String(c?.team?.displayName ?? c?.team?.name ?? 'TBD'),
   abbr: String(c?.team?.abbreviation ?? ''),
   score: c?.score != null && c.score !== '' ? String(typeof c.score === 'object' ? c.score.displayValue ?? c.score.value : c.score) : null,
@@ -58,14 +82,27 @@ export function parseScoreboard(json: unknown, league: string): Game[] {
     const cs: J[] = comp.competitors ?? []
     const st = e.status?.type ?? comp.status?.type ?? {}
     const state = st.state === 'in' || st.state === 'post' ? st.state : 'pre'
+    const home = team(cs.find((c) => c.homeAway === 'home') ?? cs[0])
+    const away = team(cs.find((c) => c.homeAway === 'away') ?? cs[1])
+    const abbrOf = (id: unknown) => (id == null ? null : [home, away].find((t) => t.id === String(id))?.abbr ?? null)
+    const sit: J | undefined = comp.situation
+    const leaderCats: J[] = Array.isArray(comp.leaders) ? comp.leaders : cs.flatMap((c) => (Array.isArray(c.leaders) ? c.leaders : []))
+    const leaders: GameLeader[] = leaderCats.slice(0, 6).flatMap((cat: J) => {
+      const l: J | undefined = cat?.leaders?.[0]
+      if (!l) return []
+      return [{ category: String(cat.shortDisplayName ?? cat.displayName ?? cat.name ?? ''), name: String(l.athlete?.shortName ?? l.athlete?.displayName ?? ''), value: String(l.displayValue ?? ''), teamAbbr: abbrOf(l.team?.id ?? l.athlete?.team?.id) }]
+    })
     return {
       id: String(e.id),
       league,
       state,
+      situation: sit && (sit.downDistanceText || sit.shortDownDistanceText) ? { text: String(sit.downDistanceText ?? sit.shortDownDistanceText), possession: abbrOf(sit.possession), lastPlay: sit.lastPlay?.text ?? null } : null,
+      leaders,
+      headline: comp.headlines?.[0]?.shortLinkText ?? comp.headlines?.[0]?.description ?? null,
       detail: String(st.shortDetail ?? st.detail ?? ''),
       start: Date.parse(e.date) || 0,
-      home: team(cs.find((c) => c.homeAway === 'home') ?? cs[0]),
-      away: team(cs.find((c) => c.homeAway === 'away') ?? cs[1]),
+      home,
+      away,
       venue: comp.venue?.fullName ?? null,
       broadcast: comp.broadcasts?.[0]?.names?.join(', ') ?? null
     }
@@ -78,6 +115,7 @@ export interface StandingRow {
   record: string
   pct: string | null
   extra: string | null
+  logo?: string | null
 }
 
 export interface StandingGroup {
@@ -108,6 +146,7 @@ export function parseStandings(json: unknown): StandingGroup[] {
           return {
             team: String(en.team?.displayName ?? en.team?.name ?? ''),
             abbr: String(en.team?.abbreviation ?? ''),
+            logo: en.team?.logos?.[0]?.href ?? en.team?.logo ?? null,
             record: t && t !== '0' ? `${w}-${l}-${t}` : `${w}-${l}`,
             pct: stat(s, 'winPercent', 'points'),
             extra: stat(s, 'gamesBehind', 'streak')
