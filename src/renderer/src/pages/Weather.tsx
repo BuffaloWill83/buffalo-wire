@@ -7,7 +7,7 @@ const hourLabel = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'num
 const timeLabel = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
 /** Full forecast from the National Weather Service: alerts, next 24 hours and the week. */
-export function Weather({ initial }: { initial: WeatherData | null }) {
+export function Weather({ initial, embedded }: { initial: WeatherData | null; embedded?: boolean }) {
   const [w, setW] = useState<WeatherData | null>(initial)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -26,7 +26,7 @@ export function Weather({ initial }: { initial: WeatherData | null }) {
   const now = periods[0]
   const days = pairDays(periods)
   return (
-    <div className="page weather-page">
+    <div className={embedded ? 'weather-page embedded' : 'page weather-page'}>
       <header className="masthead">
         <div className="eyebrow">Weather{w.illustrative && <span className="tag">illustrative</span>}</div>
         <div className="row spread">

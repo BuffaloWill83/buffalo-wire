@@ -40,6 +40,8 @@ export interface StoryCard extends Story {
   reasons: string[]
   /** Set when Rumor Watch tracks this story; the UI shows the rumor status instead of "corroborated". */
   rumor?: { status: Rumor['status']; reason: string }
+  /** How many of the story's outlets are of each kind (local, national, wire, official...). */
+  coverage: Partial<Record<OutletKind, number>>
 }
 
 export interface Opportunity {
@@ -113,9 +115,24 @@ export interface RadarHit {
   matchedKeywords: string[]
 }
 
+export interface BlindspotStory extends StoryCard {
+  /** The only kind of outlet covering it so far. */
+  onlyKind: OutletKind
+}
+
+/**
+ * Stories covered by three or more outlets that are all the same kind, e.g. only national outlets
+ * with no local pickup, or only specialist sites. A hint of what one part of the press is missing.
+ */
+export function blindspots(cards: StoryCard[]): BlindspotStory[] {
+  return cards
+    .filter((c) => c.sourceIds.length >= 3 && Object.keys(c.coverage).length === 1)
+    .map((c) => ({ ...c, onlyKind: Object.keys(c.coverage)[0] as OutletKind }))
+}
+
 export interface TabData {
   breaking: { breaking: StoryCard[]; developing: StoryCard[]; live: StoryCard[]; latest: StoryCard[] }
-  discover: { specialist: StoryCard[]; releases: StoryCard[]; development: StoryCard[]; reviews: StoryCard[]; underRadar: StoryCard[] }
+  discover: { specialist: StoryCard[]; releases: StoryCard[]; development: StoryCard[]; reviews: StoryCard[]; underRadar: StoryCard[]; blindspot: BlindspotStory[] }
   briefing: StoryCard[]
 }
 
@@ -136,6 +153,9 @@ export interface HomeData {
   totals: { stories: number; corroborated: number; conflicting: number; outlets: number }
   rumors: (Rumor & { live: boolean; sourceNames: string[] })[]
   followedIds: string[]
+  /** Stories that match your interests, projects, followed categories or preferred sources. */
+  forYou: StoryCard[]
+  blindspot: BlindspotStory[]
   opportunities: Opportunity[]
   demo: boolean
   places: { place: Place; stories: StoryCard[] }[]
@@ -375,7 +395,12 @@ export class Service {
           rank: rankStory(s, { interests, now }) + fb * 0.5 + (prefs.length ? 0.3 : 0) + (onRadar.length ? 0.2 : 0),
           matched,
           feedback: fb,
-          sourceNames: s.sourceIds.map((id) => sources.get(id)?.name ?? id)
+          sourceNames: s.sourceIds.map((id) => sources.get(id)?.name ?? id),
+          coverage: s.sourceIds.reduce<Partial<Record<OutletKind, number>>>((m, id) => {
+            const k = outletKind(sources.get(id))
+            m[k] = (m[k] ?? 0) + 1
+            return m
+          }, {})
         }
       })
       .filter((s) => s.feedback >= 0)
@@ -385,6 +410,13 @@ export class Service {
   }
 
   /** Stories from a place's local outlets or that name the place. */
+  /** Every place you follow with all of its current stories, newest first, for the Local page. */
+  local(): { place: Place; stories: StoryCard[] }[] {
+    const settings = this.db.getSettings()
+    const cards = this.stories({ hideOpinion: settings.hideOpinion })
+    return settings.places.map((place) => ({ place, stories: this.placeStories(place, cards).sort((a, b) => b.lastUpdated - a.lastUpdated).slice(0, 80) }))
+  }
+
   placeStories(place: Place, cards: StoryCard[]): StoryCard[] {
     const local = new Set(place.sources)
     const words = [place.name.split(',')[0], ...place.keywords].filter(Boolean)
@@ -498,6 +530,8 @@ export class Service {
         outlets: new Set(cards.flatMap((c) => c.sourceIds)).size
       },
       followedIds: this.db.listFollowed().map((f) => f.storyId),
+      forYou: rest.filter((c) => c.matched.length > 0 || c.reasons.some((r) => /^(Project Radar|You follow|From .* preferred|You liked)/.test(r))).slice(0, 8),
+      blindspot: blindspots(cards).slice(0, 6),
       places: settings.places.map((place) => ({ place, stories: this.placeStories(place, cards).slice(0, 4) })),
       rumors: this.rumors().filter((r) => !['confirmed', 'debunked', 'unresolved'].includes(r.status) || Date.now() - r.changedAt < 24 * 3600_000).slice(0, 5),
       opportunities: this.opportunities().slice(0, 4),
@@ -539,7 +573,8 @@ export class Service {
         releases: photoFirst(all.filter((c) => c.kinds.includes('release') && !(c.rumor && c.rumor.status !== 'confirmed'))).slice(0, 8),
         development: photoFirst(all.filter((c) => c.kinds.includes('development'))).slice(0, 8),
         reviews: photoFirst(all.filter((c) => c.kinds.includes('review'))).slice(0, 8),
-        underRadar: photoFirst(notHome(cards.filter((c) => c.independentOutlets === 1 && !c.breaking))).slice(0, 12)
+        underRadar: photoFirst(notHome(cards.filter((c) => c.independentOutlets === 1 && !c.breaking))).slice(0, 12),
+        blindspot: blindspots(cards).slice(0, 12)
       },
       briefing
     }

@@ -3,7 +3,7 @@ import type { StoryFact } from 'truehorn'
 import { ago, bw, clockTime, errMsg, type AiStatus, type Note, type OutletKind, type RadarHit, type StoryDetail } from '../api'
 import type { Go } from '../nav'
 import { Badge, Evidence, RumorStatusPill, StoryBadge } from '../components/Badge'
-import { Kicker, SourceAvatar, StoryImage } from '../components/Bits'
+import { CoverageBar, CoverageLegend, Kicker, SourceAvatar, StoryImage } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
 type Art = StoryDetail['articles'][number]
@@ -20,6 +20,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   const [saved, setSaved] = useState(false)
   const [following, setFollowing] = useState(false)
   const [readingMode, setReadingMode] = useState(false)
+  const [full, setFull] = useState(false)
   useEffect(() => {
     document.documentElement.classList.toggle('reading', readingMode)
     if (!readingMode) return
@@ -29,6 +30,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   }, [readingMode])
   const [radar, setRadar] = useState<RadarHit[]>([])
 
+  useEffect(() => setFull(false), [id])
   useEffect(() => {
     void bw().story(id).then((x) => {
       setD(x)
@@ -61,6 +63,8 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   const disputed = story.facts.filter((f) => f.status === 'conflicting')
   const reported = story.facts.filter((f) => f.status === 'single-source' || (unconfirmed && f.status === 'corroborated'))
   const category = d.category
+  const coverage = Object.fromEntries((d.balance ?? []).map((b) => [b.kind, b.outlets.length])) as Partial<Record<OutletKind, number>>
+  const covCard = { coverage, sourceIds: [...new Set(articles.map((a) => a.sourceId))] }
 
   const makeNote = async (regen = false) => {
     setNoteBusy(true)
@@ -116,6 +120,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
       <div className="article-bar">
         <button className="back" onClick={onBack}><Icon name="back" size={16} /> Back</button>
         <span className="grow" />
+        <button className="btn btn-quiet" title="Every outlet's version, the timeline and related stories" onClick={() => setFull(true)}><Icon name="compare" size={15} /> Full coverage</button>
         <button className="btn btn-quiet" title="Hide everything but the article (Esc to leave)" onClick={() => setReadingMode(true)}><Icon name="briefing" size={15} /> Reading mode</button>
         <button className={'btn btn-quiet' + (following ? ' on' : '')} title="Get an alert when new details are confirmed or a rumor's status changes" onClick={async () => (await bw().follow(id, !following), setFollowing(!following))}><Icon name="bell" size={15} /> {following ? 'Following' : 'Follow story'}</button>
         <button className={'btn btn-quiet' + (saved ? ' on' : '')} onClick={toggleSave}><Icon name="saved" size={15} /> {saved ? 'Saved' : 'Save'}</button>
@@ -141,6 +146,11 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
           <span className="grow" />
           {leadArt && <button className="btn btn-quiet" onClick={() => bw().openExternal(leadArt.url)}><Icon name="external" size={14} /> Original source</button>}
         </div>
+        <div className="head-coverage">
+          <CoverageBar s={covCard} wide />
+          <CoverageLegend s={{ coverage }} />
+          <button className="link-btn" onClick={() => setFull(true)}>See full coverage <Icon name="chevronRight" size={12} /></button>
+        </div>
       </header>
 
       {unconfirmed && (
@@ -162,6 +172,14 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
             ) : <p className="muted">Not enough article text to summarize yet.</p>}
             <p className="meta-text">Extracted from the coverage, not rewritten.</p>
           </section>
+
+          {(story.whyItMatters || story.bigPicture) && (
+            <section className="context-lines">
+              {story.whyItMatters && <div className="ctx ctx-why"><div className="ctx-label">Why it matters</div><p>{story.whyItMatters}</p></div>}
+              {story.bigPicture && <div className="ctx ctx-big"><div className="ctx-label">The big picture</div><p>{story.bigPicture}</p></div>}
+              <p className="meta-text">Sentences quoted from the coverage, not written by Truehorn. Guesses about the future are left out.</p>
+            </section>
+          )}
 
           <section>
             <h2 className="section-title">Important facts</h2>
@@ -285,6 +303,66 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
           </div>
         </aside>
       </div>
+      {full && <FullCoverage d={d} onClose={() => setFull(false)} onRead={(aid) => (setFull(false), setReading(aid), setTimeout(() => document.querySelector('.reader')?.scrollIntoView({ block: 'center' }), 50))} go={go} />}
+    </div>
+  )
+}
+
+/** Every outlet's version of the story, grouped by kind of outlet, plus the timeline and related stories. */
+function FullCoverage({ d, onClose, onRead, go }: { d: StoryDetail; onClose: () => void; onRead: (id: string) => void; go: Go }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const groups = KIND_ORDER.map((k) => ({ kind: k, arts: d.articles.filter((a) => a.kind === k).sort((a, b) => b.publishedAt - a.publishedAt) })).filter((g) => g.arts.length)
+  const first = [...d.articles].sort((a, b) => a.publishedAt - b.publishedAt)
+  return (
+    <div className="drawer-scrim" onClick={onClose}>
+      <aside className="drawer full-coverage" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Full coverage">
+        <div className="drawer-head">
+          <div>
+            <div className="eyebrow">Full coverage</div>
+            <h2 className="drawer-title">{d.story.title}</h2>
+            <div className="meta-text">{d.articles.length} articles from {new Set(d.articles.map((a) => a.sourceId)).size} outlets · first report {clockTime(first[0]?.publishedAt ?? d.story.firstSeen)}</div>
+          </div>
+          <button className="icon-btn" title="Close (Esc)" onClick={onClose}><Icon name="x" size={16} /></button>
+        </div>
+        {groups.map((g) => (
+          <section key={g.kind} className="fc-group">
+            <div className="fc-kind"><i className={'cv-' + g.kind.split(' ')[0].toLowerCase()} /> {g.kind} <span className="meta-text">{g.arts.length}</span></div>
+            <ul className="fc-list">
+              {g.arts.map((a) => (
+                <li key={a.id}>
+                  <SourceAvatar name={a.sourceName} size={20} official={a.official} />
+                  <div className="fc-main">
+                    <div className="fc-title">{a.title}</div>
+                    <div className="meta-text">{a.sourceName} · {clockTime(a.publishedAt)}{a.opinion.isOpinion ? ' · opinion' : ''}{a.duplicateOf ? ' · wire copy' : ''}</div>
+                  </div>
+                  <button className="link-btn" onClick={() => onRead(a.id)}>Read here</button>
+                  <button className="link-btn" onClick={() => bw().openExternal(a.url)}><Icon name="external" size={11} /></button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <section className="fc-group">
+          <div className="fc-kind"><Icon name="timeline" size={13} /> How it unfolded</div>
+          <ol className="fc-timeline">
+            {first.slice(0, 12).map((a) => <li key={a.id}><span className="meta-text">{clockTime(a.publishedAt)}</span> <b>{a.sourceName}</b> {a.title}</li>)}
+          </ol>
+        </section>
+        {d.related.length > 0 && (
+          <section className="fc-group">
+            <div className="fc-kind"><Icon name="link" size={13} /> Related stories</div>
+            {d.related.map((r) => (
+              <button key={r.id} className="rail-link" onClick={() => (onClose(), go({ page: 'home', storyId: r.id }))}>
+                <span>{r.title}</span><span className="meta-text">{ago(r.lastUpdated)}</span>
+              </button>
+            ))}
+          </section>
+        )}
+      </aside>
     </div>
   )
 }

@@ -31,7 +31,7 @@ export function Breaking({ go, version }: { go: Go; version: number }) {
           <div className="stack">
             {items.map((s) => (
               <article key={s.id} className="row-card" onClick={() => open(s)}>
-                <StoryImage story={s} ratio="4 / 3" className="row-thumb" />
+                <StoryImage story={s} ratio="4 / 3" className="row-thumb" optional />
                 <div className="row-body">
                   <div className="brief-kick"><LiveTag s={s} /><Kicker>{s.category}</Kicker></div>
                   <h3 className="row-title">{s.title}</h3>

@@ -105,6 +105,10 @@ export interface Story {
   imageUrl?: string
   /** Dashboard sections this story belongs to. */
   kinds: StoryKind[]
+  /** A sentence from the coverage on consequences (extractive; speculation excluded). */
+  whyItMatters?: string
+  /** A sentence from the coverage giving background or context (extractive). */
+  bigPicture?: string
 }
 
 export type StoryKind = 'release' | 'review' | 'development'

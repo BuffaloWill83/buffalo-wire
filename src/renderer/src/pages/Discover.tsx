@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { bw, type HomeData, type StoryCard, type TabData } from '../api'
 import type { Go } from '../nav'
-import { Empty, SectionHead } from '../components/Bits'
+import { Empty, SectionHead, StoryMeta } from '../components/Bits'
 import { Tile } from './Home'
 
 export function Discover({ data, go, version }: { data: HomeData | null; go: Go; version: number }) {
@@ -35,10 +35,27 @@ export function Discover({ data, go, version }: { data: HomeData | null; go: Go;
           </div>
         )}
       </section>
+      {tab.blindspot.length > 0 && (
+        <section>
+          <SectionHead title="Blindspot" icon="compare" note="Stories covered by only one kind of outlet. Worth knowing what the others aren't reporting." />
+          <div className="grid-3 fill">
+            {tab.blindspot.slice(0, 12).map((s) => (
+              <article key={s.id} className="tile text-tile blindspot" onClick={() => open(s)}>
+                <div className="tile-body">
+                  <div className="blindspot-kind">Only {s.onlyKind.toLowerCase()} outlets</div>
+                  <h3 className="tile-title">{s.title}</h3>
+                  {s.summary[0] && <p className="tile-sum">{s.summary[0]}</p>}
+                  <StoryMeta s={s} compact />
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       {sections.map(([title, items, note]) => (
         <section key={title}>
           <SectionHead title={title} note={note} />
-          {items.length === 0 ? <p className="muted small-text">Nothing right now.</p> : <div className="grid-4">{items.slice(0, 12).map((s) => <Tile key={s.id} s={s} onOpen={open} />)}</div>}
+          {items.length === 0 ? <p className="muted small-text">Nothing right now.</p> : <div className="grid-4 fill">{items.slice(0, 12).map((s) => <Tile key={s.id} s={s} onOpen={open} />)}</div>}
         </section>
       ))}
       {tab.specialist.length + tab.underRadar.length + tab.releases.length + tab.development.length === 0 && <Empty icon="discover" title="Nothing to discover yet">Refresh to pull from the specialist feeds.</Empty>}

@@ -201,3 +201,52 @@ describe('Lead story moves on', () => {
     expect(fresh).toBeGreaterThan(old)
   })
 })
+
+describe('v0.7: coverage, blindspot, local, for you', async () => {
+  const { blindspots } = await import('./service')
+  const db = new Db(':memory:')
+  const svc = new Service(db, () => {}, DEMO_ITEMS)
+  await svc.refresh()
+
+  it('every story card says which kinds of outlets cover it', () => {
+    const cards = svc.stories({})
+    expect(cards.length).toBeGreaterThan(0)
+    for (const c of cards) {
+      const n = Object.values(c.coverage).reduce((a, b) => a + (b ?? 0), 0)
+      expect(n).toBeGreaterThanOrEqual(1)
+    }
+  })
+
+  it('flags stories covered by only one kind of outlet', () => {
+    const base = svc.stories({})[0]
+    const one = { ...base, id: 'x', sourceIds: ['a', 'b', 'c'], coverage: { National: 3 } }
+    const mixed = { ...base, id: 'y', sourceIds: ['a', 'b', 'c'], coverage: { National: 2, Local: 1 } }
+    const small = { ...base, id: 'z', sourceIds: ['a', 'b'], coverage: { National: 2 } }
+    const out = blindspots([one, mixed, small])
+    expect(out.map((s) => s.id)).toEqual(['x'])
+    expect(out[0].onlyKind).toBe('National')
+  })
+
+  it('lists local stories per place, newest first', () => {
+    const local = svc.local()
+    expect(local[0].place.name).toMatch(/Terre Haute/)
+    const t = local[0].stories.map((s) => s.lastUpdated)
+    expect([...t].sort((a, b) => b - a)).toEqual(t)
+  })
+
+  it('Home has For you and Blindspot lists without the lead story', () => {
+    const h = svc.home()
+    expect(Array.isArray(h.forYou)).toBe(true)
+    expect(h.forYou.some((s) => s.id === h.lead?.id)).toBe(false)
+    expect(Array.isArray(h.blindspot)).toBe(true)
+  })
+
+  it('remembers Home layout and name in settings', () => {
+    const s = db.getSettings()
+    expect(s.home.order).toContain('today')
+    db.saveSettings({ ...s, yourName: 'Will', home: { order: ['briefing', 'today'], hidden: ['topics'] } })
+    const t = db.getSettings()
+    expect(t.yourName).toBe('Will')
+    expect(t.home.hidden).toEqual(['topics'])
+  })
+})

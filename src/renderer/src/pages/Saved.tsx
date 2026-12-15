@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ago, bw, type FollowedRow, type SavedStory } from '../api'
+import { ago, bw, type SavedStory } from '../api'
 import type { Go } from '../nav'
 import { Badge } from '../components/Badge'
 import { Empty } from '../components/Bits'
 
 export function SavedPage({ kind, go }: { kind: 'saved' | 'history'; go: Go }) {
   const [items, setItems] = useState<SavedStory[] | null>(null)
-  const [follows, setFollows] = useState<FollowedRow[]>([])
   const load = () => {
     void (kind === 'saved' ? bw().saved() : bw().history()).then(setItems)
-    if (kind === 'saved') void bw().followed().then(setFollows)
   }
   useEffect(load, [kind])
   return (
@@ -21,26 +19,6 @@ export function SavedPage({ kind, go }: { kind: 'saved' | 'history'; go: Go }) {
         </div>
         <p className="masthead-sub">{kind === 'saved' ? 'Kept even after old articles are cleaned up.' : 'Stories you opened, most recent first. Stored only on this PC.'}</p>
       </header>
-      {kind === 'saved' && follows.length > 0 && (
-        <>
-          <div className="section-label">Following <span className="meta-text">alerts when new details are confirmed</span></div>
-          <ul className="list-rows">
-            {follows.map((f) => (
-              <li key={f.storyId} onClick={() => f.current && go({ page: kind, storyId: f.current.id })}>
-                <div className="lr-main">
-                  <div className="lr-title">{f.current?.title ?? f.title}</div>
-                  <div className="story-meta">
-                    {f.current && <Badge kind={f.current.badge} small />}
-                    <span className="meta-text">{f.knownFacts.length} confirmed details · followed {ago(f.followedAt)}{f.lastNews ? ` · last update ${ago(f.lastNews)}` : ''}{!f.live ? ' · no longer in the feed' : ''}</span>
-                  </div>
-                </div>
-                <button className="btn btn-quiet btn-sm" onClick={async (e) => (e.stopPropagation(), await bw().follow(f.storyId, false), load())}>Unfollow</button>
-              </li>
-            ))}
-          </ul>
-          <div className="section-label">Saved</div>
-        </>
-      )}
       {items && items.length === 0 ? (
         <Empty icon={kind} title={kind === 'saved' ? 'Nothing saved yet' : 'No history yet'}>{kind === 'saved' ? 'Use Save on any story.' : 'Open a story and it shows up here.'}</Empty>
       ) : (

@@ -34,7 +34,7 @@ export function Briefing({ data, go, version }: { data: HomeData | null; go: Go;
                   {s.summary.slice(0, 2).map((x, j) => <p key={j} className="bd-text">{x}</p>)}
                   <WhyLine s={s} max={3} />
                 </div>
-                <StoryImage story={s} ratio="4 / 3" className="bd-thumb" />
+                <StoryImage story={s} ratio="4 / 3" className="bd-thumb" optional />
               </li>
             ))}
           </ol>

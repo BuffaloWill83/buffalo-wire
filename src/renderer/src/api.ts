@@ -12,7 +12,9 @@ export interface StoryCard extends Story {
   breaking: boolean
   reasons: string[]
   rumor?: { status: RumorStatus; reason: string }
+  coverage: Partial<Record<OutletKind, number>>
 }
+export interface BlindspotStory extends StoryCard { onlyKind: OutletKind }
 export interface Rumor {
   id: string
   storyId: string
@@ -71,7 +73,7 @@ export interface RadarHit {
 }
 export interface TabData {
   breaking: { breaking: StoryCard[]; developing: StoryCard[]; live: StoryCard[]; latest: StoryCard[] }
-  discover: { specialist: StoryCard[]; releases: StoryCard[]; development: StoryCard[]; reviews: StoryCard[]; underRadar: StoryCard[] }
+  discover: { specialist: StoryCard[]; releases: StoryCard[]; development: StoryCard[]; reviews: StoryCard[]; underRadar: StoryCard[]; blindspot: BlindspotStory[] }
   briefing: StoryCard[]
 }
 
@@ -94,6 +96,9 @@ export interface HomeData {
   opportunities: Opportunity[]
   demo: boolean
   followedIds: string[]
+  /** Stories that match your interests, projects, followed categories or preferred sources. */
+  forYou: StoryCard[]
+  blindspot: BlindspotStory[]
   places: { place: Place; stories: StoryCard[] }[]
 }
 export type OutletKind = 'Official' | 'Wire service' | 'National' | 'International' | 'Local' | 'Specialist' | 'Community'
@@ -149,6 +154,9 @@ export interface SearchHit {
   storyId: string | null
 }
 export type SourceRow = Source & { lastFetched: number | null; lastError: string | null; failCount?: number; lastOk?: number | null }
+export type HomeSection = 'today' | 'tabs' | 'developing' | 'briefing' | 'blindspot' | 'topics'
+export const HOME_SECTIONS: HomeSection[] = ['today', 'tabs', 'developing', 'briefing', 'blindspot', 'topics']
+
 export interface Settings {
   theme: ThemeMode
   glass: boolean
@@ -156,6 +164,10 @@ export interface Settings {
   refreshMinutes: number
   /** Hide promo codes, deals, puzzle hints, lottery numbers, how-to-watch guides and sponsored posts. */
   hideLowValue: boolean
+  /** Used in the Home greeting ("Good evening, Will"). */
+  yourName: string
+  /** Home section order and which ones are hidden. */
+  home: { order: HomeSection[]; hidden: HomeSection[] }
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
@@ -235,6 +247,8 @@ interface Bw {
   openExternal(url: string): Promise<void>
   home(): Promise<HomeData>
   tabs(): Promise<TabData>
+  today(): Promise<CatchUp>
+  local(): Promise<{ place: Place; stories: StoryCard[] }[]>
   latest(): Promise<WireItem[]>
   radar(): Promise<RadarHit[]>
   projects(): Promise<Project[]>

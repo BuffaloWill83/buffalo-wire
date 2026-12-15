@@ -80,6 +80,9 @@ export interface CategoryPref {
   followed: boolean
 }
 
+export type HomeSection = 'today' | 'tabs' | 'developing' | 'briefing' | 'blindspot' | 'topics'
+export const HOME_SECTIONS: HomeSection[] = ['today', 'tabs', 'developing', 'briefing', 'blindspot', 'topics']
+
 export interface Settings {
   theme: ThemeMode
   /** Frosted "liquid glass" surfaces; on Windows 11 the window also uses the system acrylic backdrop. */
@@ -89,6 +92,10 @@ export interface Settings {
   refreshMinutes: number
   /** Hide promo codes, deals, puzzle hints, lottery numbers, how-to-watch guides and sponsored posts. */
   hideLowValue: boolean
+  /** Used in the Home greeting ("Good evening, Will"). */
+  yourName: string
+  /** Home section order and which ones are hidden. */
+  home: { order: HomeSection[]; hidden: HomeSection[] }
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
@@ -145,6 +152,8 @@ export const DEFAULT_SETTINGS: Settings = {
   categories: CATEGORIES.map((name) => ({ name, hidden: false, followed: false })),
   refreshMinutes: 15,
   hideLowValue: true,
+  yourName: '',
+  home: { order: HOME_SECTIONS, hidden: [] },
   hideOpinion: true,
   extractPages: true,
   keepDays: 14,
@@ -566,6 +575,7 @@ export class Db implements TruehornStore {
       ai: { ...DEFAULT_SETTINGS.ai, ...(saved.ai ?? {}) },
       sports: { ...DEFAULT_SETTINGS.sports, ...(saved.sports ?? {}) },
       notify: { ...DEFAULT_SETTINGS.notify, ...(saved.notify ?? {}) },
+      home: { ...DEFAULT_SETTINGS.home, ...(saved.home ?? {}) },
       briefings: { ...DEFAULT_SETTINGS.briefings, ...(saved.briefings ?? {}) },
       weather: { ...DEFAULT_SETTINGS.weather, ...(saved.weather ?? {}) },
       backup: { ...DEFAULT_SETTINGS.backup, ...(saved.backup ?? {}) }

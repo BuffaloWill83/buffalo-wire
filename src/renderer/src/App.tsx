@@ -7,7 +7,7 @@ import { WeatherPill } from './components/Weather'
 import { CodeRain, useCodeRainActive } from './components/CodeRain'
 import { Welcome } from './pages/Welcome'
 import { IntelPanel } from './components/IntelPanel'
-import { NAV, type Route } from './nav'
+import { MAIN_NAV, MORE_NAV, type Route } from './nav'
 import { Home } from './pages/Home'
 import { Weather } from './pages/Weather'
 import { StoryView } from './pages/StoryView'
@@ -26,6 +26,8 @@ import { Truehorn } from './pages/Truehorn'
 import { RumorWatch } from './pages/RumorWatch'
 import { Opportunities } from './pages/Opportunities'
 import { Center } from './pages/Center'
+import { Local } from './pages/Local'
+import { Following } from './pages/Following'
 import { ErrorBoundary, OfflineBanner } from './components/States'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -83,6 +85,8 @@ export function App() {
   const [q, setQ] = useState('')
   const [weather, setWeather] = useState<WeatherData | null>(null)
   const [splash, setSplash] = useState(true)
+  const [moreOpen, setMoreOpen] = useState(localStorage.getItem('bw.more') === 'open')
+  const [followNew, setFollowNew] = useState(0)
   const rainOn = useCodeRainActive()
   const [revealing, setRevealing] = useState(false)
   const [setupDone, setSetupDone] = useState<boolean | null>(null)
@@ -170,6 +174,12 @@ export function App() {
       setHome(h)
     })
   }, [version])
+  // Following badge: followed stories with news since the Following page was last opened.
+  useEffect(() => {
+    const seen = Number(localStorage.getItem('bw.followingSeen') ?? 0)
+    void bw().followed().then((rows) => setFollowNew(rows.filter((r) => r.lastNews && r.lastNews > seen).length))
+  }, [version, route.page])
+
   const showNew = () => {
     setNewCount(0)
     document.querySelector('.content')?.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' })
@@ -239,9 +249,26 @@ export function App() {
       case 'interests': return <Interests />
       case 'opportunities': return <Opportunities go={go} version={version} />
       case 'rumors': return <RumorWatch go={go} version={version} />
+      case 'local': return <Local go={go} version={version} weather={weather} />
+      case 'following': return <Following go={go} data={home} version={version} />
       case 'center': return <Center id={route.center ?? 'tech'} go={go} version={version} />
     }
   })()
+
+  const navButton = ([key, label, icon]: (typeof MAIN_NAV)[number], inMore = false) => {
+    const center = key.startsWith('center:') ? (key.slice(7) as Route['center']) : undefined
+    const p = center ? 'center' : (key as Route['page'])
+    const active = !route.storyId && route.page === p && (!center || route.center === center)
+    return (
+      <button key={key} className={'nav' + (center ? ' nav-sub' : '') + (inMore ? ' in-more' : '') + (active ? ' active' : '')} onClick={() => go({ page: p, center })} title={collapsed ? label : undefined} data-nav={key}>
+        <Icon name={icon} />
+        <span className="nav-label">{label}</span>
+        {p === 'breaking' && breaking.length > 0 && <span className="nav-count live">{breaking.length}</span>}
+        {p === 'radar' && alerts > 0 && <span className="nav-count">{alerts}</span>}
+        {p === 'following' && followNew > 0 && <span className="nav-count">{followNew}</span>}
+      </button>
+    )
+  }
 
   const overlay = splash ? <Splash onDone={() => setSplash(false)} onLeave={() => setRevealing(true)} /> : null
   if (setupDone === false)
@@ -295,19 +322,13 @@ export function App() {
       <div className="body">
         <aside className="sidebar">
           <nav>
-            {NAV.map(([key, label, icon]) => {
-              const center = key.startsWith('center:') ? (key.slice(7) as Route['center']) : undefined
-              const p = center ? 'center' : (key as Route['page'])
-              const active = !route.storyId && route.page === p && (!center || route.center === center)
-              return (
-              <button key={key} className={'nav' + (center ? ' nav-sub' : '') + (active ? ' active' : '')} onClick={() => go({ page: p, center })} title={collapsed ? label : undefined}>
-                <Icon name={icon} />
-                <span className="nav-label">{label}</span>
-                {p === 'breaking' && breaking.length > 0 && <span className="nav-count live">{breaking.length}</span>}
-                {p === 'radar' && alerts > 0 && <span className="nav-count">{alerts}</span>}
-              </button>
-              )
-            })}
+            {MAIN_NAV.map((n) => navButton(n))}
+            <button className={'nav nav-more' + (moreOpen ? ' open' : '')} onClick={() => (setMoreOpen(!moreOpen), localStorage.setItem('bw.more', moreOpen ? 'closed' : 'open'))} title={collapsed ? 'More' : undefined}>
+              <Icon name={moreOpen ? 'up' : 'down'} />
+              <span className="nav-label">More</span>
+            </button>
+            {moreOpen && <div className="nav-more-list">{MORE_NAV.map((n) => navButton(n, true))}</div>}
+            {navButton(['settings', 'Settings', 'settings'])}
           </nav>
           <div className="sidebar-foot">
             <button className="btn btn-accent btn-block" disabled={!!progress} onClick={refresh} title="Refresh now">

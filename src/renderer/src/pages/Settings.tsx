@@ -1,6 +1,7 @@
 import { RAIN_COLORS } from '../components/CodeRain'
 import { useEffect, useState } from 'react'
-import { bw, type AiStatus, type Settings, type ThemeMode } from '../api'
+import { bw, type AiStatus, type HomeSection, type Settings, type ThemeMode } from '../api'
+import { sectionOrder } from './Home'
 import { PlacesPanel } from '../components/Places'
 import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
@@ -20,6 +21,15 @@ const THEMES: [ThemeMode, string, [string, string, string]][] = [
   ['coderain', 'Code Rain', ['#020503', '#0a140d', '#3ddc84']],
   ['system', 'Match Windows', ['linear-gradient(135deg,#171615 50%,#f4f1ec 50%)', 'transparent', '#e9a53c']]
 ]
+const SECTION_LABEL: Record<HomeSection, [string, string]> = {
+  today: ['Today', 'Greeting, what changed since your last visit, and one line of weather.'],
+  tabs: ['For you · Local · Following', 'Three tabs of stories picked for you.'],
+  developing: ['Developing', 'Stories still changing.'],
+  briefing: ['Your briefing and trending', 'The top stories, numbered, with rising topics.'],
+  blindspot: ['Blindspot', 'Stories only one kind of outlet is covering.'],
+  topics: ['Your topics', 'Up to three of your categories.']
+}
+
 const ACCENTS = ['#e9a53c', '#c98b4e', '#d2694a', '#5fa8d3', '#6bbf7a', '#b48ee0']
 
 const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA']]
@@ -143,6 +153,33 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         <Row label="Saved searches" hint="Get an alert when a new story mentions one. Comma-separated. You can also add one from Search.">
           <input className="wide-input" value={watches} onChange={(e) => setWatches(e.target.value)} placeholder="e.g. Godot 5, Colts playoff" />
         </Row>
+      </div>
+
+      <div className="panel" id="home-layout">
+        <div className="panel-title"><Icon name="home" size={16} /> Home</div>
+        <p className="muted panel-intro">The lead story is always first. Reorder or hide the sections below it. Changes apply right away.</p>
+        <Row label="Your name" hint="Used in the greeting on Home. Leave empty for no name.">
+          <input value={s.yourName ?? ''} placeholder="e.g. Will" onChange={(e) => setS({ ...s, yourName: e.target.value })} onBlur={() => look(s)} />
+        </Row>
+        <ul className="home-layout">
+          {sectionOrder(s).map((id, i, arr) => {
+            const hidden = s.home.hidden.includes(id)
+            const move = (d: number) => {
+              const next = [...arr]
+              ;[next[i], next[i + d]] = [next[i + d], next[i]]
+              void look({ ...s, home: { ...s.home, order: next } })
+            }
+            return (
+              <li key={id} className={hidden ? 'off' : ''}>
+                <span className="hl-n">{i + 1}</span>
+                <div className="hl-main"><b>{SECTION_LABEL[id][0]}</b><span className="meta-text">{SECTION_LABEL[id][1]}</span></div>
+                <button className="icon-btn" title="Move up" disabled={i === 0} onClick={() => move(-1)}><Icon name="up" size={14} /></button>
+                <button className="icon-btn" title="Move down" disabled={i === arr.length - 1} onClick={() => move(1)}><Icon name="down" size={14} /></button>
+                <Switch checked={!hidden} onChange={(v) => void look({ ...s, home: { ...s.home, hidden: v ? s.home.hidden.filter((x) => x !== id) : [...s.home.hidden, id] } })} />
+              </li>
+            )
+          })}
+        </ul>
       </div>
 
       <div className="panel">

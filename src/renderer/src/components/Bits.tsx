@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ago, bw, hueFor, type StoryCard } from '../api'
+import { ago, bw, hueFor, type OutletKind, type StoryCard } from '../api'
 import type { Story } from 'truehorn'
 import { Badge, StoryBadge } from './Badge'
 import { Icon } from './Icon'
@@ -77,9 +77,10 @@ export function AvatarStack({ names, max = 4 }: { names: string[]; max?: number 
  * Story photograph. Falls back to a typeset plate (category + monogram) when the outlet
  * provided no image or it fails to load, so layouts never show broken images.
  */
-export function StoryImage({ story, ratio = '16 / 9', className, transitionName }: { story: Pick<Story, 'imageUrl' | 'title'> & { category?: string; id?: string }; ratio?: string; className?: string; transitionName?: string }) {
+export function StoryImage({ story, ratio = '16 / 9', className, transitionName, optional }: { story: Pick<Story, 'imageUrl' | 'title'> & { category?: string; id?: string }; ratio?: string; className?: string; transitionName?: string; /** Render nothing (instead of a placeholder) when there is no photo. */ optional?: boolean }) {
   const [failed, setFailed] = useState(false)
   const show = story.imageUrl && !failed
+  if (!show && optional) return null
   return (
     <div className={'story-image ' + (className ?? '')} data-story-img={story.id} style={{ aspectRatio: ratio, ...(transitionName ? { viewTransitionName: transitionName } : {}) }}>
       {show ? (
@@ -117,14 +118,37 @@ export function StoryMeta({ s, compact }: { s: StoryCard; compact?: boolean }) {
   return (
     <div className="story-meta">
       <StoryBadge s={s} />
-      {!compact && (
-        <span className="meta-text">
-          {s.independentOutlets} {s.independentOutlets === 1 ? 'outlet' : 'outlets'}
-          {s.officialSources > 0 && <> · {s.officialSources} official</>}
-        </span>
-      )}
-      <span className="meta-text">· {ago(s.lastUpdated)}</span>
+      <CoverageBar s={s} />
+      {!compact && s.officialSources > 0 && <span className="meta-text">{s.officialSources} official</span>}
+      <span className="meta-text">{ago(s.lastUpdated)}</span>
     </div>
+  )
+}
+
+const KIND_ORDER: OutletKind[] = ['Local', 'National', 'Wire service', 'Official', 'International', 'Specialist', 'Community']
+
+/** A thin bar showing which kinds of outlets cover a story, with the outlet count. */
+export function CoverageBar({ s, wide }: { s: Pick<StoryCard, 'coverage' | 'sourceIds'>; wide?: boolean }) {
+  const cov = s.coverage ?? {}
+  const total = Object.values(cov).reduce((a, b) => a + (b ?? 0), 0) || s.sourceIds.length
+  const parts = KIND_ORDER.filter((k) => cov[k])
+  const tip = parts.map((k) => `${cov[k]} ${k.toLowerCase()}`).join(' · ')
+  return (
+    <span className={'coverage' + (wide ? ' wide' : '')} title={`Coverage: ${tip || total + ' outlets'}`}>
+      <span className="coverage-bar">
+        {parts.map((k) => <i key={k} className={'cv-' + k.split(' ')[0].toLowerCase()} style={{ flexGrow: cov[k] }} />)}
+      </span>
+      <span className="coverage-n">{total} {total === 1 ? 'outlet' : 'outlets'}</span>
+    </span>
+  )
+}
+
+export function CoverageLegend({ s }: { s: Pick<StoryCard, 'coverage'> }) {
+  const cov = s.coverage ?? {}
+  return (
+    <span className="coverage-legend">
+      {KIND_ORDER.filter((k) => cov[k]).map((k) => <span key={k}><i className={'cv-' + k.split(' ')[0].toLowerCase()} /> {cov[k]} {k}</span>)}
+    </span>
   )
 }
 

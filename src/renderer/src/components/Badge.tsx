@@ -10,13 +10,15 @@ export function RumorStatusPill({ status }: { status: RumorStatus }) {
 /** Story-level evidence badge. A tracked rumor shows its Rumor Watch status, never "corroborated". */
 export function StoryBadge({ s }: { s: { badge: StoryBadge; rumor?: { status: RumorStatus; reason: string } } }) {
   if (s.rumor && s.rumor.status !== 'confirmed') return <span className="rumor-badge" title={s.rumor.reason}><Icon name="rumor" size={11} /> <RumorStatusPill status={s.rumor.status} /></span>
+  // Calmer cards: "single source" is shown by the coverage bar ("1 outlet"), not a badge.
+  if (s.badge === 'single-source') return null
   return <Badge kind={s.badge} small />
 }
 
 const LABEL: Record<StoryBadge | FactStatus, string> = {
-  corroborated: 'Corroborated',
-  'single-source': 'Single source',
-  conflicting: 'Conflicting'
+  corroborated: 'Multiple outlets',
+  'single-source': 'One outlet',
+  conflicting: 'Details disputed'
 }
 const ICON: Record<StoryBadge | FactStatus, string> = {
   corroborated: 'check',

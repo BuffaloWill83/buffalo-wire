@@ -1,6 +1,7 @@
 // Cross-reference facts across independent outlets in a story.
 // Independence = different ownership group, and not a syndicated copy of another outlet's text.
 
+import { contextLines } from './context'
 import type { Article, Fact, Source, Story, StoryFact } from './types'
 import type { NumberFact } from './facts'
 import { officialAttributions } from './facts'
@@ -183,7 +184,8 @@ export function buildStory(articles: Article[], sources: Map<string, Source>): S
     keywords: topKeywords(articles),
     opinionShare: articles.filter((a) => a.opinion.isOpinion).length / articles.length,
     imageUrl: (titleArticle.imageUrl ? titleArticle : basis.find((a) => a.imageUrl) ?? articles.find((a) => a.imageUrl))?.imageUrl,
-    kinds: storyKinds({ title: titleArticle.title, summary }, articles)
+    kinds: storyKinds({ title: titleArticle.title, summary }, articles),
+    ...contextLines(basis, summary)
   }
 }
 

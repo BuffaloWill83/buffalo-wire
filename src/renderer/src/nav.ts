@@ -1,6 +1,6 @@
 export type Page =
   | 'home' | 'briefing' | 'breaking' | 'discover' | 'radar' | 'opportunities' | 'rumors' | 'live'
-  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather'
+  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather' | 'local' | 'following'
 
 export interface Route {
   page: Page
@@ -12,23 +12,31 @@ export interface Route {
 
 export type Go = (r: Route) => void
 
-/** Entries named center:<id> are the specialized category centers, shown indented under Categories. */
-export const NAV: [Page | `center:${NonNullable<Route['center']>}`, string, string][] = [
+type NavKey = Page | `center:${NonNullable<Route['center']>}`
+
+/** The everyday pages, always visible. */
+export const MAIN_NAV: [NavKey, string, string][] = [
   ['home', 'Home', 'home'],
   ['briefing', 'My Briefing', 'briefing'],
   ['breaking', 'Breaking News', 'breaking'],
+  ['local', 'Local', 'pin'],
+  ['following', 'Following', 'bell'],
   ['discover', 'Discover', 'discover'],
   ['radar', 'Project Radar', 'radar'],
-  ['opportunities', 'Opportunities', 'opportunities'],
-  ['rumors', 'Rumor Watch', 'rumor'],
-  ['live', 'Live Monitor', 'live'],
+  ['saved', 'Saved', 'saved']
+]
+
+/** Everything else, under "More". Entries named center:<id> are the topic centers. */
+export const MORE_NAV: [NavKey, string, string][] = [
   ['categories', 'Categories', 'categories'],
   ['center:tech', 'Technology', 'tech'],
   ['center:sports', 'Sports', 'sports'],
   ['center:gaming', 'Gaming', 'gaming'],
   ['center:printing', '3D Printing', 'printer'],
-  ['saved', 'Saved Articles', 'saved'],
+  ['weather', 'Weather', 'sun'],
+  ['rumors', 'Rumor Watch', 'rumor'],
+  ['opportunities', 'Opportunities', 'opportunities'],
+  ['live', 'Live Monitor', 'live'],
   ['history', 'Reading History', 'history'],
-  ['truehorn', 'Truehorn Intelligence', 'truehorn'],
-  ['settings', 'Settings', 'settings']
+  ['truehorn', 'Truehorn Intelligence', 'truehorn']
 ]

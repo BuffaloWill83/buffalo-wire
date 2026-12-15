@@ -213,6 +213,8 @@ function createWindow(): void {
 const AWAY_MS = 2 * 3600_000
 /** Start of the current "while you were away" window, or null. */
 let awayFrom: number | null = null
+/** When this visit's "what changed" starts: the last time the app was used, at most a day back. */
+let visitFrom = Date.now() - 12 * 3600_000
 
 app.on('before-quit', () => (quitting = true))
 
@@ -252,6 +254,7 @@ app.whenReady().then(() => {
   serveBrand()
   {
     const last = Number(db.getMeta('lastSeen') ?? 0)
+    if (last) visitFrom = Math.max(last, Date.now() - 24 * 3600_000)
     if (last && Date.now() - last > AWAY_MS) awayFrom = last
     if (process.env.BW_DEMO && !process.env.BW_NO_AWAY) awayFrom = Date.now() - 9 * 3600_000
   }
@@ -282,6 +285,7 @@ app.whenReady().then(() => {
   handle('impactNote', (id: string, regen?: boolean) => service.impactNote(id, !!regen))
   handle('home', () => service.home())
   handle('tabs', () => service.tabs())
+  handle('local', () => service.local())
   handle('latest', () => service.latest())
   handle('radar', () => service.radar())
   handle('projects', () => db.listProjects())
@@ -309,6 +313,7 @@ app.whenReady().then(() => {
   handle('appInfo', () => ({ demo: service.isDemo, version: app.getVersion(), nativeGlass: NATIVE_GLASS, packaged: app.isPackaged, restored }))
   handle('sourceHealth', () => service.sourceHealth())
   handle('catchUp', () => (awayFrom ? service.catchUp(awayFrom) : null))
+  handle('today', () => service.catchUp(Math.max(awayFrom ?? visitFrom, Date.now() - 24 * 3600_000)))
   handle('dismissCatchUp', () => void (awayFrom = null))
   handle('addPlace', (p: { name: string; lat: number | null; lon: number | null; country: string }) => service.addPlace(p))
   handle('removePlace', (id: string) => service.removePlace(id))
