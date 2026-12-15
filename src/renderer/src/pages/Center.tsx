@@ -114,7 +114,7 @@ function Scores() {
         </div>
         <button className="icon-btn" title="Refresh scores" onClick={() => load(true)}><Icon name="refresh" size={15} /></button>
       </div>
-      {board?.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up teams and scores for demo mode. Real scores load from ESPN when online.</div>}
+      {board?.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up games, scores and players for demo mode. Real scores load from ESPN when online.</div>}
       {!boards ? <Skeleton lines={2} /> : tab === 'scores' ? (
         board?.error ? <InlineError title={`${board.name} scores are unavailable right now`} detail={board.error} onRetry={() => load(true)} /> : !board || board.games.length === 0 ? (
           <p className="muted small-text">No {board?.name ?? ''} games today or this week.</p>
@@ -130,7 +130,7 @@ function Scores() {
               <div className="standings-title">{g.name}</div>
               <table className="table compact">
                 <thead><tr><th>Team</th><th>Record</th><th>Pct / Pts</th><th></th></tr></thead>
-                <tbody>{g.rows.map((r) => <tr key={r.team}><td><span className="st-team"><TeamLogo t={{ logo: r.logo ?? null, abbr: r.abbr, name: r.team, color: null }} size={20} /> {r.team}</span></td><td>{r.record}</td><td>{r.pct ?? ''}</td><td className="meta-text">{r.extra ?? ''}</td></tr>)}</tbody>
+                <tbody>{g.rows.map((r) => <tr key={r.team}><td><span className="st-team"><TeamLogo t={{ logo: r.logo ?? null, abbr: r.abbr, name: r.team, color: null }} size={22} league={league ?? undefined} /> {r.team}</span></td><td>{r.record}</td><td>{r.pct ?? ''}</td><td className="meta-text">{r.extra ?? ''}</td></tr>)}</tbody>
               </table>
             </div>
           ))}
@@ -147,7 +147,7 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
   const nPeriods = Math.max(g.home.periods?.length ?? 0, g.away.periods?.length ?? 0)
   const line = (t: Game['home']) => (
     <div className={'score-team' + (t.winner ? ' win' : '') + (fav(t) ? ' fav' : '')}>
-      <TeamLogo t={t} size={30} />
+      <TeamLogo t={t} size={30} league={g.league} />
       <span className="score-name">
         {t.name}
         {g.situation?.possession === t.abbr && <span className="possession" title="Has the ball">●</span>}
@@ -167,9 +167,9 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
       </div>
       {football && (
         <div className="matchup">
-          <Helmet t={g.away} size={70} />
+          <Helmet t={g.away} size={84} league={g.league} />
           <span className="matchup-at">{g.state === 'pre' ? 'at' : `${g.away.score ?? ''} – ${g.home.score ?? ''}`}</span>
-          <Helmet t={g.home} size={70} flip />
+          <Helmet t={g.home} size={84} flip league={g.league} />
         </div>
       )}
       {line(g.away)}

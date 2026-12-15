@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Game } from '../api'
+import { marqueeHelmet, marqueeLogo } from '../teamArt'
 
 type Team = Game['home']
 
@@ -10,9 +11,11 @@ function ink(bg: string): string {
   return l > 0.6 ? '#111' : '#fff'
 }
 
-/** Team logo from the scores feed; a colored monogram badge when there is none. */
-export function TeamLogo({ t, size = 32 }: { t: Pick<Team, 'logo' | 'abbr' | 'name' | 'color'>; size?: number }) {
+/** Team logo: Marquee art first, then the scores feed's logo, then a colored monogram badge. */
+export function TeamLogo({ t, size = 32, league }: { t: Pick<Team, 'logo' | 'abbr' | 'name' | 'color' | 'location'>; size?: number; league?: string }) {
   const [bad, setBad] = useState(false)
+  const art = league ? marqueeLogo(league, t) : null
+  if (art) return <img className="team-logo pixel" src={art} height={size} style={{ maxWidth: size * 1.6 }} alt="" title={t.name} />
   if (t.logo && !bad) return <img className="team-logo" src={t.logo} width={size} height={size} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setBad(true)} />
   const bg = t.color ?? '#555'
   return (
@@ -26,7 +29,10 @@ export function TeamLogo({ t, size = 32 }: { t: Pick<Team, 'logo' | 'abbr' | 'na
  * A plain football helmet drawn in the team's colors. It is a generic shape, not any team's
  * actual helmet design or decal, so it is safe to show for every team.
  */
-export function Helmet({ t, flip, size = 64 }: { t: Pick<Team, 'color' | 'altColor' | 'abbr'>; flip?: boolean; size?: number }) {
+export function Helmet({ t, flip, size = 64, league }: { t: Pick<Team, 'color' | 'altColor' | 'abbr' | 'name' | 'location'>; flip?: boolean; size?: number; league?: string }) {
+  // Marquee helmets: the away team (left) faces right, the home team (right) faces left.
+  const art = league ? marqueeHelmet(league, t, flip ? 'left' : 'right') : null
+  if (art) return <img className="helmet pixel" src={art} height={size * 0.75} alt="" title={t.name} />
   const shell = t.color ?? '#6b6b6b'
   const stripe = t.altColor && t.altColor !== t.color ? t.altColor : ink(shell) === '#fff' ? '#e8e8e8' : '#222'
   return (

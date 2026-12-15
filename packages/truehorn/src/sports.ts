@@ -26,6 +26,8 @@ export interface TeamLine {
   logo: string | null
   winner: boolean
   id?: string
+  /** City or school, e.g. "Indiana State". */
+  location?: string
   /** Team colors from the feed, as #rrggbb. */
   color?: string | null
   altColor?: string | null
@@ -63,6 +65,7 @@ const hex = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f]{
 
 const team = (c: J | undefined): TeamLine => ({
   id: c?.team?.id != null ? String(c.team.id) : undefined,
+  location: typeof c?.team?.location === 'string' ? c.team.location : undefined,
   color: hex(c?.team?.color),
   altColor: hex(c?.team?.alternateColor),
   periods: Array.isArray(c?.linescores) ? c.linescores.map((l: J) => String(l?.displayValue ?? l?.value ?? '')) : undefined,
