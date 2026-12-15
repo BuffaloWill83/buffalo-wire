@@ -1,7 +1,7 @@
 {
   "name": "buffalo-wire",
   "productName": "Buffalo Wire",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Personal, facts-first news reader. Pulls RSS, extracts articles, filters opinion, summarizes, and cross-checks facts across outlets.",
   "main": "./out/main/index.js",
   "private": true,

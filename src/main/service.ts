@@ -262,31 +262,30 @@ function demoWeather(place: string): WeatherData {
 
 /** Made-up games for demo mode only, with fictional teams, labeled Illustrative in the UI. */
 function demoGames(league: string): Game[] {
-  // Real team names so the team art shows, but the games, scores, players and records are made up.
-  // The UI labels all of it Illustrative.
+  // Fictional teams with made-up colors. No real team names, logos or colors.
   const C: Record<string, [string, string]> = {
-    IND: ['#002c5f', '#a2aaad'], HOU: ['#03202f', '#a71930'], PIT: ['#000000', '#ffb612'], BAL: ['#241773', '#9e7c0c'],
-    GB: ['#203731', '#ffb612'], CHI: ['#0b162a', '#c83803'], DET: ['#0076b6', '#b0b7bc'], TOR: ['#00205b', '#ffffff'], CHIh: ['#cf0a2c', '#000000']
+    RIV: ['#1f4e8c', '#d9a441'], LKP: ['#5b2a86', '#c0c0c0'], GCF: ['#7a2e1d', '#e0e0e0'], NSP: ['#0f6b5c', '#f2c14e'],
+    RIC: ['#123c69', '#9ad1f5'], PHL: ['#2f5d2a', '#e8d9a8'], SBG: ['#d1495b', '#273043']
   }
-  const t = (name: string, abbr: string, location: string, score: string | null, record: string, winner = false, periods?: string[], ck = abbr) =>
-    ({ name, abbr, id: abbr, location, score, record, logo: null, winner, color: C[ck]?.[0] ?? null, altColor: C[ck]?.[1] ?? null, periods })
+  const t = (name: string, abbr: string, score: string | null, record: string, winner = false, periods?: string[]) =>
+    ({ name, abbr, id: abbr, score, record, logo: null, winner, color: C[abbr]?.[0] ?? null, altColor: C[abbr]?.[1] ?? null, periods })
   const now = Date.now()
   const H = 3600_000
   if (league !== 'nfl' && league !== 'nhl') return []
   return league === 'nfl'
     ? [
         {
-          id: 'd1', league, state: 'in', detail: '3rd · 8:42', start: now - 2 * H, home: t('Indianapolis Colts', 'IND', 'Indianapolis', '20', '9-4', false, ['7', '6', '7']), away: t('Houston Texans', 'HOU', 'Houston', '17', '7-6', false, ['3', '14', '0']), venue: 'Sample Stadium', broadcast: 'Sample TV',
-          situation: { text: '2nd & 7 at HOU 34', possession: 'IND', lastPlay: 'Sample play: short pass right for 6 yards (illustrative).' },
-          leaders: [{ category: 'PASS', name: 'Sample QB', value: '18/26, 214 YDS, 2 TD', teamAbbr: 'IND' }, { category: 'RUSH', name: 'Sample RB', value: '14 CAR, 71 YDS', teamAbbr: 'HOU' }],
+          id: 'd1', league, state: 'in', detail: '3rd · 8:42', start: now - 2 * H, home: t('Riverton Rapids', 'RIV', '20', '9-4', false, ['7', '6', '7']), away: t('Lakeport Owls', 'LKP', '17', '7-6', false, ['3', '14', '0']), venue: 'Harbor Field', broadcast: 'Sample TV',
+          situation: { text: '2nd & 7 at LKP 34', possession: 'RIV', lastPlay: 'J. Mercer pass short right to D. Ames for 6 yards (illustrative).' },
+          leaders: [{ category: 'PASS', name: 'J. Mercer', value: '18/26, 214 YDS, 2 TD', teamAbbr: 'RIV' }, { category: 'RUSH', name: 'T. Okafor', value: '14 CAR, 71 YDS', teamAbbr: 'LKP' }, { category: 'REC', name: 'D. Ames', value: '6 REC, 88 YDS', teamAbbr: 'RIV' }],
           headline: null
         },
-        { id: 'd2', league, state: 'post', detail: 'Final', start: now - 20 * H, home: t('Pittsburgh Steelers', 'PIT', 'Pittsburgh', '13', '5-8', false, ['3', '7', '0', '3']), away: t('Baltimore Ravens', 'BAL', 'Baltimore', '27', '10-3', true, ['7', '10', '7', '3']), venue: null, broadcast: null, headline: 'Illustrative recap line; not a real game.' },
-        { id: 'd3', league, state: 'pre', detail: 'Sun 1:00 PM', start: now + 70 * H, home: t('Chicago Bears', 'CHI', 'Chicago', null, '7-6'), away: t('Green Bay Packers', 'GB', 'Green Bay', null, '8-5'), venue: null, broadcast: 'Sample TV' }
+        { id: 'd2', league, state: 'post', detail: 'Final', start: now - 20 * H, home: t('Granite City Forge', 'GCF', '13', '5-8', false, ['3', '7', '0', '3']), away: t('Northshore Pilots', 'NSP', '27', '10-3', true, ['7', '10', '7', '3']), venue: 'Forge Stadium', broadcast: null, leaders: [{ category: 'PASS', name: 'K. Lindqvist', value: '24/31, 281 YDS, 3 TD', teamAbbr: 'NSP' }], headline: 'Pilots pull away in the second half (illustrative).' },
+        { id: 'd3', league, state: 'pre', detail: 'Sun 1:00 PM', start: now + 70 * H, home: t('Lakeport Owls', 'LKP', null, '7-6'), away: t('Granite City Forge', 'GCF', null, '5-8'), venue: 'Lakeport Dome', broadcast: 'Sample TV' }
       ]
     : [
-        { id: 'd4', league, state: 'post', detail: 'Final/OT', start: now - 22 * H, home: t('Detroit Red Wings', 'DET', 'Detroit', '3', '15-9-3', true, ['1', '0', '1', '1']), away: t('Chicago Blackhawks', 'CHI', 'Chicago', '2', '12-11-4', false, ['0', '2', '0', '0'], 'CHIh'), venue: null, broadcast: null },
-        { id: 'd5', league, state: 'pre', detail: 'Tonight 7:00 PM', start: now + 8 * H, home: t('Toronto Maple Leafs', 'TOR', 'Toronto', null, '14-10-2'), away: t('Detroit Red Wings', 'DET', 'Detroit', null, '15-9-3'), venue: null, broadcast: null }
+        { id: 'd4', league, state: 'post', detail: 'Final/OT', start: now - 22 * H, home: t('Riverton Ice', 'RIC', '3', '15-9-3', true, ['1', '0', '1', '1']), away: t('Pine Hollow Lynx', 'PHL', '2', '12-11-4', false, ['0', '2', '0', '0']), venue: null, broadcast: null },
+        { id: 'd5', league, state: 'pre', detail: 'Tonight 7:00 PM', start: now + 8 * H, home: t('Summit Bay Gulls', 'SBG', null, '14-10-2'), away: t('Riverton Ice', 'RIC', null, '15-9-3'), venue: null, broadcast: null }
       ]
 }
 

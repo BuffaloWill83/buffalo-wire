@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { Game } from '../api'
-import { marqueeHelmet, marqueeLogo } from '../teamArt'
 
 type Team = Game['home']
 
@@ -11,12 +10,22 @@ function ink(bg: string): string {
   return l > 0.6 ? '#111' : '#fff'
 }
 
-/** Team logo: Marquee art first, then the scores feed's logo, then a colored monogram badge. */
-export function TeamLogo({ t, size = 32, league }: { t: Pick<Team, 'logo' | 'abbr' | 'name' | 'color' | 'location'>; size?: number; league?: string }) {
-  const [bad, setBad] = useState(false)
-  const art = league ? marqueeLogo(league, t) : null
-  if (art) return <img className="team-logo pixel" src={art} height={size} style={{ maxWidth: size * 1.6 }} alt="" title={t.name} />
-  if (t.logo && !bad) return <img className="team-logo" src={t.logo} width={size} height={size} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setBad(true)} />
+/** On dark themes, ESPN's dark-background version of a logo (same path with 500-dark). */
+function darkVariant(url: string): string | null {
+  const theme = document.documentElement.dataset.theme ?? ''
+  if (/^(light|paper)$/.test(theme)) return null
+  return /\/i\/teamlogos\/[^/]+\/500\//.test(url) ? url.replace('/500/', '/500-dark/') : null
+}
+
+/**
+ * The team's real logo from the scores feed (ESPN's CDN), loaded when shown and kept in the
+ * app's web cache. A colored monogram badge if there is no logo or it fails to load.
+ */
+export function TeamLogo({ t, size = 32 }: { t: Pick<Team, 'logo' | 'abbr' | 'name' | 'color'>; size?: number }) {
+  const dark = t.logo ? darkVariant(t.logo) : null
+  const [stage, setStage] = useState(0) // 0: dark variant, 1: regular logo, 2: monogram
+  const src = !t.logo ? null : stage === 0 && dark ? dark : stage <= 1 ? t.logo : null
+  if (src) return <img className="team-logo" src={src} width={size} height={size} alt="" title={t.name} referrerPolicy="no-referrer" loading="lazy" onError={() => setStage((x) => (x === 0 && dark ? 1 : 2))} />
   const bg = t.color ?? '#555'
   return (
     <span className="team-mono" style={{ width: size, height: size, background: bg, color: ink(bg), fontSize: Math.round(size * 0.34) }} title={t.name}>
@@ -29,10 +38,7 @@ export function TeamLogo({ t, size = 32, league }: { t: Pick<Team, 'logo' | 'abb
  * A plain football helmet drawn in the team's colors. It is a generic shape, not any team's
  * actual helmet design or decal, so it is safe to show for every team.
  */
-export function Helmet({ t, flip, size = 64, league }: { t: Pick<Team, 'color' | 'altColor' | 'abbr' | 'name' | 'location'>; flip?: boolean; size?: number; league?: string }) {
-  // Marquee helmets: the away team (left) faces right, the home team (right) faces left.
-  const art = league ? marqueeHelmet(league, t, flip ? 'left' : 'right') : null
-  if (art) return <img className="helmet pixel" src={art} height={size * 0.75} alt="" title={t.name} />
+export function Helmet({ t, flip, size = 64 }: { t: Pick<Team, 'color' | 'altColor' | 'abbr'>; flip?: boolean; size?: number }) {
   const shell = t.color ?? '#6b6b6b'
   const stripe = t.altColor && t.altColor !== t.color ? t.altColor : ink(shell) === '#fff' ? '#e8e8e8' : '#222'
   return (
@@ -53,3 +59,10 @@ export function Helmet({ t, flip, size = 64, league }: { t: Pick<Team, 'color' |
 }
 
 export const isFootball = (league: string) => league === 'nfl' || league === 'ncaaf'
+
+/** The big matchup mark: the real logo, or a plain helmet in team colors when there is no logo. */
+export function MatchupMark({ t, flip, football }: { t: Team; flip?: boolean; football: boolean }) {
+  const [bad, setBad] = useState(false)
+  if (t.logo && !bad) return <img className="matchup-logo" src={t.logo} width={76} height={76} alt="" title={t.name} referrerPolicy="no-referrer" loading="lazy" onError={() => setBad(true)} />
+  return football ? <Helmet t={t} size={76} flip={flip} /> : <TeamLogo t={t} size={64} />
+}

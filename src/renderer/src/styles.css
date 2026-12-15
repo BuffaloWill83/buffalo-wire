@@ -1115,6 +1115,6 @@ input[type='number'] { width: 80px; }
 .score-headline { margin: 0; font-size: 13px; color: var(--text-2); font-style: italic; }
 .st-team { display: inline-flex; align-items: center; gap: 8px; }
 .wx-radar { margin-bottom: 18px; }
-.pixel { image-rendering: pixelated; object-fit: contain; }
 .score-team > .team-logo, .score-team > .team-mono { justify-self: center; }
 .score-team { grid-template-columns: 44px 1fr auto 34px; }
+.matchup-logo { object-fit: contain; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.35)); }
