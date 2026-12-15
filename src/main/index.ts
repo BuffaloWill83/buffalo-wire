@@ -38,8 +38,27 @@ function reportCrash(kind: string, err: unknown): void {
 process.on('uncaughtException', (e) => reportCrash('Startup error', e))
 process.on('unhandledRejection', (e) => reportCrash('Unhandled error', e))
 
-// One window only: a second launch focuses the first.
-app.on('second-instance', () => showWindow())
+// One window only: a second launch focuses the first. If the second launch is a newer version
+// (an update was installed while this copy kept running in the tray), this old copy restarts
+// itself so the new version opens instead of nothing happening.
+app.on('second-instance', (_e, _argv, _cwd, data) => {
+  const v = (data as { version?: string } | null)?.version
+  if (v && newer(v, app.getVersion())) return restartIntoNewVersion()
+  try { showWindow() } catch { restartIntoNewVersion() }
+})
+
+const newer = (a: string, b: string): boolean => {
+  const pa = a.split('.').map(Number)
+  const pb = b.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0)
+  return false
+}
+
+function restartIntoNewVersion(): void {
+  quitting = true
+  app.relaunch()
+  app.exit(0)
+}
 
 function send(channel: string, payload: unknown): void {
   win?.webContents.send(channel, payload)
@@ -258,7 +277,7 @@ else {
 }
 
 // After userData is settled, so the installed app and `npm start` share one lock.
-if (!process.env.BW_SCREENSHOT && !app.requestSingleInstanceLock()) app.quit()
+if (!process.env.BW_SCREENSHOT && !app.requestSingleInstanceLock({ version: app.getVersion() })) app.quit()
 
 app.whenReady().then(() => {
   try { startApp() } catch (e) { reportCrash('Startup error', e) }
