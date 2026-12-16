@@ -70,7 +70,7 @@ function Card({ e, showWinners }: { e: FightEvent; showWinners: boolean }) {
         {e.bouts.slice(0, 6).map((b, i) => (
           <li key={i}>
             <span className={showWinners && b.winner === b.red ? 'won' : ''}>{b.red}</span> <i>vs</i> <span className={showWinners && b.winner === b.blue ? 'won' : ''}>{b.blue}</span>
-            {b.note && <span className="meta-text"> · {b.note}</span>}
+            {b.note && <span className="meta-text">{" · " + b.note}</span>}
             {showWinners && b.method && <div className="bout-result">{b.winner} · {b.method}</div>}
           </li>
         ))}

@@ -4,7 +4,7 @@
 export const FIGHT_CATEGORY = 'Fight Sports'
 
 const FIGHT_RE =
-  /\b(UFC|MMA|mixed martial arts|Bellator|PFL|ONE Championship|Dana White|octagon|boxing|boxer|bout|undercard|main card|fight night|title fight|WWE|AEW|NXT|SmackDown|Monday Night Raw|WWE Raw|WrestleMania|SummerSlam|Royal Rumble|Survivor Series|Money in the Bank|Elimination Chamber|Dynamite|pro wrestling|wrestler|kickboxing|pay-per-view|PPV|Premium Live Event|PLE)\b/i
+  /\b(UFC|MMA|mixed martial arts|Bellator|PFL|ONE Championship|Dana White|octagon|boxing|boxer|bout|undercard|main card|fight night|title fight|WWE|AEW|NXT|SmackDown|Monday Night Raw|WWE Raw|WrestleMania|SummerSlam|Royal Rumble|Survivor Series|Money in the Bank|Elimination Chamber|Dynamite|pro wrestling|wrestler|kickboxing|Power Slap|slap fight(ing|er)?|pay-per-view|PPV|Premium Live Event|PLE)\b/i
 
 /** Words that give away who won, lost, or what happened at a fight or wrestling show. */
 const RESULT_RE =

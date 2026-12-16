@@ -88,15 +88,15 @@ export function Center({ id, go, version }: { id: CenterId; go: Go; version: num
   )
 }
 
-function Scores() {
+export function Scores({ only, startTab = 'scores', show, followOnly }: { only?: string; startTab?: 'scores' | 'standings'; /** Only games not yet started, or only live and finished ones. */ show?: 'upcoming' | 'results'; followOnly?: boolean } = {}) {
   const [boards, setBoards] = useState<ScoreBoard[] | null>(null)
-  const [league, setLeague] = useState<string | null>(null)
-  const [tab, setTab] = useState<'scores' | 'standings'>('scores')
+  const [league, setLeague] = useState<string | null>(only ?? null)
+  const [tab, setTab] = useState<'scores' | 'standings'>(startTab)
   const [standings, setStandings] = useState<{ groups: StandingGroup[]; illustrative: boolean } | null>(null)
   const [sErr, setSErr] = useState<string | null>(null)
   const [favorites, setFavorites] = useState<string[]>([])
   useEffect(() => void bw().settings().then((x) => setFavorites(x.sports.teams)), [])
-  const load = (force = false) => void bw().scores(force).then((b) => {
+  const load = (force = false) => void bw().scores(force, only ? [only] : undefined).then((b) => {
     setBoards(b)
     setLeague((l) => l ?? b.find((x) => x.games.length)?.league ?? b[0]?.league ?? null)
   })
@@ -108,24 +108,26 @@ function Scores() {
     bw().standings(league).then(setStandings, (e) => setSErr(errMsg(e)))
   }, [tab, league])
 
-  const board = boards?.find((b) => b.league === league)
+  const raw = boards?.find((b) => b.league === league)
+  const fav = (g: Game) => favorites.some((f) => [g.home.name, g.away.name, g.home.abbr, g.away.abbr, g.home.location ?? ''].some((n) => n && n.toLowerCase().includes(f.toLowerCase())))
+  const board = raw && { ...raw, games: raw.games.filter((g) => (!show || (show === 'upcoming' ? g.state === 'pre' : g.state !== 'pre')) && (!followOnly || fav(g))) }
   return (
     <section className="scores">
       <div className="scores-head">
-        <div className="segmented">
+        {!only && <div className="segmented">
           {(boards ?? []).map((b) => <button key={b.league} className={b.league === league ? 'on' : ''} onClick={() => setLeague(b.league)}>{b.name}</button>)}
-        </div>
+        </div>}
         <span className="grow" />
-        <div className="segmented">
+        {!show && <div className="segmented">
           <button className={tab === 'scores' ? 'on' : ''} onClick={() => setTab('scores')}>Scores & schedule</button>
           <button className={tab === 'standings' ? 'on' : ''} onClick={() => setTab('standings')}>Standings</button>
-        </div>
+        </div>}
         <button className="icon-btn" title="Refresh scores" onClick={() => load(true)}><Icon name="refresh" size={15} /></button>
       </div>
       {board?.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up teams and scores for demo mode. Real scores load from ESPN when online.</div>}
       {!boards ? <Skeleton lines={2} /> : tab === 'scores' ? (
         board?.error ? <InlineError title={`${board.name} scores are unavailable right now`} detail={board.error} onRetry={() => load(true)} /> : !board || board.games.length === 0 ? (
-          <p className="muted small-text">No {board?.name ?? ''} games today or this week.</p>
+          <p className="muted small-text">{followOnly ? `No games this week for the ${board?.name ?? ''} teams you follow.` : show === 'upcoming' ? `No upcoming ${board?.name ?? ''} games this week.` : show === 'results' ? `No ${board?.name ?? ''} results yet this week.` : `No ${board?.name ?? ''} games today or this week.`}</p>
         ) : (
           <div className="score-grid">{board.games.map((g) => <ScoreCard key={g.id} g={g} favorites={favorites} />)}</div>
         )

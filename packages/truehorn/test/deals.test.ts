@@ -137,3 +137,19 @@ describe('fetchFightCard', () => {
     expect(out.map((e) => e.id).sort()).toEqual(['a', 'b'])
   })
 })
+
+import { parseRaceBoard } from '../src/racing'
+describe('parseRaceBoard', () => {
+  it('reads the race session finishing order and nothing before the race', () => {
+    const ev = parseRaceBoard({ events: [
+      { id: 'r1', name: 'Test 500', date: '2026-02-15T19:00Z', competitions: [
+        { type: { abbreviation: 'Qual' }, status: { type: { state: 'post' } }, competitors: [{ order: 1, athlete: { displayName: 'Pole Guy' } }] },
+        { type: { abbreviation: 'Race' }, status: { type: { state: 'post' } }, competitors: [{ order: 2, athlete: { displayName: 'B' } }, { order: 1, athlete: { displayName: 'A' }, vehicle: { number: '24' } }] }
+      ] },
+      { id: 'r2', name: 'Next 400', date: '2026-03-01T19:00Z', competitions: [{ type: { abbreviation: 'Race' }, status: { type: { state: 'pre' } }, competitors: [{ order: 1, athlete: { displayName: 'X' } }] }] }
+    ] }, 'nascar')
+    expect(ev[0].results.map((r) => r.name)).toEqual(['A', 'B'])
+    expect(ev[0].results[0].car).toBe('24')
+    expect(ev[1].results).toEqual([])
+  })
+})

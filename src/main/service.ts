@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -270,6 +270,16 @@ function demoDeals(db: Db): void {
   add('Sample hoodie (illustrative)', [
     { store: 'Store D (sample)', series: (d) => [d % 9 === 0 ? 31 : 29.99, 59.99] }
   ], null)
+}
+
+/** Made-up races for demo mode only. */
+function demoRaces(series: string): RaceEvent[] {
+  const D = 86400_000
+  const names = ['A. Driver', 'B. Racer', 'C. Speed', 'D. Lap', 'E. Pit', 'F. Flag', 'G. Turn', 'H. Draft']
+  return [
+    { id: series + '-p', series, name: 'Sample Season Finale 400', start: Date.now() - 6 * D, track: 'Sample Speedway', state: 'post', results: names.map((name, i) => ({ pos: i + 1, name, car: String(10 + i * 3) })) },
+    { id: series + '-n', series, name: 'Sample Opener 500', start: Date.now() + 40 * D, track: 'Sample International Raceway', state: 'pre', results: [] }
+  ]
 }
 
 /** Made-up fight cards for demo mode only (fictional fighters, labeled illustrative in the UI). */
@@ -828,8 +838,35 @@ export class Service {
 
   private scoreCache = new Map<string, { at: number; board: ScoreBoard }>()
 
-  async scores(force = false): Promise<ScoreBoard[]> {
-    const { leagues, teams } = this.db.getSettings().sports
+  /** Every sports and fight-sports story (spoiler-free unless asked), for the Sports page's sport picker. */
+  sportsStories(spoilers = false): StoryCard[] {
+    const settings = this.db.getSettings()
+    const SPORTY = /\b(NFL|NBA|NHL|MLB|MLS|WNBA|NCAA|NASCAR|IndyCar|Formula 1|F1|Grand Prix|UFC|WWE|AEW|boxing|Power Slap|playoffs?|quarterback|touchdown)\b/
+    return this.stories({ hideOpinion: settings.hideOpinion, spoilers })
+      .filter((c) => c.category === 'Sports' || c.category === 'Fight Sports' || SPORTY.test(c.title))
+      .slice(0, 300)
+  }
+
+  private raceCache = new Map<string, { at: number; events: RaceEvent[] }>()
+
+  async races(seriesId: string, force = false): Promise<{ events: RaceEvent[]; error: string | null; illustrative: boolean }> {
+    const s = RACE_SERIES.find((x) => x.id === seriesId)
+    if (!s) throw new Error('Unknown racing series')
+    if (this.demoItems) return { events: demoRaces(seriesId), error: null, illustrative: true }
+    const c = this.raceCache.get(s.id)
+    if (c && !force && Date.now() - c.at < 10 * 60_000) return { events: c.events, error: null, illustrative: false }
+    try {
+      const events = await fetchRaces(s)
+      this.raceCache.set(s.id, { at: Date.now(), events })
+      return { events, error: null, illustrative: false }
+    } catch (e) {
+      return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
+    }
+  }
+
+  async scores(force = false, only?: string[]): Promise<ScoreBoard[]> {
+    const { teams } = this.db.getSettings().sports
+    const leagues = only?.length ? only : this.db.getSettings().sports.leagues
     const fav = teams.map((t) => t.toLowerCase())
     const isFav = (g: Game) => fav.some((f) => [g.home.name, g.away.name, g.home.abbr, g.away.abbr].some((n) => n.toLowerCase().includes(f)))
     const boards = await Promise.all(

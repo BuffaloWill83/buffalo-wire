@@ -30,6 +30,7 @@ import { Local } from './pages/Local'
 import { Following } from './pages/Following'
 import { Deals } from './pages/Deals'
 import { Region } from './pages/Region'
+import { Sports } from './pages/Sports'
 import { ErrorBoundary, OfflineBanner } from './components/States'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -256,7 +257,7 @@ export function App() {
       case 'world': return <Region which="world" go={go} version={version} />
       case 'local': return <Local go={go} version={version} weather={weather} />
       case 'following': return <Following go={go} data={home} version={version} />
-      case 'center': return <Center id={route.center ?? 'tech'} go={go} version={version} />
+      case 'center': return route.center === 'sports' ? <Sports go={go} version={version} /> : <Center id={route.center ?? 'tech'} go={go} version={version} />
     }
   })()
 

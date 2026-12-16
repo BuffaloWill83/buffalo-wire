@@ -1250,3 +1250,13 @@ input[type='number'] { width: 80px; }
 .fight-reveal { text-align: center; padding: 22px 0 8px; color: var(--text-2); }
 .live-dot { color: var(--live); font-size: 10px; }
 .fights-title { font-family: var(--font-headline); font-size: 22px; font-weight: 700; margin: 0; }
+.sport-picker { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: -6px 0 18px; }
+.sport-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sport-group-label { font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); font-weight: 700; margin-right: 2px; }
+.race-results { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 13.5px; }
+.race-results b { display: inline-block; width: 22px; color: var(--amber); }
+.race-next { padding-left: 18px; line-height: 1.8; font-size: 14px; }
+.sport-follow .chips { margin: 12px 0; }
+.chip-x { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0 0 4px; display: inline-flex; }
+.race-results li.followed { color: var(--amber); font-weight: 650; }
+.race-results .car-no { margin-left: 8px; }

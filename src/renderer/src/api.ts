@@ -177,7 +177,7 @@ export interface Settings {
   preferredSources: string[]
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean }
+  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[] }
   notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean }
   closeToTray: boolean
   startWithWindows: boolean
@@ -242,6 +242,7 @@ export interface DealsData { items: DealView[]; event: string | null; demo: bool
 export interface Bout { red: string; blue: string; note: string | null; winner: string | null; method: string | null }
 export interface FightEvent { id: string; org: string; name: string; start: number; venue: string | null; state: 'pre' | 'in' | 'post'; bouts: Bout[] }
 export interface FightsData { events: FightEvent[]; news: StoryCard[]; results: StoryCard[]; errors: string[]; illustrative: boolean }
+export interface RaceEvent { id: string; series: string; name: string; start: number; track: string | null; state: 'pre' | 'in' | 'post'; results: { pos: number; name: string; car: string | null }[] }
 export type AiStatus = ModelStatus & { enabled: boolean }
 export type { Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
 
@@ -295,7 +296,9 @@ interface Bw {
   deleteRumor(id: string): Promise<void>
   opportunities(): Promise<Opportunity[]>
   center(id: CenterId): Promise<CenterData>
-  scores(force?: boolean): Promise<ScoreBoard[]>
+  scores(force?: boolean, only?: string[]): Promise<ScoreBoard[]>
+  races(id: string, force?: boolean): Promise<{ events: RaceEvent[]; error: string | null; illustrative: boolean }>
+  sportsStories(spoilers?: boolean): Promise<StoryCard[]>
   standings(league: string): Promise<{ groups: StandingGroup[]; illustrative: boolean }>
   universalSearch(q: string): Promise<UniversalResults>
   exportData(): Promise<string | null>

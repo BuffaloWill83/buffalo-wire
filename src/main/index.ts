@@ -353,7 +353,9 @@ function startApp(): void {
   handle('deleteRumor', (id: string) => db.deleteRumor(id))
   handle('opportunities', () => service.opportunities())
   handle('center', (id: string) => service.center(id as never))
-  handle('scores', (force?: boolean) => service.scores(!!force))
+  handle('scores', (force?: boolean, only?: string[]) => service.scores(!!force, only))
+  handle('races', (id: string, force?: boolean) => service.races(id, !!force))
+  handle('sportsStories', (spoilers?: boolean) => service.sportsStories(!!spoilers))
   handle('standings', (league: string) => service.standings(league))
   handle('universalSearch', (q: string) => service.universalSearch(q))
   handle('exportData', async () => {

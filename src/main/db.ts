@@ -132,7 +132,7 @@ export interface Settings {
   /** Source ids that are never fetched or shown. */
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean }
+  sports: { leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[] }
   /** Desktop notifications, by kind. */
   notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean }
   closeToTray: boolean
@@ -188,7 +188,7 @@ export const DEFAULT_SETTINGS: Settings = {
   preferredSources: [],
   blockedSources: [],
   customCategories: [],
-  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true },
+  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true, follows: [] },
   notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true, deals: true },
   closeToTray: true,
   startWithWindows: false,
