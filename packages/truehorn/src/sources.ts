@@ -5,10 +5,24 @@
 import type { Source } from './types'
 
 /** Bump when DEFAULT_SOURCES gains entries so existing installs pick them up. */
-export const SOURCES_VERSION = 6
+export const SOURCES_VERSION = 7
+
+/**
+ * Feed addresses that stopped working, fixed in place on existing installs. Applied only when the
+ * user's address still equals the old one, so a feed they changed by hand is left alone.
+ */
+export const SOURCE_FIXES: { id: string; from: string; to: string }[] = [
+  // AP and USA Today (MMA Junkie) now refuse feed readers (HTTP 401/402): read their headlines through Google News.
+  { id: 'ap', from: 'https://apnews.com/index.rss', to: 'https://news.google.com/rss/search?q=when:2d+site:apnews.com&hl=en-US&gl=US&ceid=US:en' },
+  { id: 'mmajunkie', from: 'https://mmajunkie.usatoday.com/feed', to: 'https://news.google.com/rss/search?q=when:2d+site:mmajunkie.usatoday.com&hl=en-US&gl=US&ceid=US:en' },
+  // Vox Media moved these feeds (found by feed self-repair on a live install).
+  { id: 'mmafighting', from: 'https://www.mmafighting.com/rss/current', to: 'https://www.mmafighting.com/rss/index.xml' },
+  { id: 'badlefthook', from: 'https://www.badlefthook.com/rss/current', to: 'https://www.badlefthook.com/rss/index.xml' },
+  { id: 'cagesideseats', from: 'https://www.cagesideseats.com/rss/current', to: 'https://www.cagesideseats.com/rss/index.xml' }
+]
 
 export const DEFAULT_SOURCES: Source[] = [
-  { id: 'ap', name: 'AP News', feedUrl: 'https://apnews.com/index.rss', owner: 'Associated Press', category: 'World' },
+  { id: 'ap', name: 'AP News', feedUrl: 'https://news.google.com/rss/search?q=when:2d+site:apnews.com&hl=en-US&gl=US&ceid=US:en', owner: 'Associated Press', category: 'World' },
   { id: 'bbc-world', name: 'BBC World', feedUrl: 'https://feeds.bbci.co.uk/news/world/rss.xml', owner: 'BBC', category: 'World' },
   { id: 'bbc-us', name: 'BBC US & Canada', feedUrl: 'https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml', owner: 'BBC', category: 'United States' },
   { id: 'npr', name: 'NPR News', feedUrl: 'https://feeds.npr.org/1001/rss.xml', owner: 'NPR', category: 'United States' },
@@ -42,10 +56,10 @@ export const DEFAULT_SOURCES: Source[] = [
   { id: 'motorsport', name: 'Motorsport.com', feedUrl: 'https://www.motorsport.com/rss/all/news/', owner: 'Motorsport Network', category: 'Sports' },
   { id: 'racer', name: 'RACER', feedUrl: 'https://racer.com/feed/', owner: 'RACER Media', category: 'Sports' },
   // Fight sports: UFC/MMA, boxing and pro wrestling. Results are hidden by the spoiler filter until you open Results.
-  { id: 'mmafighting', name: 'MMA Fighting', feedUrl: 'https://www.mmafighting.com/rss/current', owner: 'Vox Media', category: 'Fight Sports' },
-  { id: 'mmajunkie', name: 'MMA Junkie', feedUrl: 'https://mmajunkie.usatoday.com/feed', owner: 'Gannett', category: 'Fight Sports' },
-  { id: 'badlefthook', name: 'Bad Left Hook (boxing)', feedUrl: 'https://www.badlefthook.com/rss/current', owner: 'Vox Media', category: 'Fight Sports' },
-  { id: 'cagesideseats', name: 'Cageside Seats (WWE/AEW)', feedUrl: 'https://www.cagesideseats.com/rss/current', owner: 'Vox Media', category: 'Fight Sports' },
+  { id: 'mmafighting', name: 'MMA Fighting', feedUrl: 'https://www.mmafighting.com/rss/index.xml', owner: 'Vox Media', category: 'Fight Sports' },
+  { id: 'mmajunkie', name: 'MMA Junkie', feedUrl: 'https://news.google.com/rss/search?q=when:2d+site:mmajunkie.usatoday.com&hl=en-US&gl=US&ceid=US:en', owner: 'Gannett', category: 'Fight Sports' },
+  { id: 'badlefthook', name: 'Bad Left Hook (boxing)', feedUrl: 'https://www.badlefthook.com/rss/index.xml', owner: 'Vox Media', category: 'Fight Sports' },
+  { id: 'cagesideseats', name: 'Cageside Seats (WWE/AEW)', feedUrl: 'https://www.cagesideseats.com/rss/index.xml', owner: 'Vox Media', category: 'Fight Sports' },
   { id: 'wrestlinginc', name: 'Wrestling Inc', feedUrl: 'https://www.wrestlinginc.com/feed/', owner: 'Static Media', category: 'Fight Sports' },
   { id: 'arxiv-ai', name: 'arXiv: AI papers', feedUrl: 'https://rss.arxiv.org/rss/cs.AI', owner: 'arXiv', category: 'Artificial Intelligence', enabled: false },
   // Terre Haute / Wabash Valley local news. Feed addresses follow each site's platform pattern but were not

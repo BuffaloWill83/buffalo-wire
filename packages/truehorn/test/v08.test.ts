@@ -77,3 +77,43 @@ describe('wikitext', () => {
     expect(r[1].stipulation).toBe('Singles match for the Sample Championship')
   })
 })
+
+describe('0.8.2 feed and WWE fixes', () => {
+  it('parses a feed with bare ampersands', async () => {
+    const { parseFeed } = await import('../src/feeds')
+    const xml = '<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>https://x.com/search/?f=rss&t=article&l=50</link><item><title>Hi &amp; bye</title><link>https://x.com/a?b=1&c=2</link></item></channel></rss>'
+    const items = await parseFeed(xml, { id: 'x', name: 'X', feedUrl: 'https://x.com/', owner: 'X' })
+    expect(items).toHaveLength(1)
+    expect(items[0].title).toBe('Hi & bye')
+  })
+  it('strips the outlet from Google News site: headlines', async () => {
+    const { parseFeed } = await import('../src/feeds')
+    const xml = '<rss version="2.0"><channel><title>T</title><item><title>Big storm hits coast - AP News</title><link>https://news.google.com/rss/articles/abc</link></item></channel></rss>'
+    const items = await parseFeed(xml, { id: 'ap', name: 'AP', feedUrl: 'https://news.google.com/rss/search?q=when:2d+site:apnews.com', owner: 'AP' })
+    expect(items[0].title).toBe('Big storm hits coast')
+  })
+  it('serializes Reddit fetches and pauses after a 429', async () => {
+    const { fetchReddit, resetRedditPause } = await import('../src/feeds')
+    resetRedditPause()
+    const calls: string[] = []
+    const fake = (async (u: string) => {
+      calls.push(String(u))
+      return calls.length === 1 ? new Response('', { status: 429, headers: { 'retry-after': '600' } }) : new Response('<rss/>', { status: 200 })
+    }) as unknown as typeof fetch
+    await expect(fetchReddit('https://www.reddit.com/r/a/top/.rss', fake, 0)).rejects.toThrow(/429/)
+    await expect(fetchReddit('https://www.reddit.com/r/b/top/.rss', fake, 0)).rejects.toThrow(/slow down/)
+    expect(calls).toHaveLength(1)
+    resetRedditPause()
+  })
+  it('reads WWE events from infoboxes', async () => {
+    const { parseWweInfoboxes } = await import('../src/wiki')
+    const ev = parseWweInfoboxes([
+      { title: 'Survivor Series: WarGames (2026)', text: "{{Infobox wrestling event\n| name = Survivor Series: WarGames\n| promotion = [[WWE]]\n| brand = [[WWE Raw|Raw]]\n| date = {{start date|2026|11|28}}\n| venue = [[Sample Arena]]\n| city = [[San Diego]], California\n}}" },
+      { title: 'AEW Full Gear (2026)', text: "{{Infobox wrestling event\n| name = Full Gear\n| promotion = [[All Elite Wrestling]]\n| date = November 22, 2026\n}}" },
+      { title: 'Saturday Night\'s Main Event XLII', text: "{{Infobox wrestling event\n| promotion = WWE\n| date = December 13, 2026\n| venue = Sample Center\n| city = Sample City\n}}" }
+    ])
+    expect(ev.map((e) => e.name)).toEqual(['Survivor Series: WarGames', "Saturday Night's Main Event XLII"])
+    expect(new Date(ev[0].day).getMonth()).toBe(10)
+    expect(ev[0].venue).toBe('Sample Arena')
+  })
+})

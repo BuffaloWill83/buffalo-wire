@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
 import { statSync } from 'node:fs'
 import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
@@ -975,13 +975,38 @@ export class Service {
     }
     const c = this.wweCache
     if (c && !force && Date.now() - c.at < 3 * 3_600_000) return { events: c.events, error: null, illustrative: false }
+    let error: string | null = null
+    let events: WweEvent[] = []
     try {
-      const events = await fetchWweEvents(USER_AGENT)
-      this.wweCache = { at: Date.now(), events }
-      return { events, error: null, illustrative: false }
+      events = await fetchWweEvents(USER_AGENT)
     } catch (e) {
-      return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
+      error = e instanceof Error ? e.message : String(e)
     }
+    // wwe.com can come back empty when its page layout changes: fall back to Wikipedia's event articles.
+    if (!events.length) {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      const wiki = (await this.wweWiki().catch(() => [] as WweWikiEvent[])).filter((e) => e.day >= today.getTime())
+      events = wiki.map((e) => ({
+        id: 'wiki-' + e.page, name: e.name, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(e.page.replace(/ /g, '_'))}`,
+        date: new Date(e.day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', ''),
+        time: null, city: e.city || null, venue: e.venue || null, day: e.day, tv: wweTv(e.name)
+      }))
+      if (events.length) error = null
+    }
+    if (!events.length && error) return { events: c?.events ?? [], error, illustrative: false }
+    this.wweCache = { at: Date.now(), events }
+    return { events, error: null, illustrative: false }
+  }
+
+  private wweWikiCache: { at: number; events: WweWikiEvent[] } | null = null
+  /** WWE event articles on Wikipedia (cached 6 hours); backs up wwe.com and the supercards list. */
+  private async wweWiki(): Promise<WweWikiEvent[]> {
+    const c = this.wweWikiCache
+    if (c && Date.now() - c.at < 6 * 3_600_000) return c.events
+    const events = await fetchWweWikiEvents()
+    this.wweWikiCache = { at: Date.now(), events }
+    return events
   }
 
   private boxCache: { at: number; events: FightEvent[] } | null = null
@@ -1044,13 +1069,22 @@ export class Service {
     }
     const c = this.wwePastCache
     if (c && !force && Date.now() - c.at < 6 * 3_600_000) return { events: c.events, error: null, illustrative: false }
+    let error: string | null = null
+    let events: WwePastEvent[] = []
     try {
-      const events = await fetchWwePastEvents()
-      this.wwePastCache = { at: Date.now(), events }
-      return { events, error: null, illustrative: false }
+      events = await fetchWwePastEvents()
     } catch (e) {
-      return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
+      error = e instanceof Error ? e.message : String(e)
     }
+    if (!events.length) {
+      const now = Date.now()
+      const wiki = await this.wweWiki().catch(() => [] as WweWikiEvent[])
+      events = wiki.filter((e) => e.day <= now && now - e.day <= 75 * 86_400_000).sort((a, b) => b.day - a.day)
+      if (events.length) error = null
+    }
+    if (!events.length && error) return { events: c?.events ?? [], error, illustrative: false }
+    this.wwePastCache = { at: Date.now(), events }
+    return { events, error: null, illustrative: false }
   }
 
   /** Match results for one WWE event article. Only called after "Show results". */
@@ -1170,7 +1204,9 @@ export class Service {
     const probe = async (group: string, name: string, fn: () => Promise<string>): Promise<LiveCheck> => {
       const start = Date.now()
       try {
-        return { group, name, ok: true, ms: Date.now() - start, detail: await fn() }
+        const detail = await fn()
+        // A source that answers but returns nothing usable counts as a problem.
+        return { group, name, ok: !/^0 (?!ms)/.test(detail), ms: Date.now() - start, detail }
       } catch (e) {
         return { group, name, ok: false, ms: Date.now() - start, detail: e instanceof Error ? e.message : String(e) }
       }
@@ -1204,6 +1240,11 @@ export class Service {
       probe('Fights', 'ESPN boxing schedule', async () => `${(await fetchBoxingSchedule(USER_AGENT)).length} cards`),
       probe('Fights', 'wwe.com events', async () => `${(await fetchWweEvents(USER_AGENT)).length} upcoming events`),
       probe('Fights', 'Wikipedia WWE results list', async () => `${(await fetchWwePastEvents()).length} events in the last 75 days`),
+      probe('Fights', 'Wikipedia WWE event articles', async () => {
+        const ev = await fetchWweWikiEvents()
+        const now = Date.now()
+        return `${ev.filter((e) => e.day > now).length} upcoming, ${ev.filter((e) => e.day <= now && now - e.day < 75 * 86_400_000).length} in the last 75 days`
+      }),
       probe('Fights', 'Wikipedia Power Slap events', async () => `${(await fetchPowerSlapEvents()).length} events`),
       probe('Racing', 'ESPN NASCAR', async () => `${(await fetchRaces(RACE_SERIES[0])).length} races`),
       probe('Weather', 'National Weather Service', async () => {

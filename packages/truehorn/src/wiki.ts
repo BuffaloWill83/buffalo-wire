@@ -141,9 +141,14 @@ export function parseWweSupercards(wikitext: string, now = Date.now(), backDays 
   for (const rows of wikiTables(wikitext)) {
     for (const r of rows) {
       if (r.length < 4) continue
-      const day = parseDay(r[0])
-      if (day == null || day > now || now - day > backDays * 86400_000) continue
-      out.push({ name: plain(r[1]), day, venue: plain(r[2]), city: plain(r[3]), page: linkTarget(r[1]) })
+      // The date is usually the first cell, but some tables lead with a number or the event.
+      const di = [0, 1, 2].find((i) => /\d{4}/.test(r[i] ?? '') && infoboxDate(r[i]) != null)
+      if (di == null) continue
+      const day = infoboxDate(r[di])!
+      if (day > now || now - day > backDays * 86400_000) continue
+      const ei = di === 0 ? 1 : di - 1
+      const rest = r.slice(Math.max(di, ei) + 1)
+      out.push({ name: plain(r[ei]), day, venue: plain(rest[0] ?? ''), city: plain(rest[1] ?? ''), page: linkTarget(r[ei]) })
     }
   }
   return out.filter((e) => e.name).sort((a, b) => b.day - a.day)
@@ -191,4 +196,60 @@ export async function fetchWwePastEvents(fetchFn: typeof fetch = fetch, now = Da
 
 export async function fetchWweResults(page: string, fetchFn: typeof fetch = fetch): Promise<WweMatch[]> {
   return parseWweResults(await fetchWikitext(page, fetchFn))
+}
+
+// ---------------- WWE events from article infoboxes ----------------
+// Backup for both lists above: the newest Wikipedia articles that use {{Infobox wrestling event}}
+// and name WWE as the promotion. Each infobox gives the event's date, venue and city.
+
+export interface WweWikiEvent extends WwePastEvent {
+  page: string
+}
+
+/** One infobox field's raw value ("| date = ..."), up to the next field. */
+function infoField(text: string, name: string): string {
+  const m = text.match(new RegExp(`\\|\\s*${name}\\s*=([^\\n]*)`, 'i'))
+  return m ? m[1].trim() : ''
+}
+
+/** Date from an infobox value: {{start date|2026|1|31}}, "January 31, 2026" or "31 January 2026". */
+export function infoboxDate(value: string): number | null {
+  const tpl = value.match(/\{\{\s*(?:start[ _]date|start[ _]date[ _]and[ _]age|dts|date)\s*\|\s*(\d{4})\s*\|\s*(\d{1,2}|[A-Za-z]+)\s*\|\s*(\d{1,2})/i)
+  if (tpl) {
+    const month = /^\d+$/.test(tpl[2]) ? Number(tpl[2]) - 1 : new Date(`${tpl[2]} 1, 2000`).getMonth()
+    const t = new Date(Number(tpl[1]), month, Number(tpl[3])).getTime()
+    return Number.isFinite(t) ? t : null
+  }
+  return parseDay(value)
+}
+
+/** Events from page wikitexts (title -> text) that have a WWE wrestling-event infobox. */
+export function parseWweInfoboxes(pages: { title: string; text: string }[]): WweWikiEvent[] {
+  const out: WweWikiEvent[] = []
+  for (const p of pages) {
+    const at = p.text.search(/\{\{\s*Infobox[ _]wrestling[ _]event/i)
+    if (at < 0) continue
+    const box = p.text.slice(at, at + 6000)
+    if (!/\bWWE\b/.test(plain(infoField(box, 'promotion')))) continue
+    const day = infoboxDate(infoField(box, 'date'))
+    if (day == null) continue
+    const name = plain(infoField(box, 'name')) || p.title.replace(/\s*\(\d{4}\)$/, '')
+    out.push({ name, day, venue: plain(infoField(box, 'venue')), city: plain(infoField(box, 'city')), page: p.title })
+  }
+  const seen = new Set<string>()
+  return out.filter((e) => !seen.has(e.page) && seen.add(e.page)).sort((a, b) => a.day - b.day)
+}
+
+/** The newest WWE event articles on Wikipedia, read from their infoboxes. */
+export async function fetchWweWikiEvents(fetchFn: typeof fetch = fetch): Promise<WweWikiEvent[]> {
+  const q = new URLSearchParams({
+    action: 'query', format: 'json', formatversion: '2', origin: '*',
+    generator: 'search', gsrsearch: 'hastemplate:"Infobox wrestling event" WWE', gsrsort: 'create_timestamp_desc', gsrlimit: '40', gsrnamespace: '0',
+    prop: 'revisions', rvprop: 'content', rvslots: 'main'
+  })
+  const res = await fetchFn(`${API}?${q}`, { headers: { 'User-Agent': ART_UA, Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`HTTP ${res.status} for Wikipedia search`)
+  const j = (await res.json()) as { query?: { pages?: { title: string; revisions?: { slots?: { main?: { content?: string } } }[] }[] } }
+  const pages = (j.query?.pages ?? []).map((p) => ({ title: p.title, text: p.revisions?.[0]?.slots?.main?.content ?? '' }))
+  return parseWweInfoboxes(pages)
 }

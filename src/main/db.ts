@@ -2,7 +2,7 @@
 // Articles are full-text indexed with FTS5; search ranks with BM25.
 
 import { DatabaseSync } from 'node:sqlite'
-import { CATEGORIES, DEFAULT_SOURCES, SOURCES_VERSION, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
+import { CATEGORIES, DEFAULT_SOURCES, SOURCES_VERSION, SOURCE_FIXES, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
 
 export interface Project {
   id: string
@@ -297,6 +297,8 @@ export class Db implements TruehornStore {
       DEFAULT_SOURCES.forEach((s, i) => !have.has(s.id) && this.upsertSource(s, i))
     }
     this.setMeta('sourcesVersion', String(SOURCES_VERSION))
+    const fix = this.db.prepare('UPDATE sources SET feed_url = ?, fail_count = 0, last_error = NULL WHERE id = ? AND feed_url = ?')
+    for (const f of SOURCE_FIXES) fix.run(f.to, f.id, f.from)
     // v2 seeds add Will's projects; existing ones (or ones the user removed earlier) are not re-added.
     const seeded = this.getMeta('projectsSeeded')
     if (seeded !== '2') {

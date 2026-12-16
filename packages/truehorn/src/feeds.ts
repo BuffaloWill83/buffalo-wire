@@ -43,8 +43,21 @@ export async function fetchText(url: string, timeoutMs = 20000): Promise<string>
   return await res.text()
 }
 
+/** Escape bare "&" (common in feed URLs like ?a=1&b=2) so strict XML parsing doesn't fail. */
+export function sanitizeXml(xml: string): string {
+  return xml.replace(/&(?!(?:[a-z][a-z0-9]{1,31}|#\d{1,7}|#x[0-9a-f]{1,6});)/gi, '&amp;')
+}
+
 export async function parseFeed(xml: string, source: Source): Promise<FeedItem[]> {
-  const feed = await parser.parseString(xml)
+  let feed: Awaited<ReturnType<typeof parser.parseString>>
+  try {
+    feed = await parser.parseString(xml)
+  } catch (e) {
+    const fixed = sanitizeXml(xml)
+    if (fixed === xml) throw e
+    feed = await parser.parseString(fixed)
+  }
+  const singleSiteGoogle = /news\.google\.com\/rss\/search\?[^#]*site(?::|%3A)/i.test(source.feedUrl)
   return (feed.items ?? [])
     .filter((it) => it.link && it.title)
     .map((it) => {
@@ -54,7 +67,8 @@ export async function parseFeed(xml: string, source: Source): Promise<FeedItem[]
       return {
         sourceId: source.id,
         url: canonicalUrl(it.link!),
-        title: stripHtml(it.title!),
+        // Google News "site:" searches end every headline with " - Outlet"; the source already names it.
+        title: singleSiteGoogle ? stripHtml(it.title!).replace(/\s+-\s+[^-]{2,60}$/, '') : stripHtml(it.title!),
         description: stripHtml(((it as unknown as Record<string, string | undefined>)['content:encoded']) ?? it.content ?? it.contentSnippet ?? it.summary ?? ''),
         publishedAt: Number.isFinite(t) ? t : null,
         categories: cats,
@@ -65,7 +79,52 @@ export async function parseFeed(xml: string, source: Source): Promise<FeedItem[]
 }
 
 export async function fetchFeed(source: Source): Promise<FeedItem[]> {
+  if (/(^|\.)reddit\.com$/i.test(hostOf(source.feedUrl))) return parseFeed(await fetchReddit(source.feedUrl), source)
   return parseFeed(await fetchText(source.feedUrl), source)
+}
+
+const hostOf = (u: string) => {
+  try {
+    return new URL(u).hostname
+  } catch {
+    return ''
+  }
+}
+
+// Reddit rate-limits hard (HTTP 429) when several feeds are asked for at once or the client looks
+// like a browser. Its API rules ask for a descriptive User-Agent, so Reddit feeds are fetched one at a
+// time, a few seconds apart, and after a 429 Reddit is left alone until its Retry-After (or 30 min).
+export const REDDIT_UA = 'windows:buffalo-wire:0.8 (personal RSS reader)'
+let redditQueue: Promise<unknown> = Promise.resolve()
+let redditPausedUntil = 0
+const REDDIT_GAP_MS = 3000
+
+export function fetchReddit(url: string, fetchFn: typeof fetch = fetch, gapMs = REDDIT_GAP_MS): Promise<string> {
+  const job = redditQueue.then(async () => {
+    if (Date.now() < redditPausedUntil) throw new Error(`Reddit asked Buffalo Wire to slow down; trying again after ${new Date(redditPausedUntil).toLocaleTimeString()}`)
+    try {
+      let res = await fetchFn(url, { headers: { 'User-Agent': REDDIT_UA, Accept: 'application/atom+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.5' }, redirect: 'follow', signal: AbortSignal.timeout(20000) })
+      // www.reddit.com sometimes refuses scripts that old.reddit.com still serves.
+      if ((res.status === 403 || res.status === 404) && /\/\/www\.reddit\.com\//.test(url)) {
+        res = await fetchFn(url.replace('//www.reddit.com/', '//old.reddit.com/'), { headers: { 'User-Agent': REDDIT_UA }, redirect: 'follow', signal: AbortSignal.timeout(20000) })
+      }
+      if (res.status === 429) {
+        const wait = Number(res.headers.get('retry-after'))
+        redditPausedUntil = Date.now() + (Number.isFinite(wait) && wait > 0 ? Math.min(wait, 6 * 3600) * 1000 : 30 * 60_000)
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
+      return await res.text()
+    } finally {
+      await new Promise((r) => setTimeout(r, gapMs))
+    }
+  })
+  redditQueue = job.catch(() => undefined)
+  return job
+}
+
+/** For tests. */
+export function resetRedditPause(): void {
+  redditPausedUntil = 0
 }
 
 function absolutize(u: string | undefined, base: string): string | undefined {
