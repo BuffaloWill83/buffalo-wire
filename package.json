@@ -1,7 +1,7 @@
 {
   "name": "buffalo-wire",
   "productName": "Buffalo Wire",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Personal, facts-first news reader. Pulls RSS, extracts articles, filters opinion, summarizes, and cross-checks facts across outlets.",
   "main": "./out/main/index.js",
   "private": true,
@@ -81,8 +81,9 @@
     ],
     "publish": [
       {
-        "provider": "generic",
-        "url": "https://example.invalid/buffalo-wire/"
+        "provider": "github",
+        "owner": "BuffaloWill83",
+        "repo": "buffalo-wire-releases"
       }
     ]
   },

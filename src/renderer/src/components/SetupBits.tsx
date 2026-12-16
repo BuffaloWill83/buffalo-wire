@@ -125,11 +125,11 @@ export function UpdatePanel({ s, setS, packaged }: { s: Settings; setS: (s: Sett
     <div className="panel">
       <div className="panel-title"><Icon name="refresh" size={16} /> Updates</div>
       <p className="muted panel-intro">
-        Point this at a GitHub repository's public releases (<code>github:owner/repo</code>) or a web folder that holds <code>latest.yml</code> and the installer.
+        Leave this blank to get updates from the official Buffalo Wire releases on GitHub. You can also point it at another repository (<code>github:owner/repo</code>) or a web folder that holds <code>latest.yml</code> and the installer.
         Buffalo Wire checks at startup and every 6 hours, downloads new versions in the background and installs them when you restart.
       </p>
       <Row label="Update address" hint={packaged ? undefined : 'Updates only work in the installed app.'}>
-        <input className="wide-input" placeholder="github:owner/repo  or  https://example.com/buffalo-wire/" value={s.updateUrl} onChange={(e) => setS({ ...s, updateUrl: e.target.value.trim() })} />
+        <input className="wide-input" placeholder="Blank = official Buffalo Wire releases (github:BuffaloWill83/buffalo-wire-releases)" value={s.updateUrl} onChange={(e) => setS({ ...s, updateUrl: e.target.value.trim() })} />
       </Row>
       <Row label="Check now">
         <div className="row">

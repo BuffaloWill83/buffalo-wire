@@ -148,7 +148,7 @@ function startTicker(): void {
     }
     if (n % 30 === 0) notify(await service.checkDeals().catch(() => []))
     notify(await service.scoreAlerts().catch(() => []))
-    if (n % 360 === 0 && s.updateUrl) checkForUpdates(s.updateUrl, (u) => send('update', u))
+    if (n % 360 === 0) checkForUpdates(s.updateUrl, (u) => send('update', u))
     if (n % 15 === 0 && s.weather.enabled) {
       const w = await service.weather(true).catch(() => null)
       send('weather', w)
@@ -476,7 +476,7 @@ function startApp(): void {
   schedule()
   startTicker()
   applyLoginItem(db.getSettings().startWithWindows)
-  if (db.getSettings().updateUrl) setTimeout(() => checkForUpdates(db.getSettings().updateUrl, (u) => send('update', u)), 20_000)
+  setTimeout(() => checkForUpdates(db.getSettings().updateUrl, (u) => send('update', u)), 20_000)
   // Dev aid: BW_SCREENSHOT=file.png captures the window after startup and quits.
   if (process.env.BW_SCREENSHOT) {
     setTimeout(async () => {

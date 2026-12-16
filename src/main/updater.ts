@@ -6,9 +6,13 @@ import { autoUpdater } from 'electron-updater'
 
 export type UpdateState = { state: 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error' | 'unsupported'; message: string; version?: string; fraction?: number }
 
+// Used when Settings > Updates is left blank.
+export const DEFAULT_UPDATE_URL = 'github:BuffaloWill83/buffalo-wire-releases'
+
 let wired = false
 
-export function checkForUpdates(url: string, report: (s: UpdateState) => void): void {
+export function checkForUpdates(setting: string, report: (s: UpdateState) => void): void {
+  const url = setting.trim() || DEFAULT_UPDATE_URL
   if (!app.isPackaged) return report({ state: 'unsupported', message: 'Updates work in the installed app, not when running from source.' })
   const gh = url.trim().match(/^(?:github:|https?:\/\/github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i)
   if (!gh && !/^https?:\/\//i.test(url)) return report({ state: 'unsupported', message: 'Add an update address in Settings to turn on updates.' })
