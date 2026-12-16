@@ -90,7 +90,8 @@ export async function wikiPerson(name: string, sport: string, fetchFn: typeof fe
   const term = `${clean} ${PERSON_CONTEXT[sport] ?? ''}`.trim()
   const q = await get(`${WIKI}?action=query&format=json&generator=search&gsrlimit=4&gsrsearch=${encodeURIComponent(term)}&prop=pageimages&piprop=thumbnail&pithumbsize=200`, fetchFn)
   const pages = (Object.values(q?.query?.pages ?? {}) as J[]).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-  const hit = pages.find((p) => typeof p.title === 'string' && !/disambiguation|list of/i.test(p.title) && p.title.toLowerCase().includes(surname) && p.thumbnail?.source)
+  const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const hit = pages.find((p) => typeof p.title === 'string' && !/disambiguation|list of/i.test(p.title) && fold(p.title).includes(fold(surname)) && p.thumbnail?.source)
   return hit ? String(hit.thumbnail.source) : null
 }
 

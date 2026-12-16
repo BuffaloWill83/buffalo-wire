@@ -296,7 +296,7 @@ interface Bw {
   deleteRumor(id: string): Promise<void>
   opportunities(): Promise<Opportunity[]>
   center(id: CenterId): Promise<CenterData>
-  scores(force?: boolean, only?: string[]): Promise<ScoreBoard[]>
+  scores(force?: boolean, only?: string[], window?: 'upcoming' | 'results'): Promise<ScoreBoard[]>
   sportLogos(): Promise<Record<string, { logo: string | null; dark: string | null }>>
   art(kind: 'person' | 'team' | 'channel', name: string, sport?: string): Promise<string | null>
   races(id: string, force?: boolean): Promise<{ events: RaceEvent[]; error: string | null; illustrative: boolean }>

@@ -353,7 +353,7 @@ function startApp(): void {
   handle('deleteRumor', (id: string) => db.deleteRumor(id))
   handle('opportunities', () => service.opportunities())
   handle('center', (id: string) => service.center(id as never))
-  handle('scores', (force?: boolean, only?: string[]) => service.scores(!!force, only))
+  handle('scores', (force?: boolean, only?: string[], window?: 'upcoming' | 'results') => service.scores(!!force, only, window))
   handle('races', (id: string, force?: boolean) => service.races(id, !!force))
   handle('sportLogos', () => service.sportLogos())
   handle('art', (kind: 'person' | 'team' | 'channel', name: string, sport?: string) => service.art(kind, String(name), String(sport ?? '')))

@@ -97,7 +97,7 @@ export function Scores({ only, startTab = 'scores', show, followOnly }: { only?:
   const [sErr, setSErr] = useState<string | null>(null)
   const [favorites, setFavorites] = useState<string[]>([])
   useEffect(() => void bw().settings().then((x) => setFavorites(x.sports.teams)), [])
-  const load = (force = false) => void bw().scores(force, only ? [only] : undefined).then((b) => {
+  const load = (force = false) => void bw().scores(force, only ? [only] : undefined, only ? show : undefined).then((b) => {
     setBoards(b)
     setLeague((l) => l ?? b.find((x) => x.games.length)?.league ?? b[0]?.league ?? null)
   })
@@ -111,7 +111,7 @@ export function Scores({ only, startTab = 'scores', show, followOnly }: { only?:
 
   const raw = boards?.find((b) => b.league === league)
   const fav = (g: Game) => favorites.some((f) => [g.home.name, g.away.name, g.home.abbr, g.away.abbr, g.home.location ?? ''].some((n) => n && n.toLowerCase().includes(f.toLowerCase())))
-  const board = raw && { ...raw, games: raw.games.filter((g) => (!show || (show === 'upcoming' ? g.state === 'pre' : g.state !== 'pre')) && (!followOnly || fav(g))) }
+  const board = raw && { ...raw, games: raw.games.filter((g) => (!show || (show === 'upcoming' ? g.state === 'pre' : g.state !== 'pre')) && (!followOnly || fav(g))).sort((a, b) => (show === 'results' && a.state === 'post' && b.state === 'post' ? b.start - a.start : 0)) }
   return (
     <section className="scores">
       <div className="scores-head">
@@ -128,7 +128,7 @@ export function Scores({ only, startTab = 'scores', show, followOnly }: { only?:
       {board?.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up teams and scores for demo mode. Real scores load from ESPN when online.</div>}
       {!boards ? <Skeleton lines={2} /> : tab === 'scores' ? (
         board?.error ? <InlineError title={`${board.name} scores are unavailable right now`} detail={board.error} onRetry={() => load(true)} /> : !board || board.games.length === 0 ? (
-          <p className="muted small-text">{followOnly ? `No games this week for the ${board?.name ?? ''} teams you follow.` : show === 'upcoming' ? `No upcoming ${board?.name ?? ''} games this week.` : show === 'results' ? `No ${board?.name ?? ''} results yet this week.` : `No ${board?.name ?? ''} games today or this week.`}</p>
+          <p className="muted small-text">{followOnly ? `No games this week for the ${board?.name ?? ''} teams you follow.` : show === 'upcoming' ? `No ${board?.name ?? ''} games scheduled in the next 10 days.` : show === 'results' ? `No ${board?.name ?? ''} results in the last week.` : `No ${board?.name ?? ''} games today or this week.`}</p>
         ) : (
           <div className="score-grid">{board.games.map((g) => <ScoreCard key={g.id} g={g} favorites={favorites} />)}</div>
         )
@@ -173,7 +173,7 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
     <div className={'score-card ' + g.state} style={{ ['--away' as string]: accent(g.away), ['--home' as string]: accent(g.home) }}>
       <div className="score-accent" />
       <div className="score-status">
-        {g.state === 'in' ? <span className="live-tag"><i /> {g.detail}</span> : <span className="meta-text">{g.state === 'pre' ? new Date(g.start).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : g.detail}</span>}
+        {g.state === 'in' ? <span className="live-tag"><i /> {g.detail}</span> : <span className="meta-text">{g.state === 'pre' ? new Date(g.start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : g.detail}</span>}
         <TvList names={g.tv?.length ? g.tv : g.broadcast ? g.broadcast.split(/,\s*/) : null} />
       </div>
       {(football || g.away.logo || g.home.logo) && (

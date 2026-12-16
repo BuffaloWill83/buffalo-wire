@@ -945,7 +945,7 @@ export class Service {
     }
   }
 
-  async scores(force = false, only?: string[]): Promise<ScoreBoard[]> {
+  async scores(force = false, only?: string[], window?: 'upcoming' | 'results'): Promise<ScoreBoard[]> {
     const { teams } = this.db.getSettings().sports
     const leagues = only?.length ? only : this.db.getSettings().sports.leagues
     const fav = teams.map((t) => t.toLowerCase())
@@ -953,12 +953,13 @@ export class Service {
     const boards = await Promise.all(
       LEAGUES.filter((l) => leagues.includes(l.id)).map(async (l): Promise<ScoreBoard> => {
         if (this.demoItems) return { league: l.id, name: l.name, games: demoGames(l.id), error: null, illustrative: true }
-        const c = this.scoreCache.get(l.id)
-        if (c && !force && Date.now() - c.at < 2 * 60_000) return c.board
+        const key = l.id + (window ? ':' + window : '')
+        const c = this.scoreCache.get(key)
+        if (c && !force && Date.now() - c.at < (window === 'upcoming' ? 10 : 2) * 60_000) return c.board
         try {
-          const games = await fetchScoreboard(l)
+          const games = await fetchScoreboard(l, fetch, window)
           const board = { league: l.id, name: l.name, games, error: null, illustrative: false }
-          this.scoreCache.set(l.id, { at: Date.now(), board })
+          this.scoreCache.set(key, { at: Date.now(), board })
           return board
         } catch (e) {
           return { league: l.id, name: l.name, games: [], error: e instanceof Error ? e.message : String(e), illustrative: false }

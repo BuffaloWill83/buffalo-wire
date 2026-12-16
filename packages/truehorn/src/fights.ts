@@ -62,7 +62,7 @@ type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explic
 export function athletePhoto(c: J | undefined, sport: string): string | null {
   const href = c?.athlete?.headshot?.href ?? c?.athlete?.headshot
   if (typeof href === 'string' && /^https:\/\//.test(href)) return href
-  const id = c?.athlete?.id
+  const id = c?.athlete?.id ?? c?.id
   return id != null && /^\d+$/.test(String(id)) ? `https://a.espncdn.com/i/headshots/${sport}/players/full/${id}.png` : null
 }
 

@@ -118,7 +118,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
       {(tab === 'upcoming' || tab === 'results') && (sport.kind === 'team' || sport.kind === 'all') && <Scores key={sport.id + tab} only={sport.league} show={tab} />}
       {tab === 'standings' && sport.kind === 'team' && <Scores key={sport.id + 's'} only={sport.league} startTab="standings" />}
       {(tab === 'upcoming' || tab === 'results') && sport.kind === 'race' && <Races key={sport.id + tab} series={sport.id} mode={tab} follows={follows.map((f) => f.name)} />}
-      {sport.kind === 'fight' && (tab === 'upcoming' || tab === 'results') && <Fights key={sport.id + tab} sport={sport} mode={tab} open={open} news={mine} />}
+      {sport.kind === 'fight' && (tab === 'upcoming' || tab === 'results') && <Fights key={sport.id + tab} sport={sport} mode={tab} open={open} news={mine} logos={logos} />}
       {tab === 'following' && (
         <div className="sport-follow">
           {sport.kind !== 'all' && <FollowBox what={followWhat} onAdd={addFollow} />}
@@ -193,19 +193,20 @@ function Races({ series, mode, follows }: { series: string; mode: 'upcoming' | '
 
 const PREVIEW = /\b(preview|card|lineup|set for|announced|booked|tonight|this weekend|Saturday|Sunday|Friday|PPV|pay-per-view|Premium Live Event|how to watch|start time|odds|tickets|press conference|weigh-ins?|face[- ]off)\b/i
 
-function Fights({ sport, mode, open, news }: { sport: Sport; mode: 'upcoming' | 'results'; open: (s: StoryCard) => void; news: StoryCard[] }) {
+function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcoming' | 'results'; open: (s: StoryCard) => void; news: StoryCard[]; logos: ReturnType<typeof useSportLogos> }) {
   const [d, setD] = useState<FightsData | null>(null)
   const [reveal, setReveal] = useState(false)
   useEffect(() => void bw().fights().then(setD), [])
   if (!d) return <Skeleton lines={3} />
-  const events = d.events.filter((e) => !sport.org || e.org === sport.org)
+  // ESPN only has MMA cards (UFC, PFL). WWE, boxing and Power Slap have no free schedule feed, so they get news only.
+  const events = sport.org ? d.events.filter((e) => e.org === sport.org || (sport.org === 'ufc' && e.org === 'pfl')).sort((a, b) => a.start - b.start) : []
   if (mode === 'upcoming') {
     const up = events.filter((e) => e.state !== 'post')
     const previews = news.filter((s) => PREVIEW.test(s.title)).slice(0, 15)
     return (
       <>
-        {up.length > 0 && <div className="fight-grid">{up.map((e) => <Card key={e.id} e={e} showWinners={false} sport={sport.id} />)}</div>}
-        {previews.length > 0 && <><h2 className="wx-h">Upcoming events in the news</h2><ul className="fight-news">{previews.map((s) => <li key={s.id}><button className="link-btn" onClick={() => open(s)}>{s.title}</button> <span className="meta-text">{s.sourceNames[0]} · {ago(s.lastUpdated)}</span></li>)}</ul></>}
+        {up.length > 0 && <div className="fight-grid">{up.map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div>}
+        {previews.length > 0 && <><h2 className="wx-h">Upcoming events in the news</h2><div className="grid-3 fill">{previews.map((s) => <Tile key={s.id} s={s} onOpen={open} plate={plate(s, logos)} />)}</div></>}
         {!up.length && !previews.length && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
       </>
     )
@@ -222,14 +223,15 @@ function Fights({ sport, mode, open, news }: { sport: Sport; mode: 'upcoming' | 
   return (
     <>
       {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up fighters and results for demo mode.</div>}
-      {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners sport={sport.id} />)}</div>}
+      {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners />)}</div>}
       {res.length > 0 && <ul className="fight-news">{res.map((s) => <li key={s.id}><button className="link-btn" onClick={() => open(s)}>{s.title}</button> <span className="meta-text">{s.sourceNames[0]} · {ago(s.lastUpdated)}</span></li>)}</ul>}
       {!past.length && !res.length && <p className="muted small-text">No {sport.label} results yet.</p>}
     </>
   )
 }
 
-function Card({ e, showWinners, sport }: { e: FightEvent; showWinners: boolean; sport: string }) {
+function Card({ e, showWinners }: { e: FightEvent; showWinners: boolean }) {
+  const sport = 'ufc' // MMA fighters: ESPN headshot, then Wikipedia as a mixed martial artist
   return (
     <div className="fight-card">
       <div className="fight-org">{e.org.toUpperCase()}{e.state === 'in' && <span className="live-dot">live</span>}</div>

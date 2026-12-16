@@ -175,10 +175,27 @@ export function parseStandings(json: unknown): StandingGroup[] {
 
 const base = 'https://site.api.espn.com/apis'
 
-export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fetch): Promise<Game[]> {
-  const r = await fetchFn(`${base}/site/v2/sports/${league.path}/scoreboard`, { signal: AbortSignal.timeout(15000) })
-  if (!r.ok) throw new Error(`Scores unavailable (HTTP ${r.status})`)
-  return parseScoreboard(await r.json(), league.id)
+const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}` }
+
+/**
+ * Games for a league. With no window: ESPN's default board (today, or the current week for
+ * football, which ESPN keeps on the finished week until midweek). With a window: the next
+ * 10 days (upcoming) or the last 8 days (results), merged with the default board for live games.
+ */
+export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fetch, window?: 'upcoming' | 'results', now = Date.now()): Promise<Game[]> {
+  const get = async (q: string) => {
+    const r = await fetchFn(`${base}/site/v2/sports/${league.path}/scoreboard${q}`, { signal: AbortSignal.timeout(15000) })
+    if (!r.ok) throw new Error(`Scores unavailable (HTTP ${r.status})`)
+    return parseScoreboard(await r.json(), league.id)
+  }
+  if (!window) return get('')
+  const D = 86_400_000
+  const range = window === 'upcoming' ? `${ymd(now)}-${ymd(now + 10 * D)}` : `${ymd(now - 8 * D)}-${ymd(now)}`
+  const [ranged, plain] = await Promise.allSettled([get(`?dates=${range}&limit=300`), get('')])
+  const seen = new Map<string, Game>()
+  for (const r of [plain, ranged]) if (r.status === 'fulfilled') for (const g of r.value) seen.set(g.id, g)
+  if (!seen.size && ranged.status === 'rejected' && plain.status === 'rejected') throw ranged.reason
+  return [...seen.values()]
 }
 
 export async function fetchStandings(league: League, fetchFn: typeof fetch = fetch): Promise<StandingGroup[]> {

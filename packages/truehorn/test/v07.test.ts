@@ -76,3 +76,17 @@ describe('sports art helpers', () => {
     expect(matchTeam(teams, 'IND')?.logo).toBe('colts.png')
   })
 })
+
+import { wikiPerson } from '../src/art'
+import { athletePhoto } from '../src/fights'
+describe('people photos', () => {
+  it('finds a Wikipedia photo by surname, ignoring accents, and skips strangers', async () => {
+    const pages = { query: { pages: { 1: { index: 1, title: 'Some Other Person', thumbnail: { source: 'x.jpg' } }, 2: { index: 2, title: 'Yair Rodríguez', thumbnail: { source: 'yair.jpg' } } } } }
+    const fake = (async () => new Response(JSON.stringify(pages))) as unknown as typeof fetch
+    expect(await wikiPerson('Yair Rodriguez', 'ufc', fake)).toBe('yair.jpg')
+    expect(await wikiPerson('Nobody Here', 'ufc', fake)).toBeNull()
+  })
+  it('builds ESPN headshots from the competitor id when the athlete has none', () => {
+    expect(athletePhoto({ id: '4350812', athlete: { displayName: 'A B' } }, 'mma')).toBe('https://a.espncdn.com/i/headshots/mma/players/full/4350812.png')
+  })
+})

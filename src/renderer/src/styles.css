@@ -1279,7 +1279,7 @@ input[type='number'] { width: 80px; }
 .follow-chip { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; }
 .sport-picker.one-line .sport-chip { gap: 5px; padding: 0 10px; }
 .fight-grid + .wx-h { margin-top: 22px; }
-.bouts .bout-note { text-align: left; padding-left: 0; }
+.bouts .bout-note { text-align: center; }
 .sport-picker.one-line { scrollbar-width: none; gap: 0; }
 .sport-picker.one-line::-webkit-scrollbar { display: none; }
 .sport-picker.one-line .sport-group { gap: 4px; }
