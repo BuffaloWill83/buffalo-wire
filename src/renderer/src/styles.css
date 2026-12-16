@@ -1249,3 +1249,4 @@ input[type='number'] { width: 80px; }
 .fight-news { margin: 12px 0 0; padding-left: 18px; line-height: 1.75; font-size: 14px; }
 .fight-reveal { text-align: center; padding: 22px 0 8px; color: var(--text-2); }
 .live-dot { color: var(--live); font-size: 10px; }
+.fights-title { font-family: var(--font-headline); font-size: 22px; font-weight: 700; margin: 0; }

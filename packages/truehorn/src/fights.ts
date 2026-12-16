@@ -93,8 +93,28 @@ export function parseFightCard(json: unknown, org: string): FightEvent[] {
   return out
 }
 
-export async function fetchFightCard(org: FightOrg, fetchFn: typeof fetch = fetch): Promise<FightEvent[]> {
-  const r = await fetchFn(`https://site.api.espn.com/apis/site/v2/sports/${org.path}/scoreboard`, { signal: AbortSignal.timeout(15000) })
-  if (!r.ok) throw new Error(`${org.name} schedule unavailable (${r.status})`)
-  return parseFightCard(await r.json(), org.id)
+const ymd = (t: number) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '')
+
+/**
+ * The plain scoreboard only covers the current event week, so ask for a date range first
+ * (two weeks back for results, three months ahead for upcoming cards) and fall back to the plain one.
+ */
+export async function fetchFightCard(org: FightOrg, fetchFn: typeof fetch = fetch, now = Date.now()): Promise<FightEvent[]> {
+  const base = `https://site.api.espn.com/apis/site/v2/sports/${org.path}/scoreboard`
+  const get = async (url: string) => {
+    const r = await fetchFn(url, { signal: AbortSignal.timeout(15000) })
+    if (!r.ok) throw new Error(`${org.name} schedule unavailable (${r.status})`)
+    return parseFightCard(await r.json(), org.id)
+  }
+  const seen = new Map<string, FightEvent>()
+  let lastErr: unknown = null
+  for (const url of [`${base}?dates=${ymd(now - 14 * 86400_000)}-${ymd(now + 90 * 86400_000)}&limit=100`, base]) {
+    try {
+      for (const e of await get(url)) seen.set(e.id, e)
+    } catch (e) {
+      lastErr = e
+    }
+  }
+  if (!seen.size && lastErr) throw lastErr
+  return [...seen.values()]
 }

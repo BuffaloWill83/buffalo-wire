@@ -32,8 +32,8 @@ export function Center({ id, go, version }: { id: CenterId; go: Go; version: num
         {data && <p className="masthead-sub">{data.blurb}</p>}
       </header>
 
-      {id === 'sports' && <Scores />}
       {id === 'sports' && <FightSports go={go} />}
+      {id === 'sports' && <Scores />}
 
       {err ? <InlineError title="This center couldn't load" detail={err} /> : !data ? (
         <><Skeleton hero lines={3} /><div className="grid-3"><Skeleton /><Skeleton /><Skeleton /></div></>

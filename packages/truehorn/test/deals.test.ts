@@ -125,3 +125,15 @@ describe('fight sports spoilers', () => {
     expect(ev[0].bouts[0]).toMatchObject({ red: 'A One', blue: 'B Two', winner: null })
   })
 })
+
+import { fetchFightCard } from '../src/fights'
+describe('fetchFightCard', () => {
+  it('asks for a date range and merges with the plain scoreboard', async () => {
+    const urls: string[] = []
+    const ev = (id: string) => ({ events: [{ id, name: 'UFC ' + id, date: '2026-12-20T03:00Z', competitions: [] }] })
+    const f = (async (u: string) => (urls.push(u), { ok: true, json: async () => ev(u.includes('dates=') ? 'a' : 'b') })) as unknown as typeof fetch
+    const out = await fetchFightCard({ id: 'ufc', name: 'UFC', path: 'mma/ufc' }, f, Date.UTC(2026, 11, 16))
+    expect(urls[0]).toContain('dates=20261202-20270316')
+    expect(out.map((e) => e.id).sort()).toEqual(['a', 'b'])
+  })
+})

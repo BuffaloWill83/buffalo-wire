@@ -21,7 +21,7 @@ export function FightSports({ go }: { go: Go }) {
   return (
     <section className="fights">
       <div className="fights-head">
-        <h2 className="wx-h"><Icon name="sports" size={13} /> Fight sports · UFC, boxing, WWE</h2>
+        <h2 className="fights-title">UFC · Boxing · WWE</h2>
         {d?.illustrative && <span className="tag">illustrative</span>}
         <span className="grow" />
         <span className="meta-text"><Icon name="shield" size={12} /> Spoiler-free: results stay hidden until you open Results</span>
