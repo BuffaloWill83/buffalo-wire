@@ -337,6 +337,7 @@ function startApp(): void {
   handle('checkDeals', async () => { notify(await service.checkDeals(true)); return service.deals() })
   handle('tabs', () => service.tabs())
   handle('local', () => service.local())
+  handle('region', (w: 'us' | 'world') => service.region(w))
   handle('latest', () => service.latest())
   handle('radar', () => service.radar())
   handle('projects', () => db.listProjects())

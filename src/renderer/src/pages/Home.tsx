@@ -88,7 +88,7 @@ export function Home({ data, go, refreshing, lastRefresh, weather }: { data: Hom
                 </button>
               ))}
               <span className="grow" />
-              {(tab === 'local' || tab === 'following') && <button className="link-btn" onClick={() => go({ page: tab })}>Open {label[tab]} <Icon name="chevronRight" size={13} /></button>}
+              {tab !== 'foryou' && <button className="link-btn" onClick={() => go({ page: tab })}>Open {label[tab]} <Icon name="chevronRight" size={13} /></button>}
             </div>
             {items.length === 0 ? <p className="muted small-text tab-empty">{lists[tab].length ? 'Every story here is already shown above.' : empty[tab]}</p> : (
               <div className="grid-3 fill">

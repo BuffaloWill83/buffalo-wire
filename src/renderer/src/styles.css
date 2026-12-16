@@ -1210,3 +1210,26 @@ input[type='number'] { width: 80px; }
 .deal-compare p { margin: 10px 0 0; }
 .deal-sub { font-size: var(--text-xs); color: var(--text-3); }
 .local-manage { margin: -6px 0 18px; max-width: 760px; }
+
+/* Code Rain fills the whole window; panes go see-through so it shows behind everything. */
+.rain-full { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.shell.rain-on { position: relative; }
+.shell.rain-on > :not(.rain-full) { position: relative; z-index: 1; }
+.rain-full .code-rain.faint { opacity: 0.42; -webkit-mask-image: none; }
+[data-rain='subtle'] .rain-full .code-rain.faint { opacity: 0.24; }
+[data-rain='bold'] .rain-full .code-rain.faint { opacity: 0.62; }
+.rain-full.rain-reading .code-rain.faint { opacity: 0.2; }
+[data-rain='subtle'] .rain-full.rain-reading .code-rain.faint { opacity: 0.12; }
+[data-rain='bold'] .rain-full.rain-reading .code-rain.faint { opacity: 0.3; }
+.shell.rain-on .topbar, .shell.rain-on .sidebar, .shell.rain-on .intel, .shell.rain-on .content { background: rgba(2, 6, 3, 0.45) !important; }
+.shell.rain-on { --surface: rgba(7, 16, 10, 0.8); --surface-2: rgba(11, 23, 14, 0.84); --bg-elev: rgba(4, 9, 5, 0.72); --glass: rgba(8, 26, 14, 0.38); --glass-strong: rgba(4, 16, 8, 0.5); }
+.shell.rain-on .content-inner { background: transparent; }
+
+/* Lead cover: the card grows with its text so a long headline is never cut off in a small window. */
+.lead.cover { display: grid; }
+.lead.cover > * { grid-area: 1 / 1; }
+.lead.cover .lead-image { max-height: none; height: 100%; aspect-ratio: auto !important; }
+.lead.cover .lead-body { position: relative; align-self: end; padding-top: 110px; }
+[data-palette='coderain'] .lead.cover .lead-headline { font-size: clamp(24px, 2.3vw, 40px); }
+@media (max-width: 1500px) { .lead.cover .lead-headline { font-size: clamp(24px, 2.4vw, 40px); } }
+.lead.cover { grid-template-columns: 1fr; }

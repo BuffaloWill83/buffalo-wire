@@ -273,6 +273,7 @@ interface Bw {
   checkDeals(): Promise<DealsData>
   tabs(): Promise<TabData>
   today(): Promise<CatchUp>
+  region(w: 'us' | 'world'): Promise<StoryCard[]>
   local(): Promise<{ place: Place; stories: StoryCard[] }[]>
   latest(): Promise<WireItem[]>
   radar(): Promise<RadarHit[]>

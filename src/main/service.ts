@@ -492,6 +492,14 @@ export class Service {
     return settings.places.map((place) => ({ place, stories: this.placeStories(place, cards).sort((a, b) => b.lastUpdated - a.lastUpdated).slice(0, 80) }))
   }
 
+  /** National (US) news or news from outside the US, best first. */
+  region(which: 'us' | 'world'): StoryCard[] {
+    const settings = this.db.getSettings()
+    return this.stories({ hideOpinion: settings.hideOpinion })
+      .filter((c) => (which === 'world' || c.category !== 'Local') && newsRegion(`${c.title} ${c.summary.join(' ')}`, c.category) === which)
+      .slice(0, 90)
+  }
+
   placeStories(place: Place, cards: StoryCard[]): StoryCard[] {
     const local = new Set(place.sources)
     const words = [place.name.split(',')[0], ...place.keywords].filter(Boolean)

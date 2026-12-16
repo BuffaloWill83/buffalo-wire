@@ -1,6 +1,6 @@
 export type Page =
   | 'home' | 'briefing' | 'breaking' | 'discover' | 'radar' | 'opportunities' | 'rumors' | 'live'
-  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather' | 'local' | 'following' | 'deals'
+  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather' | 'local' | 'following' | 'deals' | 'us' | 'world'
 
 export interface Route {
   page: Page
@@ -20,6 +20,8 @@ export const MAIN_NAV: [NavKey, string, string][] = [
   ['briefing', 'My Briefing', 'briefing'],
   ['breaking', 'Breaking News', 'breaking'],
   ['local', 'Local', 'pin'],
+  ['us', 'U.S.', 'flag'],
+  ['world', 'World', 'globe'],
   ['following', 'Following', 'bell'],
   ['discover', 'Discover', 'discover'],
   ['radar', 'Project Radar', 'radar'],

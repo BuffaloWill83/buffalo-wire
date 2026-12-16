@@ -29,6 +29,7 @@ import { Center } from './pages/Center'
 import { Local } from './pages/Local'
 import { Following } from './pages/Following'
 import { Deals } from './pages/Deals'
+import { Region } from './pages/Region'
 import { ErrorBoundary, OfflineBanner } from './components/States'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -251,6 +252,8 @@ export function App() {
       case 'interests': return <Interests />
       case 'opportunities': return <Opportunities go={go} version={version} />
       case 'rumors': return <RumorWatch go={go} version={version} />
+      case 'us': return <Region which="us" go={go} version={version} />
+      case 'world': return <Region which="world" go={go} version={version} />
       case 'local': return <Local go={go} version={version} weather={weather} />
       case 'following': return <Following go={go} data={home} version={version} />
       case 'center': return <Center id={route.center ?? 'tech'} go={go} version={version} />
@@ -284,7 +287,8 @@ export function App() {
   return (
     <>
     {overlay}
-    <div className={'shell' + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
+    <div className={'shell' + (rainOn ? ' rain-on' : '') + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
+      {rainOn && <div className={'rain-full' + (route.storyId ? ' rain-reading' : '')}><CodeRain /></div>}
       <header className="topbar">
         <div className="topbar-brand">
           <BrandMark size={34} />
@@ -345,7 +349,6 @@ export function App() {
         </aside>
 
         <main className={'content' + (rainOn ? ' has-rain' + (route.storyId ? ' rain-reading' : '') : '')} onScroll={() => newCount > 0 && atTopOfHome() && (document.querySelector('.content')?.scrollTop ?? 0) < 80 && setNewCount(0)}>
-          {rainOn && <div className="rain-wrap"><CodeRain /></div>}
           {newCount > 0 && (
             <button className="new-pill" onClick={showNew}><Icon name="refresh" size={13} /> {newCount} new {newCount === 1 ? 'story' : 'stories'}</button>
           )}
