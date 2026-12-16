@@ -1,4 +1,4 @@
-import type { Article, EmergingTopic, Game, Interest, ModelStatus, OpportunityKind, Progress, RumorStatus, Source, StandingGroup, Story } from 'truehorn'
+import type { TeamInfo, Article, EmergingTopic, Game, Interest, ModelStatus, OpportunityKind, Progress, RumorStatus, Source, StandingGroup, Story } from 'truehorn'
 
 export interface StoryCard extends Story {
   rank: number
@@ -245,7 +245,7 @@ export interface FightsData { events: FightEvent[]; news: StoryCard[]; results: 
 export interface WweEvent { id: string; name: string; url: string; date: string | null; time: string | null; city: string | null; venue: string | null; day: number; tv: string[] }
 export interface RaceEvent { id: string; series: string; name: string; start: number; track: string | null; state: 'pre' | 'in' | 'post'; results: { pos: number; name: string; car: string | null; photo?: string | null }[]; tv?: string[] }
 export type AiStatus = ModelStatus & { enabled: boolean }
-export type { Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
+export type { TeamInfo, Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
 
 interface Bw {
   stories(q: { hideOpinion?: boolean; onlyCorroborated?: boolean; category?: string }): Promise<StoryCard[]>
@@ -298,6 +298,7 @@ interface Bw {
   opportunities(): Promise<Opportunity[]>
   center(id: CenterId): Promise<CenterData>
   scores(force?: boolean, only?: string[], window?: 'upcoming' | 'results'): Promise<ScoreBoard[]>
+  teamInfo(league: string, name: string, force?: boolean): Promise<TeamInfo | null>
   boxing(force?: boolean): Promise<{ events: FightEvent[]; error: string | null; illustrative: boolean }>
   wweEvents(force?: boolean): Promise<{ events: WweEvent[]; error: string | null; illustrative: boolean }>
   sportLogos(): Promise<Record<string, { logo: string | null; dark: string | null }>>

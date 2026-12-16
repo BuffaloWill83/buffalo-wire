@@ -32,11 +32,12 @@ export async function fetchLeagueLogo(path: string, fetchFn: typeof fetch = fetc
   return parseLeagueLogo(await get(`${ESPN}/${path}/scoreboard`, fetchFn))
 }
 
-export interface TeamArt { name: string; short: string; nick: string; abbr: string; logo: string | null }
+export interface TeamArt { id?: string; name: string; short: string; nick: string; abbr: string; logo: string | null }
 
 export function parseTeams(json: unknown): TeamArt[] {
   const teams: J[] = (json as J)?.sports?.[0]?.leagues?.[0]?.teams ?? []
   return teams.map((x) => x.team ?? x).map((t: J) => ({
+    id: t.id != null ? String(t.id) : undefined,
     name: String(t.displayName ?? ''), short: String(t.shortDisplayName ?? ''), nick: String(t.name ?? t.nickname ?? ''), abbr: String(t.abbreviation ?? ''),
     logo: typeof t.logos?.[0]?.href === 'string' ? t.logos[0].href : null
   }))
@@ -75,7 +76,7 @@ export async function wikiLogo(title: string, fetchFn: typeof fetch = fetch): Pr
 /** Words that steer a Wikipedia search to the right person for each sport. */
 export const PERSON_CONTEXT: Record<string, string> = {
   nfl: 'American football player', ncaaf: 'American football player', nba: 'basketball player', wnba: 'basketball player',
-  nhl: 'ice hockey player', mlb: 'baseball player', mls: 'soccer player', nascar: 'NASCAR driver', f1: 'Formula One driver',
+  nhl: 'ice hockey player', mlb: 'baseball player', mls: 'soccer player', epl: 'footballer', nascar: 'NASCAR driver', f1: 'Formula One driver',
   indycar: 'IndyCar driver', ufc: 'mixed martial artist', boxing: 'boxer', wwe: 'professional wrestler', slap: 'Power Slap'
 }
 

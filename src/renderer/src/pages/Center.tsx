@@ -89,6 +89,18 @@ export function Center({ id, go, version }: { id: CenterId; go: Go; version: num
   )
 }
 
+/** Games grouped by local day, in order: [["Today", games], ["Thu, Dec 17", games], ...]. */
+function byDay(games: Game[]): [string, Game[]][] {
+  const label = (t: number) => {
+    const d = new Date(t), now = new Date()
+    const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000)
+    return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
+  }
+  const out = new Map<string, Game[]>()
+  for (const g of [...games].sort((a, b) => a.start - b.start)) out.set(label(g.start), [...(out.get(label(g.start)) ?? []), g])
+  return [...out.entries()]
+}
+
 export function Scores({ only, leagues, startTab = 'scores', show, followOnly, standingsOnly }: { only?: string; /** Several leagues, with a league switcher. */ leagues?: string[]; /** Standings without the scores/standings switch. */ standingsOnly?: boolean; startTab?: 'scores' | 'standings'; /** Only games not yet started, or only live and finished ones. */ show?: 'upcoming' | 'results'; followOnly?: boolean } = {}) {
   const [boards, setBoards] = useState<ScoreBoard[] | null>(null)
   const [league, setLeague] = useState<string | null>(only ?? null)
@@ -128,9 +140,18 @@ export function Scores({ only, leagues, startTab = 'scores', show, followOnly, s
       {board?.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up teams and scores for demo mode. Real scores load from ESPN when online.</div>}
       {!boards ? <Skeleton lines={2} /> : tab === 'scores' ? (
         board?.error ? <InlineError title={`${board.name} scores are unavailable right now`} detail={board.error} onRetry={() => load(true)} /> : !board || board.games.length === 0 ? (
-          <p className="muted small-text">{followOnly ? `No games this week for the ${board?.name ?? ''} teams you follow.` : show === 'upcoming' ? `No ${board?.name ?? ''} games scheduled in the next 10 days.` : show === 'results' ? `No ${board?.name ?? ''} results in the last week.` : `No ${board?.name ?? ''} games today or this week.`}</p>
+          <p className="muted small-text">{followOnly ? `No games this week for the ${board?.name ?? ''} teams you follow.` : show === 'upcoming' ? `No ${board?.name ?? ''} games in the next 7 days.` : show === 'results' ? `No ${board?.name ?? ''} results in the last week.` : `No ${board?.name ?? ''} games today or this week.`}</p>
         ) : (
-          <div className="score-grid">{board.games.map((g) => <ScoreCard key={g.id} g={g} favorites={favorites} />)}</div>
+          show === 'upcoming' ? (
+            byDay(board.games).map(([d, games]) => (
+              <div key={d} className="day-group">
+                <h3 className="day-h">{d}</h3>
+                <div className="score-grid">{games.map((g) => <ScoreCard key={g.id} g={g} favorites={favorites} />)}</div>
+              </div>
+            ))
+          ) : (
+            <div className="score-grid">{board.games.map((g) => <ScoreCard key={g.id} g={g} favorites={favorites} />)}</div>
+          )
         )
       ) : sErr ? <InlineError title="Standings are unavailable right now" detail={sErr} /> : !standings ? <Skeleton lines={3} /> : standings.illustrative ? (
         <p className="muted small-text">Standings aren't shown in demo mode. They load from ESPN when online.</p>

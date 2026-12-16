@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -883,7 +883,7 @@ export class Service {
 
   /** ESPN paths for every sport on the Sports page (league logos and team lists). */
   private static ESPN_PATH: Record<string, string> = {
-    nfl: 'football/nfl', ncaaf: 'football/college-football', nba: 'basketball/nba', wnba: 'basketball/wnba', nhl: 'hockey/nhl', mlb: 'baseball/mlb', mls: 'soccer/usa.1',
+    nfl: 'football/nfl', ncaaf: 'football/college-football', epl: 'soccer/eng.1', nba: 'basketball/nba', wnba: 'basketball/wnba', nhl: 'hockey/nhl', mlb: 'baseball/mlb', mls: 'soccer/usa.1',
     nascar: 'racing/nascar-premier', f1: 'racing/f1', indycar: 'racing/irl', ufc: 'mma/ufc'
   }
   /** Sports ESPN has no feed for: their logo comes from Wikipedia/Wikidata. */
@@ -933,6 +933,32 @@ export class Service {
     } catch (e) {
       return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
     }
+  }
+
+  private teamInfoCache = new Map<string, { at: number; info: TeamInfo }>()
+  /** A followed team's page (schedule, scores, division and conference tables), found by name. */
+  async teamInfo(leagueId: string, name: string, force = false): Promise<TeamInfo | null> {
+    const l = LEAGUES.find((x) => x.id === leagueId)
+    const path = Service.ESPN_PATH[leagueId]
+    if (!l || !path) return null
+    if (this.demoItems) {
+      // Illustrative only: fictional teams from the demo scoreboard.
+      const games = demoGames('nfl')
+      const row = (team: string, abbr: string, record: string, extra: string) => ({ team, abbr, record, pct: null, extra, logo: null, id: abbr })
+      return { id: 'LKP', league: leagueId, name: 'Lakeport Owls (sample)', abbr: 'LKP', logo: null, color: '#5b2a86', record: '7-6', standing: '2nd in Sample North', schedule: games,
+        division: { name: 'Sample North', rows: [row('Riverton Rapids', 'RIV', '9-4', 'W2'), row('Lakeport Owls', 'LKP', '7-6', 'L1'), row('Granite City Forge', 'GCF', '5-8', 'W1')] },
+        conference: { name: 'Sample Conference', rows: [row('Northshore Pilots', 'NSP', '10-3', 'W4'), row('Riverton Rapids', 'RIV', '9-4', 'W2'), row('Lakeport Owls', 'LKP', '7-6', 'L1'), row('Granite City Forge', 'GCF', '5-8', 'W1')] } }
+    }
+    let list = this.teamLists.get(leagueId)
+    if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(leagueId, (list = { at: Date.now(), teams: await fetchTeams(path) }))
+    const t = matchTeam(list.teams, name)
+    if (!t?.id) return null
+    const key = leagueId + ':' + t.id
+    const c = this.teamInfoCache.get(key)
+    if (c && !force && Date.now() - c.at < 5 * 60_000) return c.info
+    const info = await fetchTeamInfo(l, t.id)
+    this.teamInfoCache.set(key, { at: Date.now(), info })
+    return info
   }
 
   /** Real league logos for the sport picker, by sport id. */
@@ -1021,10 +1047,12 @@ export class Service {
   }
 
   async standings(leagueId: string): Promise<{ groups: StandingGroup[]; illustrative: boolean }> {
+    // Divisions where the league has them (level 3); falls back to the default tables.
     const l = LEAGUES.find((x) => x.id === leagueId)
     if (!l) throw new Error('Unknown league')
     if (this.demoItems) return { groups: [], illustrative: true }
-    return { groups: await fetchStandings(l), illustrative: false }
+    const groups = await fetchStandings(l, fetch, 3).catch(() => fetchStandings(l))
+    return { groups, illustrative: false }
   }
 
   // ---------------- Universal search & export ----------------

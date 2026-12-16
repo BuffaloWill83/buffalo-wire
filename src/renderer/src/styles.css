@@ -1318,3 +1318,26 @@ input[type='number'] { width: 80px; }
 .sport-sec { display: flex; align-items: center; gap: 8px; margin-top: 26px; }
 .all-sports section { margin-top: 6px; }
 .score-status { flex-wrap: wrap; gap: 6px 10px; }
+/* Followed team panel */
+.team-panel { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin: 14px 0; background: var(--bg-elev); border-top: 3px solid var(--team, var(--amber)); }
+.team-head { display: flex; align-items: center; gap: 14px; }
+.team-name { margin: 0; font-family: var(--font-headline); font-size: 22px; }
+.team-cols { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; }
+@media (max-width: 1000px) { .team-cols { grid-template-columns: 1fr; } }
+.team-games { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.team-game { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+.tg-date { color: var(--text-3); font-size: 12.5px; }
+.tg-opp { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.tg-score { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tg-score.won { color: var(--ok); }
+.tg-score.lost { color: var(--bad); }
+.tg-when { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12.5px; }
+.team-table { margin-bottom: 12px; }
+.standings.compact { width: 100%; border-collapse: collapse; font-size: 13px; }
+.standings.compact td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.standings.compact td.pos { width: 22px; color: var(--text-3); }
+.standings.compact tr.me td { background: color-mix(in srgb, var(--amber) 12%, transparent); font-weight: 650; }
+.day-group + .day-group { margin-top: 14px; }
+.day-h { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); margin: 10px 0 8px; font-weight: 700; }
+.team-table .standings.compact { width: 100%; display: table; }
+.team-head { margin-bottom: 12px; }

@@ -17,7 +17,8 @@ export const LEAGUES: League[] = [
   { id: 'mlb', name: 'MLB', sport: 'baseball', path: 'baseball/mlb' },
   { id: 'ncaaf', name: 'College Football', sport: 'football', path: 'football/college-football' },
   { id: 'mls', name: 'MLS', sport: 'soccer', path: 'soccer/usa.1' },
-  { id: 'wnba', name: 'WNBA', sport: 'basketball', path: 'basketball/wnba' }
+  { id: 'wnba', name: 'WNBA', sport: 'basketball', path: 'basketball/wnba' },
+  { id: 'epl', name: 'Premier League', sport: 'soccer', path: 'soccer/eng.1' }
 ]
 
 export interface TeamLine {
@@ -128,6 +129,7 @@ export interface StandingRow {
   pct: string | null
   extra: string | null
   logo?: string | null
+  id?: string
 }
 
 export interface StandingGroup {
@@ -159,6 +161,7 @@ export function parseStandings(json: unknown): StandingGroup[] {
             team: String(en.team?.displayName ?? en.team?.name ?? ''),
             abbr: String(en.team?.abbreviation ?? ''),
             logo: en.team?.logos?.[0]?.href ?? en.team?.logo ?? null,
+            id: en.team?.id != null ? String(en.team.id) : undefined,
             record: t && t !== '0' ? `${w}-${l}-${t}` : `${w}-${l}`,
             pct: stat(s, 'winPercent', 'points'),
             extra: stat(s, 'gamesBehind', 'streak')
@@ -186,11 +189,13 @@ export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fe
   const get = async (q: string) => {
     const r = await fetchFn(`${base}/site/v2/sports/${league.path}/scoreboard${q}`, { signal: AbortSignal.timeout(15000) })
     if (!r.ok) throw new Error(`Scores unavailable (HTTP ${r.status})`)
-    return parseScoreboard(await r.json(), league.id)
+    const games = parseScoreboard(await r.json(), league.id)
+    for (const g of games) for (const side of [g.home, g.away]) side.logo ??= espnTeamLogo(league.id, side.abbr, side.id)
+    return games
   }
   if (!window) return get('')
   const D = 86_400_000
-  const range = window === 'upcoming' ? `${ymd(now)}-${ymd(now + 10 * D)}` : `${ymd(now - 8 * D)}-${ymd(now)}`
+  const range = window === 'upcoming' ? `${ymd(now)}-${ymd(now + 7 * D)}` : `${ymd(now - 8 * D)}-${ymd(now)}`
   const [ranged, plain] = await Promise.allSettled([get(`?dates=${range}&limit=300`), get('')])
   const seen = new Map<string, Game>()
   for (const r of [plain, ranged]) if (r.status === 'fulfilled') for (const g of r.value) seen.set(g.id, g)
@@ -198,8 +203,85 @@ export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fe
   return [...seen.values()]
 }
 
-export async function fetchStandings(league: League, fetchFn: typeof fetch = fetch): Promise<StandingGroup[]> {
-  const r = await fetchFn(`${base}/v2/sports/${league.path}/standings`, { signal: AbortSignal.timeout(15000) })
+/**
+ * ESPN's logo address for a team, the same pattern the Marquee app uses: pro leagues by
+ * abbreviation (nfl/500/ind.png), college and soccer by team id.
+ */
+export function espnTeamLogo(leagueId: string, abbr: string, id?: string): string | null {
+  const pro: Record<string, string> = { nfl: 'nfl', nba: 'nba', mlb: 'mlb', nhl: 'nhl', wnba: 'wnba' }
+  if (pro[leagueId] && abbr) return `https://a.espncdn.com/i/teamlogos/${pro[leagueId]}/500/${abbr.toLowerCase()}.png`
+  if (!id) return null
+  if (leagueId === 'ncaaf') return `https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png`
+  if (leagueId === 'mls' || leagueId === 'epl') return `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`
+  return null
+}
+
+/** Standings with every row's logo filled in. level: 3 = divisions, 2 = conferences (ESPN's levels). */
+export async function fetchStandings(league: League, fetchFn: typeof fetch = fetch, level?: number): Promise<StandingGroup[]> {
+  const groups = await fetchStandingsRaw(league, fetchFn, level)
+  for (const g of groups) for (const r of g.rows) r.logo ??= espnTeamLogo(league.id, r.abbr, r.id)
+  return groups
+}
+
+async function fetchStandingsRaw(league: League, fetchFn: typeof fetch, level?: number): Promise<StandingGroup[]> {
+  const r = await fetchFn(`${base}/v2/sports/${league.path}/standings${level ? `?level=${level}` : ''}`, { signal: AbortSignal.timeout(15000) })
   if (!r.ok) throw new Error(`Standings unavailable (HTTP ${r.status})`)
   return parseStandings(await r.json())
+}
+
+export interface TeamInfo {
+  id: string
+  league: string
+  name: string
+  abbr: string
+  logo: string | null
+  color: string | null
+  /** "10-4" */
+  record: string | null
+  /** ESPN's one-line standing, e.g. "1st in AFC South". */
+  standing: string | null
+  /** Whole-season schedule with scores for finished games. */
+  schedule: Game[]
+  division: StandingGroup | null
+  conference: StandingGroup | null
+}
+
+/** A team's page: record, standing line, season schedule and scores, division and conference tables. */
+export async function fetchTeamInfo(league: League, teamId: string, fetchFn: typeof fetch = fetch): Promise<TeamInfo> {
+  const get = async (url: string) => {
+    const r = await fetchFn(url, { signal: AbortSignal.timeout(15000) })
+    if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    return (await r.json()) as J
+  }
+  const site = `${base}/site/v2/sports/${league.path}/teams/${teamId}`
+  const [info, sched, div, conf] = await Promise.allSettled([
+    get(site),
+    get(`${site}/schedule`),
+    fetchStandings(league, fetchFn, 3),
+    fetchStandings(league, fetchFn, 2)
+  ])
+  if (info.status === 'rejected') throw info.reason
+  const t: J = info.value.team ?? {}
+  const abbr = String(t.abbreviation ?? '')
+  const id = String(t.id ?? teamId)
+  const items: J[] = t.record?.items ?? []
+  const has = (g: StandingGroup) => g.rows.some((r) => r.id === id || (abbr && r.abbr === abbr))
+  const pick = (r: PromiseSettledResult<StandingGroup[]>) => (r.status === 'fulfilled' ? r.value.find(has) ?? null : null)
+  let division = pick(div)
+  let conference = pick(conf)
+  // Leagues without divisions (soccer) return the same table at both levels: show it once.
+  if (division && conference && division.name === conference.name) division = null
+  let schedule: Game[] = []
+  if (sched.status === 'fulfilled') { try { schedule = parseScoreboard(sched.value, league.id) } catch { schedule = [] } }
+  for (const g of schedule) for (const side of [g.home, g.away]) side.logo ??= espnTeamLogo(league.id, side.abbr, side.id)
+  return {
+    id, league: league.id, abbr,
+    name: String(t.displayName ?? t.name ?? ''),
+    logo: t.logos?.[0]?.href ?? espnTeamLogo(league.id, abbr, id),
+    color: typeof t.color === 'string' ? `#${t.color}` : null,
+    record: (items.find((x) => x.type === 'total') ?? items[0])?.summary ?? null,
+    standing: typeof t.standingSummary === 'string' ? t.standingSummary : null,
+    schedule: schedule.sort((a, b) => a.start - b.start),
+    division, conference
+  }
 }

@@ -5,6 +5,7 @@ import { Empty, Skeleton } from '../components/Bits'
 import { Icon } from '../components/Icon'
 import { Tile } from './Home'
 import { Scores } from './Center'
+import { TeamPanel } from '../components/TeamPanel'
 import { Face, SportMark, TeamMark, TvList, useSportLogos } from '../components/SportArt'
 
 type Kind = 'all' | 'team' | 'race' | 'fight'
@@ -20,6 +21,7 @@ const SPORTS: Sport[] = [
   { id: 'nhl', label: 'NHL', kind: 'team', league: 'nhl', re: /\b(NHL|Stanley Cup|Blackhawks|Red Wings|Bruins|Maple Leafs|Canadiens|Penguins|Flyers|Islanders|Capitals|Lightning|Hurricanes|Blue Jackets|Predators|Avalanche|Oilers|Flames|Canucks|Kraken|Golden Knights|Sabres|hockey)\b/ },
   { id: 'mlb', label: 'MLB', kind: 'team', league: 'mlb', re: /\b(MLB|World Series|Cubs|White Sox|Yankees|Red Sox|Dodgers|Mets|Braves|Astros|Phillies|Padres|Mariners|Guardians|Brewers|Pirates|Orioles|Blue Jays|Diamondbacks|Marlins|baseball|pitcher|home run)\b/ },
   { id: 'mls', label: 'MLS', kind: 'team', league: 'mls', re: /\b(MLS|Major League Soccer|Inter Miami|Messi|LA Galaxy|LAFC|Sounders|Columbus Crew|FC Cincinnati|Chicago Fire|Atlanta United|Nashville SC|Portland Timbers|Real Salt Lake|NYCFC|Red Bulls|Philadelphia Union|Austin FC|Orlando City|St\. Louis City|Minnesota United|Toronto FC|Whitecaps|Houston Dynamo|FC Dallas|Sporting Kansas City|Colorado Rapids|Earthquakes|San Diego FC|D\.C\. United|New England Revolution|Charlotte FC)\b/ },
+  { id: 'epl', label: 'Premier League', short: 'EPL', kind: 'team', league: 'epl', re: /\b(Premier League|EPL|Arsenal|Aston Villa|Bournemouth|Brentford|Brighton|Burnley|Chelsea|Crystal Palace|Everton|Fulham|Leeds United|Liverpool|Manchester City|Man City|Manchester United|Man United|Newcastle United|Nottingham Forest|Sunderland|Tottenham|Spurs|West Ham|Wolves|Wolverhampton)\b/ },
   { id: 'nascar', label: 'NASCAR', kind: 'race', re: /\b(NASCAR|Daytona|Talladega|Cup Series|Xfinity|stock car)\b/i },
   { id: 'f1', label: 'Formula 1', short: 'F1', kind: 'race', re: /\b(F1|Formula 1|Formula One|Grand Prix|Verstappen|Leclerc|Piastri|Lando Norris|FIA)\b/ },
   { id: 'indycar', label: 'IndyCar', kind: 'race', re: /\b(IndyCar|Indy 500|Indianapolis 500|Indianapolis Motor Speedway)\b/i },
@@ -137,8 +139,8 @@ export function Sports({ go, version }: { go: Go; version: number }) {
             <p className="muted small-text">{sport.kind === 'all' ? 'Pick a sport above, then follow a team, driver, player or fighter.' : `Follow a ${followWhat} and their news, games and results gather here.`}</p>
           ) : (
             <>
-              {sport.kind === 'team' && <Scores key={sport.id + 'f'} only={sport.league} followOnly />}
-              {sport.kind === 'team' && <p className="meta-text tab-note">Teams you follow get their games and results here. Players you follow show up in the news below; follow their team too to see their games.</p>}
+              {sport.kind === 'team' && follows.map((f) => <TeamPanel key={f.name} league={sport.league!} name={f.name} />)}
+              {sport.kind === 'team' && <p className="meta-text tab-note">Each team you follow gets its schedule, scores and division and conference standings. Players you follow show up in the news below.</p>}
               {sport.kind === 'race' && <><h2 className="wx-h">Latest race results</h2><Races key={sport.id + 'f'} series={sport.id} mode="results" follows={follows.map((f) => f.name)} /></>}
               {sport.kind === 'fight' && (sport.org || sport.id === 'boxing') && <FollowedFights sport={sport} names={follows.map((f) => f.name)} />}
               <h2 className="wx-h">News about who you follow</h2>
