@@ -48,6 +48,11 @@ export class OllamaProvider implements ModelProvider {
     }
   }
 
+  /** Free-form question for optional extras (e.g. Deal Watch ideas). */
+  ask(prompt: string): Promise<string> {
+    return this.generate(prompt)
+  }
+
   private async generate(prompt: string): Promise<string> {
     if (!this.active) {
       const st = await this.detect()

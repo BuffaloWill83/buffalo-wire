@@ -200,6 +200,7 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
           ['weather', 'Weather alerts', 'National Weather Service warnings for your place.'],
           ['briefings', 'Briefings', 'Your morning and evening briefing is ready.'],
           ['watches', 'Saved searches', 'A new story mentions one of your saved searches.'],
+          ['deals', 'Deal Watch', 'An item you watch hits a real low (not just a "sale" tag) or your target price.'],
           ['feeds', 'Feed problems', 'A source has failed several times in a row.']
         ] as const).map(([k, label, hint]) => (
           <Row key={k} label={label} hint={hint}><Switch checked={s.notify[k]} onChange={(v) => setS({ ...s, notify: { ...s.notify, [k]: v } })} /></Row>

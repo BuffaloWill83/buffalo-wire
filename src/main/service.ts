@@ -19,8 +19,8 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
-import type { Db, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
+import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
 export interface StoryCard extends Story {
@@ -100,7 +100,7 @@ export interface WeatherData {
 /** A desktop notification to show. `route` is where clicking it goes. */
 export interface AppAlert {
   key: string
-  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds' | 'watches'
+  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds' | 'watches' | 'deals'
   title: string
   body: string
   route: { page: string; storyId?: string }
@@ -208,6 +208,61 @@ export interface StoryQuery {
   hideOpinion?: boolean
   onlyCorroborated?: boolean
   category?: string
+}
+
+export interface DealLinkView {
+  link: DealLink
+  points: { at: number; price: number; listPrice: number | null }[]
+  current: number | null
+  listPrice: number | null
+  verdict: DealVerdict
+}
+export interface DealView {
+  item: DealItem
+  links: DealLinkView[]
+  /** The link with the lowest current price. */
+  best: DealLinkView | null
+  lowestEver: { price: number; at: number; store: string } | null
+  /** Other watched items of the same type that look like a better buy. */
+  better: BetterOption[]
+}
+export interface DealsData { items: DealView[]; event: string | null; demo: boolean }
+
+const newId = (p: string) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+
+/** Illustrative Deal Watch items for demo mode: made-up stores and prices, labeled in the UI. */
+function demoDeals(db: Db): void {
+  const now = Date.now()
+  const D = 86400_000
+  const add = (title: string, links: { store: string; series: (day: number) => [number, number | null] | null }[], target: number | null, extra: Partial<DealItem> = {}) => {
+    const item: DealItem = { id: newId('d'), title, createdAt: now - 120 * D, target, links: [], illustrative: true, group: guessGroup(title), ...extra }
+    for (const l of links) {
+      const link: DealLink = { id: newId('l'), url: 'https://example.com/illustrative', store: l.store, image: null, lastRead: now, lastError: null }
+      for (let d = 120; d >= 0; d -= 1) {
+        const v = l.series(d)
+        if (v) db.addDealPrice(link.id, now - d * D - 3600_000, v[0], v[1])
+      }
+      item.links.push(link)
+    }
+    db.saveDealItem(item)
+  }
+  // A real low: steady around $349, now $279 at one store.
+  add('Sample 65-inch 4K TV (illustrative)', [
+    { store: 'Store A (sample)', series: (d) => [d === 0 ? 279 : d < 40 ? 349 : d < 70 ? 339 : 359, 449] },
+    { store: 'Store B (sample)', series: (d) => [d < 30 ? 329 : 349, null] }
+  ], 300, { brand: 'Brand X (sample)', rating: 4.2, reviews: 310, specs: { 'Screen size': '65 in', Resolution: '4K', 'Refresh rate': '60 Hz', HDR: 'HDR10', 'Smart platform': 'Built-in' } })
+  // A better-rated TV at a similar price, for the compare view and "better options".
+  add('Sample 65-inch 4K TV, Model B (illustrative)', [
+    { store: 'Store B (sample)', series: (d) => [d < 20 ? 299 : 329, null] }
+  ], null, { brand: 'Brand Y (sample)', rating: 4.6, reviews: 1240, specs: { 'Screen size': '65 in', Resolution: '4K', 'Refresh rate': '120 Hz', HDR: 'Dolby Vision, HDR10', 'Smart platform': 'Built-in' } })
+  // Price raised a month before the sale, then "on sale" back to the old price.
+  add('Sample air fryer (illustrative)', [
+    { store: 'Store C (sample)', series: (d) => [d < 3 ? 99 : d < 32 ? 129 : 99, d < 3 ? 149 : null] }
+  ], null)
+  // Always on sale: a "was" price shown on almost every check.
+  add('Sample hoodie (illustrative)', [
+    { store: 'Store D (sample)', series: (d) => [d % 9 === 0 ? 31 : 29.99, 59.99] }
+  ], null)
 }
 
 /** Made-up weather for demo mode only, labeled Illustrative in the UI. */
@@ -812,6 +867,161 @@ export class Service {
         return { ...f, live: !!current, current }
       })
       .sort((a, b) => (b.lastNews ?? b.followedAt) - (a.lastNews ?? a.followedAt))
+  }
+
+  // ---------------- Deal Watch ----------------
+
+  deals(): DealsData {
+    if (this.demoItems && !this.db.getMeta('dealsDemo2')) {
+      for (const i of this.db.listDealItems()) if (i.illustrative) this.deleteDeal(i.id)
+      demoDeals(this.db)
+      this.db.setMeta('dealsDemo2', '1')
+    }
+    const items = this.db.listDealItems().map((item): DealView => {
+      const links = item.links.map((link): DealLinkView => {
+        const points = this.db.dealPrices(link.id)
+        const last = points.at(-1)
+        return { link, points, current: last?.price ?? null, listPrice: last?.listPrice ?? null, verdict: judgeDeal(points, { listPrice: last?.listPrice, target: item.target }) }
+      })
+      const priced = links.filter((l) => l.current != null)
+      const best = [...priced].sort((a, b) => a.current! - b.current!)[0] ?? null
+      let lowestEver: DealView['lowestEver'] = null
+      for (const l of links) for (const p of l.points) if (!lowestEver || p.price < lowestEver.price) lowestEver = { price: p.price, at: p.at, store: l.link.store }
+      return { item, links, best, lowestEver, better: [] as BetterOption[] }
+    })
+    const cand = (v: DealView) => ({ id: v.item.id, title: v.item.title, price: v.best?.current ?? null, rating: v.item.rating ?? null, reviews: v.item.reviews ?? null, kind: v.best?.verdict.kind ?? 'no-price' as const })
+    for (const v of items) {
+      const g = (v.item.group ?? '').toLowerCase()
+      if (g) v.better = betterOptions(cand(v), items.filter((o) => (o.item.group ?? '').toLowerCase() === g).map(cand))
+    }
+    return { items, event: shoppingEvent(), demo: !!this.demoItems }
+  }
+
+  /** Read one store link now; record the price if it changed or the last one is over 12 hours old. */
+  private async readLink(item: DealItem, link: DealLink): Promise<void> {
+    if (this.demoItems || link.manual) return
+    try {
+      const r = await readProduct(link.url, USER_AGENT)
+      if (r.price == null) throw new Error('No price found on the page. The store may hide it from automated checks; you can type the price in.')
+      const last = this.db.dealPrices(link.id).at(-1)
+      if (!last || last.price !== r.price || (last.listPrice ?? null) !== r.listPrice || Date.now() - last.at > 12 * 3600_000) this.db.addDealPrice(link.id, Date.now(), r.price, r.listPrice)
+      link.lastRead = Date.now()
+      link.lastError = null
+      link.image ||= r.image
+      if (r.brand) item.brand = r.brand
+      if (r.rating != null) { item.rating = r.rating; item.reviews = r.reviews }
+      if (Object.keys(r.specs).length) item.specs = { ...item.specs, ...r.specs }
+      if (r.title && (!item.title || item.title === link.url || item.title.endsWith(' item'))) item.title = r.title
+    } catch (e) {
+      link.lastRead = Date.now()
+      link.lastError = e instanceof Error ? e.message : String(e)
+    }
+  }
+
+  async addDeal(url: string): Promise<DealItem> {
+    const u = new URL(url.trim())
+    const item: DealItem = { id: newId('d'), title: storeName(u.href) + ' item', createdAt: Date.now(), target: null, links: [] }
+    const link: DealLink = { id: newId('l'), url: u.href, store: storeName(u.href), image: null, lastRead: null, lastError: null }
+    item.links.push(link)
+    await this.readLink(item, link)
+    item.group ||= guessGroup(item.title)
+    this.db.saveDealItem(item)
+    return item
+  }
+
+  async addDealLink(itemId: string, url: string): Promise<void> {
+    const item = this.db.listDealItems().find((i) => i.id === itemId)
+    if (!item) throw new Error('Item not found')
+    const u = new URL(url.trim())
+    const link: DealLink = { id: newId('l'), url: u.href, store: storeName(u.href), image: null, lastRead: null, lastError: null }
+    item.links.push(link)
+    await this.readLink(item, link)
+    this.db.saveDealItem(item)
+  }
+
+  removeDealLink(itemId: string, linkId: string): void {
+    const item = this.db.listDealItems().find((i) => i.id === itemId)
+    if (!item) return
+    item.links = item.links.filter((l) => l.id !== linkId)
+    this.db.deleteDealPrices(linkId)
+    if (item.links.length) this.db.saveDealItem(item)
+    else this.db.deleteDealItem(itemId)
+  }
+
+  updateDeal(itemId: string, patch: { title?: string; target?: number | null; group?: string }): void {
+    const item = this.db.listDealItems().find((i) => i.id === itemId)
+    if (!item) return
+    if (patch.title != null && patch.title.trim()) item.title = patch.title.trim()
+    if (patch.target !== undefined) item.target = patch.target && patch.target > 0 ? patch.target : null
+    if (patch.group !== undefined) item.group = patch.group.trim().slice(0, 40)
+    this.db.saveDealItem(item)
+  }
+
+  deleteDeal(itemId: string): void {
+    this.db.deleteDealItem(itemId)
+  }
+
+  /** Reviews and buying guides already in your news that mention this kind of item. */
+  dealReviews(itemId: string): (SearchHit & { sourceName: string })[] {
+    const item = this.db.listDealItems().find((i) => i.id === itemId)
+    if (!item) return []
+    const words = item.title.replace(/\(illustrative\)|sample/gi, '').split(/[^A-Za-z0-9-]+/).filter((w) => w.length > 2).slice(0, 5)
+    const kind = item.group || words.slice(-2).join(' ')
+    const seen = new Set<string>()
+    const out: (SearchHit & { sourceName: string })[] = []
+    for (const q of [`${kind} review`, `best ${kind}`, [item.brand, ...words.slice(0, 3)].filter(Boolean).join(' ')]) {
+      try {
+        for (const h of this.search(q)) if (!seen.has(h.id) && !h.isOpinion) (seen.add(h.id), out.push(h))
+      } catch {
+        /* bad query text */
+      }
+    }
+    return out.slice(0, 6)
+  }
+
+  /** Optional local-AI ideas for alternatives. Labeled unverified in the UI; prices are never taken from the model. */
+  async dealIdeas(itemId: string): Promise<string[]> {
+    const item = this.db.listDealItems().find((i) => i.id === itemId)
+    if (!item) throw new Error('Item not found')
+    const st = await this.aiStatus(true)
+    if (!st.enabled || !st.activeModel) throw new Error('Local AI is off. Turn it on in Settings → AI (optional).')
+    const specs = Object.entries(item.specs ?? {}).map(([k, v]) => `${k}: ${v}`).join('; ')
+    const text = await this.ai.ask(
+      `Someone is shopping for: "${item.title}"${item.brand ? ` by ${item.brand}` : ''}.${specs ? ` Details: ${specs}.` : ''}\n` +
+        'Name up to 4 specific alternative products (brand and model) that are often considered better value or better quality in the same price range. ' +
+        'One per line, formatted "Product name - one short reason". Do not state prices. If unsure, say so instead of guessing.'
+    )
+    return text.split('\n').map((l) => l.replace(/^[-*\d.)\s]+/, '').trim()).filter((l) => l.length > 3).slice(0, 4)
+  }
+
+  /** A price typed in by hand, for stores that block automated checks. */
+  addManualPrice(itemId: string, linkId: string, price: number, listPrice: number | null): void {
+    const item = this.db.listDealItems().find((i) => i.id === itemId)
+    const link = item?.links.find((l) => l.id === linkId)
+    if (!item || !link || !(price > 0)) return
+    this.db.addDealPrice(link.id, Date.now(), price, listPrice && listPrice > price ? listPrice : null)
+    link.lastRead = Date.now()
+    link.lastError = null
+    this.db.saveDealItem(item)
+  }
+
+  /** Check every link (each at most every 6 hours unless forced). Returns alerts for real lows and targets reached. */
+  async checkDeals(force = false): Promise<AppAlert[]> {
+    for (const item of this.db.listDealItems()) {
+      for (const link of item.links) if (force || !link.lastRead || Date.now() - link.lastRead > 6 * 3600_000) await this.readLink(item, link)
+      this.db.saveDealItem(item)
+    }
+    const alerts: AppAlert[] = []
+    for (const d of this.deals().items) {
+      const b = d.best
+      if (!b || b.current == null || d.item.illustrative) continue
+      if (b.verdict.kind === 'real-low' || b.verdict.targetHit)
+        alerts.push({ key: `deal:${b.link.id}:${b.current}`, kind: 'deals', title: `${b.verdict.targetHit ? 'Target price reached' : 'Real price drop'} · ${d.item.title}`.slice(0, 120), body: `$${b.current} at ${b.link.store}. ${b.verdict.reason}`, route: { page: 'deals' } })
+    }
+    const seen = this.notified('deals')
+    const fresh = alerts.filter((a) => !seen.has(a.key))
+    this.markNotified('deals', fresh.map((a) => a.key))
+    return this.db.getSettings().notify.deals ? fresh : []
   }
 
   // ---------------- Weather (NWS) ----------------

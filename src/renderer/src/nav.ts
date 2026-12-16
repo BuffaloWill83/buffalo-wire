@@ -1,6 +1,6 @@
 export type Page =
   | 'home' | 'briefing' | 'breaking' | 'discover' | 'radar' | 'opportunities' | 'rumors' | 'live'
-  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather' | 'local' | 'following'
+  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather' | 'local' | 'following' | 'deals'
 
 export interface Route {
   page: Page
@@ -34,6 +34,7 @@ export const MORE_NAV: [NavKey, string, string][] = [
   ['center:gaming', 'Gaming', 'gaming'],
   ['center:printing', '3D Printing', 'printer'],
   ['weather', 'Weather', 'sun'],
+  ['deals', 'Deal Watch', 'tag'],
   ['rumors', 'Rumor Watch', 'rumor'],
   ['opportunities', 'Opportunities', 'opportunities'],
   ['live', 'Live Monitor', 'live'],

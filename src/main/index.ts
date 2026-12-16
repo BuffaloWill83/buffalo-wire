@@ -133,6 +133,7 @@ function startTicker(): void {
         }
       }
     }
+    if (n % 30 === 0) notify(await service.checkDeals().catch(() => []))
     if (n % 15 === 0 && s.weather.enabled) {
       const w = await service.weather(true).catch(() => null)
       send('weather', w)
@@ -324,6 +325,16 @@ function startApp(): void {
   handle('aiStatus', (force?: boolean) => service.aiStatus(!!force))
   handle('impactNote', (id: string, regen?: boolean) => service.impactNote(id, !!regen))
   handle('home', () => service.home())
+  handle('deals', () => service.deals())
+  handle('addDeal', (url: string) => service.addDeal(url))
+  handle('addDealLink', (id: string, url: string) => service.addDealLink(id, url))
+  handle('removeDealLink', (id: string, linkId: string) => service.removeDealLink(id, linkId))
+  handle('updateDeal', (id: string, patch) => service.updateDeal(id, patch as never))
+  handle('dealReviews', (id: string) => service.dealReviews(id))
+  handle('dealIdeas', (id: string) => service.dealIdeas(id))
+  handle('deleteDeal', (id: string) => service.deleteDeal(id))
+  handle('addManualPrice', (id: string, linkId: string, price: number, listPrice: number | null) => service.addManualPrice(id, linkId, price, listPrice))
+  handle('checkDeals', async () => { notify(await service.checkDeals(true)); return service.deals() })
   handle('tabs', () => service.tabs())
   handle('local', () => service.local())
   handle('latest', () => service.latest())

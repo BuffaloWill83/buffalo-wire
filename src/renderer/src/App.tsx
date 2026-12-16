@@ -28,6 +28,7 @@ import { Opportunities } from './pages/Opportunities'
 import { Center } from './pages/Center'
 import { Local } from './pages/Local'
 import { Following } from './pages/Following'
+import { Deals } from './pages/Deals'
 import { ErrorBoundary, OfflineBanner } from './components/States'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -244,6 +245,7 @@ export function App() {
       case 'truehorn': return <Truehorn ai={ai} lastRefresh={lastRefresh} go={go} />
       case 'settings': return <SettingsPage go={go} onAi={setAi} />
       case 'weather': return <Weather initial={weather} />
+      case 'deals': return <Deals />
       case 'search': return <Search go={go} initial={route.query ?? ''} />
       case 'sources': return <Sources />
       case 'interests': return <Interests />
@@ -285,7 +287,7 @@ export function App() {
     <div className={'shell' + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
       <header className="topbar">
         <div className="topbar-brand">
-          <BrandMark size={24} />
+          <BrandMark size={34} />
           <div className="wordmark">
             <span className="wm-name">Buffalo Wire</span>
             <span className="wm-by">Buffalo Studios</span>

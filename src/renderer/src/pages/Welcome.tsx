@@ -33,7 +33,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
     <div className="welcome" style={{ backgroundImage: `url(${splashBg})` }}>
       <div className="welcome-card">
         <header className="welcome-head">
-          <BrandMark size={64} slot="splash" />
+          <BrandMark size={72} slot="splash" wave />
           <div>
             <h1>Welcome to Buffalo Wire</h1>
             <p className="muted">Facts first, opinion labeled, and every claim checked against independent outlets. A few choices and you're reading. You can change all of this later in Settings.</p>

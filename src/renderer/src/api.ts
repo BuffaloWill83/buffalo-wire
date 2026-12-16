@@ -176,7 +176,7 @@ export interface Settings {
   blockedSources: string[]
   customCategories: CustomCategory[]
   sports: { leagues: string[]; teams: string[] }
-  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean }
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean }
   closeToTray: boolean
   startWithWindows: boolean
   briefings: { morning: string; evening: string }
@@ -229,6 +229,14 @@ export interface UniversalResults {
   categories: string[]
   rumors: Rumor[]
 }
+export type DealKind = 'real-low' | 'good' | 'normal' | 'fake-sale' | 'always-sale' | 'raised-first' | 'learning' | 'no-price'
+export interface DealVerdict { kind: DealKind; reason: string; typical: number | null; low90: number | null; low90At: number | null; high90: number | null; belowTypical: number | null; historyDays: number; targetHit: boolean }
+export interface DealLink { id: string; url: string; store: string; image: string | null; lastRead: number | null; lastError: string | null; manual?: boolean }
+export interface DealItem { id: string; title: string; createdAt: number; target: number | null; links: DealLink[]; illustrative?: boolean; group?: string; brand?: string | null; rating?: number | null; reviews?: number | null; specs?: Record<string, string> }
+export interface BetterOption { id: string; title: string; price: number; reasons: string[]; score: number }
+export interface DealLinkView { link: DealLink; points: { at: number; price: number; listPrice: number | null }[]; current: number | null; listPrice: number | null; verdict: DealVerdict }
+export interface DealView { item: DealItem; links: DealLinkView[]; best: DealLinkView | null; lowestEver: { price: number; at: number; store: string } | null; better: BetterOption[] }
+export interface DealsData { items: DealView[]; event: string | null; demo: boolean }
 export type AiStatus = ModelStatus & { enabled: boolean }
 export type { Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
 
@@ -251,6 +259,16 @@ interface Bw {
   impactNote(id: string, regen?: boolean): Promise<Note>
   openExternal(url: string): Promise<void>
   home(): Promise<HomeData>
+  deals(): Promise<DealsData>
+  addDeal(url: string): Promise<DealItem>
+  addDealLink(id: string, url: string): Promise<void>
+  removeDealLink(id: string, linkId: string): Promise<void>
+  updateDeal(id: string, patch: { title?: string; target?: number | null; group?: string }): Promise<void>
+  dealReviews(id: string): Promise<(SearchHit & { sourceName: string })[]>
+  dealIdeas(id: string): Promise<string[]>
+  deleteDeal(id: string): Promise<void>
+  addManualPrice(id: string, linkId: string, price: number, listPrice: number | null): Promise<void>
+  checkDeals(): Promise<DealsData>
   tabs(): Promise<TabData>
   today(): Promise<CatchUp>
   local(): Promise<{ place: Place; stories: StoryCard[] }[]>

@@ -1,3 +1,4 @@
+import { Mascot } from './Mascot'
 import { useEffect, useState } from 'react'
 import { ago, bw, hueFor, type OutletKind, type StoryCard } from '../api'
 import type { Story } from 'truehorn'
@@ -168,7 +169,7 @@ export function SectionHead({ title, icon, action, note }: { title: string; icon
 export function Empty({ icon = 'dot', title, children }: { icon?: string; title: string; children?: React.ReactNode }) {
   return (
     <div className="empty">
-      <div className="empty-icon"><Icon name={icon} size={22} /></div>
+      {icon === 'alert' || icon === 'offline' ? <div className="empty-icon"><Icon name={icon} size={22} /></div> : <Mascot anim="shrug" then={null} size={84} className="empty-mascot" />}
       <h3>{title}</h3>
       {children && <p>{children}</p>}
     </div>

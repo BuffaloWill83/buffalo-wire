@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { betterOptions, guessGroup, judgeDeal, parseProductPage, shoppingEvent, type PricePoint } from '../src/deals'
+
+const D = 86400_000
+const NOW = Date.UTC(2026, 11, 16, 12)
+/** One price per day for `days` days, ending today. */
+const series = (days: number, f: (daysAgo: number) => [number, number | null]): PricePoint[] => {
+  const out: PricePoint[] = []
+  for (let d = days; d >= 0; d--) {
+    const [price, listPrice] = f(d)
+    out.push({ at: NOW - d * D, price, listPrice })
+  }
+  return out
+}
+
+describe('parseProductPage', () => {
+  it('reads JSON-LD price, list price, rating, brand and specs', () => {
+    const html = `<html><head><script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org', '@type': 'Product', name: 'Test TV 65', image: 'https://x/img.jpg',
+      brand: { '@type': 'Brand', name: 'Acme' },
+      aggregateRating: { ratingValue: 9, bestRating: 10, reviewCount: 120 },
+      additionalProperty: [{ name: 'Refresh rate', value: '120 Hz' }],
+      offers: { '@type': 'Offer', price: '299.99', priceCurrency: 'USD', availability: 'https://schema.org/InStock',
+        priceSpecification: [{ '@type': 'UnitPriceSpecification', priceType: 'https://schema.org/ListPrice', price: 449.99 }] }
+    })}</script></head></html>`
+    const r = parseProductPage(html, 'https://www.bestbuy.com/site/x')
+    expect(r.price).toBe(299.99)
+    expect(r.listPrice).toBe(449.99)
+    expect(r.title).toBe('Test TV 65')
+    expect(r.brand).toBe('Acme')
+    expect(r.rating).toBe(4.5)
+    expect(r.reviews).toBe(120)
+    expect(r.specs['Refresh rate']).toBe('120 Hz')
+    expect(r.inStock).toBe(true)
+  })
+  it('falls back to meta tags', () => {
+    const r = parseProductPage('<meta property="product:price:amount" content="19.50"><meta property="og:title" content="Mug">', 'https://shop.example.com/mug')
+    expect(r.price).toBe(19.5)
+    expect(r.title).toBe('Mug')
+  })
+})
+
+describe('judgeDeal', () => {
+  it('needs two weeks of history first', () => {
+    expect(judgeDeal(series(5, () => [100, null]), { now: NOW }).kind).toBe('learning')
+  })
+  it('spots a real low', () => {
+    const v = judgeDeal(series(90, (d) => [d === 0 ? 80 : 100, null]), { now: NOW })
+    expect(v.kind).toBe('real-low')
+  })
+  it('spots an always-on-sale store', () => {
+    const v = judgeDeal(series(60, () => [29.99, 59.99]), { now: NOW, listPrice: 59.99 })
+    expect(v.kind).toBe('always-sale')
+  })
+  it('spots a price raised before a sale', () => {
+    const v = judgeDeal(series(90, (d) => [d < 3 ? 99 : d < 32 ? 129 : 99, d < 3 ? 149 : null]), { now: NOW, listPrice: 149 })
+    expect(v.kind).toBe('raised-first')
+  })
+  it('flags a target price', () => {
+    expect(judgeDeal(series(30, () => [50, null]), { now: NOW, target: 55 }).targetHit).toBe(true)
+  })
+})
+
+describe('compare helpers', () => {
+  it('guesses a product type', () => {
+    expect(guessGroup('Acme 65" 4K OLED TV')).toBe('TVs')
+    expect(guessGroup('Ninja 6-qt Air Fryer')).toBe('Air fryers')
+    expect(guessGroup('Mystery gadget')).toBe('')
+  })
+  it('suggests a better-rated item at a similar price and ignores thin ratings', () => {
+    const t = { id: 'a', title: 'A', price: 300, rating: 4.1, reviews: 300, kind: 'normal' as const }
+    const better = betterOptions(t, [
+      t,
+      { id: 'b', title: 'B', price: 320, rating: 4.7, reviews: 900, kind: 'normal' },
+      { id: 'c', title: 'C', price: 310, rating: 5, reviews: 3, kind: 'normal' },
+      { id: 'd', title: 'D', price: 600, rating: 4.9, reviews: 900, kind: 'normal' }
+    ])
+    expect(better.map((b) => b.id)).toEqual(['b'])
+  })
+  it('suggests a cheaper item with a similar rating', () => {
+    const t = { id: 'a', title: 'A', price: 300, rating: 4.5, reviews: 300, kind: 'normal' as const }
+    expect(betterOptions(t, [{ id: 'b', title: 'B', price: 250, rating: 4.5, reviews: 500, kind: 'real-low' }])[0].reasons.join(' ')).toContain('$50 less')
+  })
+})
+
+describe('shoppingEvent', () => {
+  it('knows Black Friday week', () => {
+    expect(shoppingEvent(new Date(2026, 10, 27))).toBe('Black Friday and Cyber Monday')
+    expect(shoppingEvent(new Date(2026, 11, 16))).toBeNull()
+  })
+})

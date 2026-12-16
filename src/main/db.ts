@@ -83,6 +83,33 @@ export interface CategoryPref {
 export type HomeSection = 'today' | 'tabs' | 'developing' | 'briefing' | 'blindspot' | 'topics'
 export const HOME_SECTIONS: HomeSection[] = ['today', 'tabs', 'developing', 'briefing', 'blindspot', 'topics']
 
+export interface DealLink {
+  id: string
+  url: string
+  store: string
+  image: string | null
+  /** Last successful read, and the last error if the latest check failed. */
+  lastRead: number | null
+  lastError: string | null
+  /** Set when the price was typed in by hand because the store blocks automated checks. */
+  manual?: boolean
+}
+
+export interface DealItem {
+  id: string
+  title: string
+  createdAt: number
+  target: number | null
+  links: DealLink[]
+  illustrative?: boolean
+  /** Product type for comparing like items (e.g. TVs); guessed from the title, editable. */
+  group?: string
+  brand?: string | null
+  rating?: number | null
+  reviews?: number | null
+  specs?: Record<string, string>
+}
+
 export interface Settings {
   theme: ThemeMode
   /** Frosted "liquid glass" surfaces; on Windows 11 the window also uses the system acrylic backdrop. */
@@ -107,7 +134,7 @@ export interface Settings {
   customCategories: CustomCategory[]
   sports: { leagues: string[]; teams: string[] }
   /** Desktop notifications, by kind. */
-  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean }
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean }
   closeToTray: boolean
   startWithWindows: boolean
   /** "HH:MM" local time, or null for off. */
@@ -162,7 +189,7 @@ export const DEFAULT_SETTINGS: Settings = {
   blockedSources: [],
   customCategories: [],
   sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [] },
-  notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true },
+  notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true, deals: true },
   closeToTray: true,
   startWithWindows: false,
   briefings: { morning: '07:00', evening: '18:00' },
@@ -243,6 +270,9 @@ export class Db implements TruehornStore {
       CREATE TABLE IF NOT EXISTS history (story_id TEXT PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL, opened_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS rumors (id TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS followed (story_id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deal_items (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deal_prices (link_id TEXT NOT NULL, at INTEGER NOT NULL, price REAL NOT NULL, list_price REAL);
+      CREATE INDEX IF NOT EXISTS deal_prices_link ON deal_prices (link_id, at);
     `)
     const cols = (this.db.prepare('PRAGMA table_info(sources)').all() as { name: string }[]).map((c) => c.name)
     if (!cols.includes('community')) this.db.exec('ALTER TABLE sources ADD COLUMN community INTEGER NOT NULL DEFAULT 0')
@@ -293,6 +323,33 @@ export class Db implements TruehornStore {
 
   deleteProject(id: string): void {
     this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
+  }
+
+  // ---- Deal Watch ----
+  listDealItems(): DealItem[] {
+    return (this.db.prepare('SELECT data FROM deal_items ORDER BY created_at').all() as { data: string }[]).map((r) => JSON.parse(r.data))
+  }
+
+  saveDealItem(item: DealItem): void {
+    this.db.prepare('INSERT INTO deal_items (id, created_at, data) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data').run(item.id, item.createdAt, JSON.stringify(item))
+  }
+
+  deleteDealItem(id: string): void {
+    const item = this.listDealItems().find((i) => i.id === id)
+    for (const l of item?.links ?? []) this.db.prepare('DELETE FROM deal_prices WHERE link_id = ?').run(l.id)
+    this.db.prepare('DELETE FROM deal_items WHERE id = ?').run(id)
+  }
+
+  dealPrices(linkId: string): { at: number; price: number; listPrice: number | null }[] {
+    return (this.db.prepare('SELECT at, price, list_price FROM deal_prices WHERE link_id = ? ORDER BY at').all(linkId) as { at: number; price: number; list_price: number | null }[]).map((r) => ({ at: r.at, price: r.price, listPrice: r.list_price }))
+  }
+
+  addDealPrice(linkId: string, at: number, price: number, listPrice: number | null): void {
+    this.db.prepare('INSERT INTO deal_prices (link_id, at, price, list_price) VALUES (?, ?, ?, ?)').run(linkId, at, price, listPrice)
+  }
+
+  deleteDealPrices(linkId: string): void {
+    this.db.prepare('DELETE FROM deal_prices WHERE link_id = ?').run(linkId)
   }
 
   // ---- Followed stories ----

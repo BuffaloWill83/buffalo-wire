@@ -3,10 +3,12 @@ import { bw, type BrandAsset, type BrandInfo } from '../api'
 import appIcon from '../assets/app-icon.png'
 import splashBg from '../assets/splash-bg.jpg'
 import { CodeRain, useCodeRainActive } from './CodeRain'
+import { Mascot } from './Mascot'
+export { appIcon }
 
-/** The Buffalo Wire app icon (bronze buffalo under glass). Used wherever no brand file is dropped in. */
-export function Logo({ size = 28 }: { size?: number }) {
-  return <img className="app-icon" src={appIcon} width={size} height={size} alt="Buffalo Wire" draggable={false} />
+/** The Buffalo Studios mascot, used wherever no brand file is dropped in. */
+export function Logo({ size = 28, anim }: { size?: number; anim?: 'glint' | 'wave' }) {
+  return <Mascot size={size} anim={anim ?? 'idle'} />
 }
 export { splashBg }
 
@@ -41,9 +43,9 @@ function LottieMark({ url, size, loop }: { url: string; size: number; loop: bool
 }
 
 /** Renders a brand asset (video, image or Lottie), falling back to the built-in logo. */
-export function AssetMark({ asset, size, loop = true, onEnd }: { asset: BrandAsset | null; size: number; loop?: boolean; onEnd?: () => void }) {
+export function AssetMark({ asset, size, loop = true, onEnd, anim }: { asset: BrandAsset | null; size: number; loop?: boolean; onEnd?: () => void; anim?: 'glint' | 'wave' }) {
   const [broken, setBroken] = useState(false)
-  if (!asset || broken) return <Logo size={size} />
+  if (!asset || broken) return <Logo size={size} anim={anim} />
   if (asset.kind === 'video')
     return <video className="brand-media" src={asset.url} width={size} height={size} autoPlay muted playsInline loop={loop} onEnded={onEnd} onError={() => setBroken(true)} />
   if (asset.kind === 'lottie') return <LottieMark url={asset.url} size={size} loop={loop} />
@@ -51,10 +53,10 @@ export function AssetMark({ asset, size, loop = true, onEnd }: { asset: BrandAss
 }
 
 /** The Buffalo Studios logo slot (title bar, About). */
-export function BrandMark({ size = 28, slot = 'logo' }: { size?: number; slot?: 'logo' | 'splash' }) {
+export function BrandMark({ size = 28, slot = 'logo', wave }: { size?: number; slot?: 'logo' | 'splash'; wave?: boolean }) {
   const [info, setInfo] = useState<BrandInfo | null>(null)
   useEffect(() => void brandInfo().then(setInfo), [])
-  return <AssetMark asset={info ? info[slot] : null} size={size} />
+  return <AssetMark asset={info ? info[slot] : null} size={size} anim={wave ? 'wave' : undefined} />
 }
 
 /** Startup screen: plays the animated logo once (max 4 s), or a short draw-on of the built-in mark. */
@@ -82,7 +84,7 @@ export function Splash({ onDone, onLeave }: { onDone: () => void; onLeave?: () =
     <div className={'splash' + (leaving ? ' leaving' : '')} aria-hidden style={{ backgroundImage: `url(${splashBg})` }}>
       {rain && <div className="splash-rain"><CodeRain strength="splash" /></div>}
       <div className="splash-mark">
-        {info?.splash ? <AssetMark asset={info.splash} size={160} loop={false} /> : <span className="splash-icon"><Logo size={180} /></span>}
+        {info?.splash ? <AssetMark asset={info.splash} size={160} loop={false} /> : <span className="splash-icon"><Logo size={190} anim="glint" /></span>}
       </div>
       <div className="splash-word">Buffalo Wire</div>
       <div className="splash-tag">Beyond the Headlines</div>
