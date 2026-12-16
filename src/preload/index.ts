@@ -61,6 +61,17 @@ const api = {
   sportsStories: (spoilers?: boolean) => invoke('sportsStories', spoilers),
   standings: (league: string) => invoke('standings', league),
   universalSearch: (q: string) => invoke('universalSearch', q),
+  myTeams: (force?: boolean) => invoke('myTeams', force),
+  powerSlap: (force?: boolean) => invoke('powerSlap', force),
+  wweResults: (force?: boolean) => invoke('wweResults', force),
+  wweMatches: (page: string) => invoke('wweMatches', page),
+  reportImageFail: (url: string) => invoke('reportImageFail', url),
+  storage: () => invoke('storage'),
+  cleanUp: () => invoke('cleanUp'),
+  feedRepairs: () => invoke('feedRepairs'),
+  repairFeeds: () => invoke('repairFeeds'),
+  liveCheck: () => invoke('liveCheck'),
+  diagnostics: (save?: boolean) => invoke('diagnostics', save),
   exportData: () => invoke('exportData'),
   setTitleBar: (light: boolean) => invoke('setTitleBar', light),
   sourceHealth: () => invoke('sourceHealth'),
@@ -82,7 +93,7 @@ const api = {
   installUpdate: () => invoke('installUpdate'),
   brand: () => invoke('brand'),
   openBrandFolder: () => invoke('openBrandFolder'),
-  on: (channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away', cb: (payload: unknown) => void) => {
+  on: (channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired', cb: (payload: unknown) => void) => {
     const fn = (_e: unknown, p: unknown) => cb(p)
     ipcRenderer.on(channel, fn)
     return () => ipcRenderer.removeListener(channel, fn)

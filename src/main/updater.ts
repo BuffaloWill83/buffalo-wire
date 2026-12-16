@@ -1,5 +1,6 @@
 // Updates without GitHub: electron-updater's "generic" provider reads latest.yml from any web folder.
-// Point Settings > Updates at the folder that holds latest.yml and BuffaloWire-Setup-x.y.z.exe.
+// Point Settings > Updates at the folder that holds latest.yml and BuffaloWire-Setup-x.y.z.exe,
+// or at a GitHub repository's public releases with "github:owner/repo".
 import { app } from 'electron'
 import { autoUpdater } from 'electron-updater'
 
@@ -9,7 +10,8 @@ let wired = false
 
 export function checkForUpdates(url: string, report: (s: UpdateState) => void): void {
   if (!app.isPackaged) return report({ state: 'unsupported', message: 'Updates work in the installed app, not when running from source.' })
-  if (!/^https?:\/\//i.test(url)) return report({ state: 'unsupported', message: 'Add an update address in Settings to turn on updates.' })
+  const gh = url.trim().match(/^(?:github:|https?:\/\/github\.com\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i)
+  if (!gh && !/^https?:\/\//i.test(url)) return report({ state: 'unsupported', message: 'Add an update address in Settings to turn on updates.' })
   if (!wired) {
     wired = true
     autoUpdater.autoDownload = true
@@ -20,7 +22,8 @@ export function checkForUpdates(url: string, report: (s: UpdateState) => void): 
     autoUpdater.on('update-downloaded', (i) => report({ state: 'ready', message: `Version ${i.version} is ready. Restart to install.`, version: i.version }))
     autoUpdater.on('error', (e) => report({ state: 'error', message: `Update check failed: ${e.message}` }))
   }
-  autoUpdater.setFeedURL({ provider: 'generic', url })
+  if (gh) autoUpdater.setFeedURL({ provider: 'github', owner: gh[1], repo: gh[2] })
+  else autoUpdater.setFeedURL({ provider: 'generic', url })
   void autoUpdater.checkForUpdates().catch((e) => report({ state: 'error', message: `Update check failed: ${(e as Error).message}` }))
 }
 

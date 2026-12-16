@@ -80,8 +80,8 @@ export interface CategoryPref {
   followed: boolean
 }
 
-export type HomeSection = 'today' | 'tabs' | 'developing' | 'briefing' | 'blindspot' | 'topics'
-export const HOME_SECTIONS: HomeSection[] = ['today', 'tabs', 'developing', 'briefing', 'blindspot', 'topics']
+export type HomeSection = 'myteams' | 'today' | 'tabs' | 'developing' | 'briefing' | 'blindspot' | 'topics'
+export const HOME_SECTIONS: HomeSection[] = ['myteams', 'today', 'tabs', 'developing', 'briefing', 'blindspot', 'topics']
 
 export interface DealLink {
   id: string
@@ -132,9 +132,11 @@ export interface Settings {
   /** Source ids that are never fetched or shown. */
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[] }
+  sports: { leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; /** Score alert choices per followed team, keyed "league:name". */ alerts: Record<string, TeamAlertPrefs>; /** Only alert scoring plays late in close games. */ closeOnly: boolean }
+  /** No sound or pop-ups between these "HH:MM" times (alerts still collect in the app). */
+  quietHours: { on: boolean; from: string; to: string }
   /** Desktop notifications, by kind. */
-  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean }
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean; scores: boolean }
   closeToTray: boolean
   startWithWindows: boolean
   /** "HH:MM" local time, or null for off. */
@@ -162,6 +164,14 @@ export interface Settings {
   watches: string[]
 }
 
+export interface TeamAlertPrefs {
+  start: boolean
+  scores: boolean
+  final: boolean
+}
+
+export const DEFAULT_TEAM_ALERTS: TeamAlertPrefs = { start: true, scores: false, final: true }
+
 export interface Followed {
   storyId: string
   title: string
@@ -188,8 +198,9 @@ export const DEFAULT_SETTINGS: Settings = {
   preferredSources: [],
   blockedSources: [],
   customCategories: [],
-  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true, follows: [] },
-  notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true, deals: true },
+  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true, follows: [], alerts: {}, closeOnly: false },
+  quietHours: { on: false, from: '23:00', to: '07:00' },
+  notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true, deals: true, scores: true },
   closeToTray: true,
   startWithWindows: false,
   briefings: { morning: '07:00', evening: '18:00' },
@@ -223,7 +234,7 @@ export interface SearchHit {
 export class Db implements TruehornStore {
   readonly db: DatabaseSync
 
-  constructor(file: string) {
+  constructor(readonly file: string) {
     this.db = new DatabaseSync(file)
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
     this.migrate()
@@ -538,6 +549,41 @@ export class Db implements TruehornStore {
     this.db.prepare('DELETE FROM articles WHERE published_at < ?').run(cutoff)
   }
 
+  /**
+   * Keep the database small after months of use: old stories, notes for stories that are gone,
+   * reading history past 500 entries, old feedback, price history past a year. Then compact
+   * the file about once a week. Saved stories, Rumor Watch and settings are never touched.
+   */
+  maintain(keepDays: number, now = Date.now(), force = false): { removed: number; compacted: boolean } {
+    const cutoff = now - keepDays * 86400_000
+    let removed = 0
+    const run = (sql: string, ...args: (string | number)[]) => {
+      removed += Number(this.db.prepare(sql).run(...args).changes ?? 0)
+    }
+    this.prune(keepDays)
+    run('DELETE FROM stories WHERE last_updated < ?', cutoff)
+    run('DELETE FROM story_notes WHERE story_id NOT IN (SELECT id FROM stories) AND story_id NOT IN (SELECT story_id FROM saved)')
+    run('DELETE FROM history WHERE story_id NOT IN (SELECT story_id FROM history ORDER BY opened_at DESC LIMIT 500)')
+    run('DELETE FROM feedback WHERE created_at < ?', now - 365 * 86400_000)
+    run('DELETE FROM deal_prices WHERE at < ?', now - 400 * 86400_000)
+    const last = Number(this.getMeta('lastCompact') ?? 0)
+    let compacted = false
+    if (force || now - last > 7 * 86400_000) {
+      this.db.exec("INSERT INTO articles_fts(articles_fts) VALUES ('optimize')")
+      this.db.exec('VACUUM')
+      this.db.exec('PRAGMA optimize')
+      this.setMeta('lastCompact', String(now))
+      compacted = true
+    }
+    return { removed, compacted }
+  }
+
+  /** Article and story counts for Settings and diagnostics. */
+  counts(): { articles: number; stories: number; saved: number; history: number } {
+    const n = (t: string) => (this.db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n
+    return { articles: n('articles'), stories: n('stories'), saved: n('saved'), history: n('history') }
+  }
+
   // ---- search (BM25) ----
   search(q: string, limit = 50): SearchHit[] {
     const terms = q.match(/[\p{L}\p{N}]+/gu) ?? []
@@ -635,7 +681,8 @@ export class Db implements TruehornStore {
       home: { ...DEFAULT_SETTINGS.home, ...(saved.home ?? {}) },
       briefings: { ...DEFAULT_SETTINGS.briefings, ...(saved.briefings ?? {}) },
       weather: { ...DEFAULT_SETTINGS.weather, ...(saved.weather ?? {}) },
-      backup: { ...DEFAULT_SETTINGS.backup, ...(saved.backup ?? {}) }
+      backup: { ...DEFAULT_SETTINGS.backup, ...(saved.backup ?? {}) },
+      quietHours: { ...DEFAULT_SETTINGS.quietHours, ...(saved.quietHours ?? {}) }
     }
     // keep categories the user hasn't seen yet (added in an update) at the end
     const known = new Set(merged.categories.map((c) => c.name))

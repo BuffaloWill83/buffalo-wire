@@ -32,6 +32,8 @@ import { Deals } from './pages/Deals'
 import { Region } from './pages/Region'
 import { Sports } from './pages/Sports'
 import { ErrorBoundary, OfflineBanner } from './components/States'
+import { CommandBar } from './components/CommandBar'
+import type { UpdateState } from './api'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -94,6 +96,8 @@ export function App() {
   const [revealing, setRevealing] = useState(false)
   const [setupDone, setSetupDone] = useState<boolean | null>(null)
   const [, tick] = useState(0)
+  const [cmdOpen, setCmdOpen] = useState(false)
+  const [update, setUpdate] = useState<UpdateState | null>(null)
 
   const go = useCallback((r: Route) => {
     // Opening a story: the clicked photo grows into the article header.
@@ -144,6 +148,7 @@ export function App() {
         setVersion((v) => v + 1)
       }),
       bw().on('navigate', (r) => go(r as Route)),
+      bw().on('update', (u) => setUpdate(u as UpdateState)),
       bw().on('weather', (w) => setWeather(w as WeatherData | null)),
       bw().on('error', (e) => {
         setProgress(null)
@@ -151,7 +156,23 @@ export function App() {
       })
     ]
     const t = setInterval(() => tick((x) => x + 1), 30_000)
+    // Ctrl+K opens the command bar from anywhere.
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCmdOpen((o) => !o)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    // Images that fail to load are remembered for the diagnostics file.
+    const onImgErr = (e: Event) => {
+      const t = e.target as HTMLElement | null
+      if (t?.tagName === 'IMG') void bw().reportImageFail((t as HTMLImageElement).currentSrc || (t as HTMLImageElement).src)
+    }
+    window.addEventListener('error', onImgErr, true)
     return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('error', onImgErr, true)
       offs.forEach((f) => f())
       clearInterval(t)
       mq.removeEventListener('change', onMq)
@@ -245,7 +266,7 @@ export function App() {
       case 'saved': return <SavedPage kind="saved" go={go} />
       case 'history': return <SavedPage kind="history" go={go} />
       case 'truehorn': return <Truehorn ai={ai} lastRefresh={lastRefresh} go={go} />
-      case 'settings': return <SettingsPage go={go} onAi={setAi} />
+      case 'settings': return <SettingsPage go={go} onAi={setAi} section={route.query} />
       case 'weather': return <Weather initial={weather} />
       case 'deals': return <Deals />
       case 'search': return <Search go={go} initial={route.query ?? ''} />
@@ -288,6 +309,7 @@ export function App() {
   return (
     <>
     {overlay}
+    <CommandBar open={cmdOpen} onClose={() => setCmdOpen(false)} go={go} refresh={refresh} toggleSidebar={toggleSidebar} />
     <div className={'shell' + (rainOn ? ' rain-on' : '') + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
       {rainOn && <div className={'rain-full' + (route.storyId ? ' rain-reading' : '')}><CodeRain /></div>}
       <header className="topbar">
@@ -301,7 +323,7 @@ export function App() {
         <form className="omnisearch" onSubmit={(e) => (e.preventDefault(), q.trim() && go({ page: 'search', query: q }))}>
           <Icon name="search" size={16} />
           <input placeholder="Search stories, people, places, projects…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <kbd>Enter</kbd>
+          <button type="button" className="kbd-btn" title="Command bar: pages, teams, stories and actions" onClick={() => setCmdOpen(true)}><kbd>Ctrl K</kbd></button>
         </form>
         <div className="topbar-actions">
           <WeatherPill w={weather} onClick={() => go({ page: 'weather' })} />
@@ -354,6 +376,9 @@ export function App() {
             <button className="new-pill" onClick={showNew}><Icon name="refresh" size={13} /> {newCount} new {newCount === 1 ? 'story' : 'stories'}</button>
           )}
           <OfflineBanner feedError={error} />
+          {update?.state === 'ready' && (
+            <div className="update-banner"><Icon name="download" size={15} /> {update.message} <button className="btn btn-accent btn-sm" onClick={() => bw().installUpdate()}>Restart and update</button></div>
+          )}
           <div className="content-inner" key={(route.storyId ?? '') + route.page + (route.center ?? '') + (route.category ?? '') + (route.query ?? '')}>
             <ErrorBoundary onHome={() => go({ page: 'home' })}>{page}</ErrorBoundary>
           </div>

@@ -19,8 +19,9 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, type Progress, type Source, type Story } from 'truehorn'
-import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, type Progress, type Source, type Story } from 'truehorn'
+import { statSync } from 'node:fs'
+import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
 
 export interface StoryCard extends Story {
@@ -100,11 +101,42 @@ export interface WeatherData {
 /** A desktop notification to show. `route` is where clicking it goes. */
 export interface AppAlert {
   key: string
-  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds' | 'watches' | 'deals'
+  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds' | 'watches' | 'deals' | 'scores'
   title: string
   body: string
   route: { page: string; storyId?: string }
 }
+
+export interface MyTeamCard {
+  key: string
+  league: string
+  name: string
+  abbr: string
+  logo: string | null
+  color: string | null
+  record: string | null
+  standing: string | null
+  live: Game | null
+  next: Game | null
+  last: Game | null
+}
+
+export interface LiveCheck {
+  group: string
+  name: string
+  ok: boolean
+  ms: number
+  detail: string
+}
+
+export interface FeedRepair {
+  id: string
+  name: string
+  from: string
+  to: string
+  at: number
+}
+
 
 export interface FollowedRow extends Followed {
   live: boolean
@@ -379,6 +411,45 @@ function demoGames(league: string): Game[] {
       ]
 }
 
+const parseTeamsCount = (j: Record<string, any>): number => (j?.sports?.[0]?.leagues?.[0]?.teams ?? []).length // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Which side of a game a followed team is on, matched by name, short name or nickname. */
+export function sideOf(g: Game, name: string): 'home' | 'away' | null {
+  const n = fold(name).replace(/\s*\(sample\)$/, '')
+  const is = (t: Game['home']) => {
+    const full = fold(t.name)
+    return full === n || full.endsWith(' ' + n) || n.endsWith(' ' + full) || (!!t.abbr && fold(t.abbr) === n)
+  }
+  return is(g.home) ? 'home' : is(g.away) ? 'away' : null
+}
+
+type ScoreKind = 'soon' | 'start' | 'score' | 'final'
+
+/** What changed in a followed game since the last check, filtered by the team's alert choices. */
+export function scoreChanges(prev: { state: Game['state']; home: string | null; away: string | null; soon: boolean }, g: Game, soon: boolean, prefs: TeamAlertPrefs, closeOnly = false): ScoreKind[] {
+  const out: ScoreKind[] = []
+  if (prefs.start && soon && !prev.soon && prev.state === 'pre') out.push('soon')
+  if (prefs.start && prev.state === 'pre' && g.state === 'in') out.push('start')
+  if (prefs.scores && g.state === 'in' && prev.state === 'in' && (prev.home !== g.home.score || prev.away !== g.away.score)) {
+    const diff = Math.abs(Number(g.home.score ?? 0) - Number(g.away.score ?? 0))
+    const late = /(4th|3rd period|OT|overtime|9th|8th|7th|2nd half|\b[89]\d')/i.test(g.detail)
+    if (!closeOnly || (late && diff <= 8)) out.push('score')
+  }
+  if (prefs.final && prev.state !== 'post' && g.state === 'post') out.push('final')
+  return out
+}
+
+function scoreAlert(g: Game, kind: ScoreKind): AppAlert {
+  const line = `${g.away.name} ${g.away.score ?? ''} at ${g.home.name} ${g.home.score ?? ''}`.replace(/\s+/g, ' ').trim()
+  const tv = (g.tv ?? [g.broadcast]).filter(Boolean).slice(0, 2).join(', ')
+  const time = new Date(g.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const body = { soon: `Starts at ${time}${tv ? ' on ' + tv : ''}`, start: `Underway${tv ? ' on ' + tv : ''}`, score: `${line} · ${g.detail}`, final: `Final: ${line}` }[kind]
+  const title = { soon: `${g.away.name} at ${g.home.name} starts soon`, start: `${g.away.name} at ${g.home.name} has started`, score: `Score: ${g.away.abbr || g.away.name} ${g.away.score} – ${g.home.abbr || g.home.name} ${g.home.score}`, final: `Final: ${g.away.abbr || g.away.name} ${g.away.score ?? ''}, ${g.home.abbr || g.home.name} ${g.home.score ?? ''}` }[kind]
+  return { key: `score:${g.id}:${kind}:${g.home.score}-${g.away.score}`, kind: 'scores', title, body, route: { page: 'sports' } }
+}
+
 export class Service {
   private running: Promise<unknown> | null = null
   private ai: OllamaProvider
@@ -421,7 +492,8 @@ export class Service {
       const res = await p
       const errs = new Map(res.feedErrors.filter((e) => !e.error.startsWith('http')).map((e) => [e.sourceId, e.error]))
       for (const s of sources.filter((s) => s.enabled)) this.db.markSourceFetched(s.id, errs.get(s.id) ?? null)
-      this.db.prune(settings.keepDays)
+      this.db.maintain(settings.keepDays)
+      void this.repairFeeds().then((r) => r.length && this.emit('feedsRepaired', r)).catch(() => {})
       this.trackRumors()
       this.db.setMeta('lastRefresh', String(Date.now()))
       this.emit('refreshed', { newArticles: res.newArticles, stories: res.stories, errors: errs.size })
@@ -933,6 +1005,303 @@ export class Service {
     } catch (e) {
       return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
     }
+  }
+
+  // ---------------- Power Slap and WWE results (Wikipedia) ----------------
+
+  private slapCache: { at: number; events: SlapEvent[] } | null = null
+  /** Power Slap events from the events table on Wikipedia's "Power Slap" article (cached 12 hours). */
+  async powerSlap(force = false): Promise<{ upcoming: SlapEvent[]; past: SlapEvent[]; error: string | null; illustrative: boolean }> {
+    const split = (events: SlapEvent[]) => {
+      const today = new Date()
+      today.setHours(0, 0, 0, 0)
+      return { upcoming: events.filter((e) => e.day >= today.getTime()), past: events.filter((e) => e.day < today.getTime()).reverse().slice(0, 8) }
+    }
+    if (this.demoItems) {
+      const d = (n: number) => { const x = new Date(Date.now() + n * 86_400_000); x.setHours(0, 0, 0, 0); return x.getTime() }
+      return { illustrative: true, error: null, ...split([
+        { number: 98, name: 'Sample Slap 98: Example vs. Demo', day: d(-12), venue: 'Sample Hall', city: 'Las Vegas, Nevada', url: 'https://powerslap.com/' },
+        { number: 99, name: 'Sample Slap 99: Test vs. Placeholder', day: d(9), venue: 'Sample Hall', city: 'Las Vegas, Nevada', url: 'https://powerslap.com/' }
+      ]) }
+    }
+    const c = this.slapCache
+    if (c && !force && Date.now() - c.at < 12 * 3_600_000) return { ...split(c.events), error: null, illustrative: false }
+    try {
+      const events = await fetchPowerSlapEvents()
+      this.slapCache = { at: Date.now(), events }
+      return { ...split(events), error: null, illustrative: false }
+    } catch (e) {
+      return { ...split(c?.events ?? []), error: e instanceof Error ? e.message : String(e), illustrative: false }
+    }
+  }
+
+  private wwePastCache: { at: number; events: WwePastEvent[] } | null = null
+  /** Recent WWE premium live events (names and dates only; results load on request). */
+  async wweResults(force = false): Promise<{ events: WwePastEvent[]; error: string | null; illustrative: boolean }> {
+    if (this.demoItems) {
+      const d = (n: number) => { const x = new Date(Date.now() - n * 86_400_000); x.setHours(0, 0, 0, 0); return x.getTime() }
+      return { illustrative: true, error: null, events: [{ name: 'Sample Survivor Night', day: d(10), venue: 'Sample Arena', city: 'Sample City, CA', page: 'sample' }] }
+    }
+    const c = this.wwePastCache
+    if (c && !force && Date.now() - c.at < 6 * 3_600_000) return { events: c.events, error: null, illustrative: false }
+    try {
+      const events = await fetchWwePastEvents()
+      this.wwePastCache = { at: Date.now(), events }
+      return { events, error: null, illustrative: false }
+    } catch (e) {
+      return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
+    }
+  }
+
+  /** Match results for one WWE event article. Only called after "Show results". */
+  async wweMatches(page: string): Promise<{ matches: WweMatch[]; error: string | null }> {
+    if (this.demoItems) return { error: null, matches: [
+      { result: 'Sample Wrestler defeated Example Grappler (illustrative)', stipulation: 'Singles match', time: '12:04', preshow: false },
+      { result: 'Demo Champion (c) defeated Test Challenger (illustrative)', stipulation: 'Singles match for the Sample Championship', time: '21:40', preshow: false }
+    ] }
+    try {
+      return { matches: await fetchWweResults(page), error: null }
+    } catch (e) {
+      return { matches: [], error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+
+  // ---------------- My teams (Home strip) and score alerts ----------------
+
+  /** Followed teams in leagues that have team schedules. */
+  private teamFollows(s = this.db.getSettings()): { league: string; name: string }[] {
+    const team = new Set(LEAGUES.map((l) => l.id))
+    return s.sports.follows.filter((f) => team.has(f.sport) && Service.ESPN_PATH[f.sport]).map((f) => ({ league: f.sport, name: f.name }))
+  }
+
+  private boardCache = new Map<string, { at: number; games: Game[] }>()
+  /** Today's scoreboard for one league, cached for `maxAge` ms. */
+  private async board(leagueId: string, maxAge: number): Promise<Game[]> {
+    if (this.demoItems) return demoGames(leagueId)
+    const l = LEAGUES.find((x) => x.id === leagueId)
+    if (!l) return []
+    const c = this.boardCache.get(leagueId)
+    if (c && Date.now() - c.at < maxAge) return c.games
+    const games = await fetchScoreboard(l)
+    this.boardCache.set(leagueId, { at: Date.now(), games })
+    return games
+  }
+
+  /** One card per followed team: live game, else next game, plus the last result. */
+  async myTeams(force = false): Promise<{ cards: MyTeamCard[]; illustrative: boolean }> {
+    if (this.demoItems) {
+      const nfl = demoGames('nfl'), nhl = demoGames('nhl')
+      const mk = (league: string, name: string, abbr: string, color: string, live: Game | null, next: Game | null, last: Game | null): MyTeamCard =>
+        ({ key: league + ':' + name, league, name, abbr, logo: null, color, record: null, standing: null, live, next, last })
+      return { illustrative: true, cards: [
+        mk('nfl', 'Lakeport Owls (sample)', 'LKP', '#5b2a86', nfl[0], nfl[2], null),
+        mk('nhl', 'Riverton Ice (sample)', 'RIC', '#123c69', null, nhl[1], nhl[0]),
+        mk('nfl', 'Northshore Pilots (sample)', 'NSP', '#0f6b5c', null, null, nfl[1])
+      ] }
+    }
+    const follows = this.teamFollows()
+    const cards = await Promise.all(follows.map(async (f): Promise<MyTeamCard | null> => {
+      const info = await this.teamInfo(f.league, f.name, force).catch(() => null)
+      if (!info) return null
+      const mine = (g: Game) => g.home.id === info.id || g.away.id === info.id
+      const today = (await this.board(f.league, force ? 0 : 60_000).catch(() => [] as Game[])).filter(mine)
+      const sched = info.schedule
+      const now = Date.now()
+      const live = today.find((g) => g.state === 'in') ?? null
+      const next = [...today, ...sched].filter((g) => g.state === 'pre' && g.start > now - 3 * 3_600_000).sort((a, b) => a.start - b.start)[0] ?? null
+      const last = [...today, ...sched].filter((g) => g.state === 'post').sort((a, b) => b.start - a.start)[0] ?? null
+      return { key: f.league + ':' + f.name, league: f.league, name: info.name, abbr: info.abbr, logo: info.logo, color: info.color, record: info.record, standing: info.standing, live, next, last }
+    }))
+    const rank = (c: MyTeamCard) => (c.live ? 0 : c.next && c.next.start - Date.now() < 18 * 3_600_000 ? 1 : c.last && Date.now() - c.last.start < 36 * 3_600_000 ? 2 : 3)
+    return { illustrative: false, cards: cards.filter((c): c is MyTeamCard => !!c).sort((a, b) => rank(a) - rank(b)) }
+  }
+
+  private scoreState = new Map<string, { state: Game['state']; home: string | null; away: string | null; soon: boolean }>()
+  private lastScoreCheck = 0
+  /**
+   * Called every minute. Checks followed teams' games every minute while one is live or about
+   * to start, otherwise every 10 minutes, and returns alerts for start, scores and finals.
+   */
+  async scoreAlerts(now = Date.now()): Promise<AppAlert[]> {
+    const s = this.db.getSettings()
+    if (!s.notify.scores || this.demoItems) return []
+    const follows = this.teamFollows(s)
+    if (!follows.length) return []
+    const busy = [...this.scoreState.values()].some((v) => v.state === 'in' || v.soon)
+    if (!busy && now - this.lastScoreCheck < 10 * 60_000) return []
+    this.lastScoreCheck = now
+    const alerts: AppAlert[] = []
+    const firstRun = this.scoreState.size === 0
+    for (const league of [...new Set(follows.map((f) => f.league))]) {
+      const games = await this.board(league, 50_000).catch(() => [] as Game[])
+      for (const f of follows.filter((x) => x.league === league)) {
+        const prefs = { ...DEFAULT_TEAM_ALERTS, ...(s.sports.alerts[league + ':' + f.name] ?? {}) }
+        for (const g of games) {
+          const side = sideOf(g, f.name)
+          if (!side) continue
+          const key = g.id
+          const prev = this.scoreState.get(key)
+          const soon = g.state === 'pre' && g.start - now < 30 * 60_000 && g.start > now
+          this.scoreState.set(key, { state: g.state, home: g.home.score, away: g.away.score, soon })
+          if (firstRun || !prev) {
+            if (!firstRun && soon && prefs.start) alerts.push(scoreAlert(g, 'soon'))
+            continue
+          }
+          for (const kind of scoreChanges(prev, g, soon, prefs, s.sports.closeOnly)) alerts.push(scoreAlert(g, kind))
+        }
+      }
+    }
+    const seen = new Set<string>()
+    return alerts.filter((a) => !seen.has(a.key) && seen.add(a.key))
+  }
+
+  // ---------------- Diagnostics ----------------
+
+  private imageFails: { url: string; at: number }[] = []
+  reportImageFail(url: string): void {
+    if (!/^https?:/i.test(url) || this.imageFails.some((f) => f.url === url)) return
+    this.imageFails.push({ url, at: Date.now() })
+    if (this.imageFails.length > 200) this.imageFails.shift()
+  }
+
+  /** Probe every outside source the app depends on and say which work from this PC. */
+  async liveCheck(): Promise<LiveCheck[]> {
+    const t = (ms: number) => AbortSignal.timeout(ms)
+    const probe = async (group: string, name: string, fn: () => Promise<string>): Promise<LiveCheck> => {
+      const start = Date.now()
+      try {
+        return { group, name, ok: true, ms: Date.now() - start, detail: await fn() }
+      } catch (e) {
+        return { group, name, ok: false, ms: Date.now() - start, detail: e instanceof Error ? e.message : String(e) }
+      }
+    }
+    const json = async (url: string) => {
+      const r = await fetch(url, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' }, signal: t(15000) })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return (await r.json()) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+    }
+    const image = async (url: string) => {
+      const r = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: t(15000) })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      const type = r.headers.get('content-type') ?? ''
+      if (!type.startsWith('image/')) throw new Error(`not an image (${type || 'no type'})`)
+      return `${type}, ${(await r.arrayBuffer()).byteLength} bytes`
+    }
+    const checks: Promise<LiveCheck>[] = [
+      ...Object.entries(Service.ESPN_PATH).map(([id, path]) =>
+        probe('Scores', `ESPN ${id.toUpperCase()} scoreboard`, async () => {
+          const j = await json(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`)
+          return `${(j.events ?? []).length} events, league logo ${j.leagues?.[0]?.logos?.length ? 'yes' : 'missing'}`
+        })),
+      probe('Scores', 'ESPN NFL teams list', async () => `${parseTeamsCount(await json('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=500'))} teams`),
+      probe('Scores', 'ESPN NFL standings', async () => `${(await fetchStandings(LEAGUES.find((l) => l.id === 'nfl')!, fetch, 3)).length} groups`),
+      probe('Images', 'ESPN team logo', () => image('https://a.espncdn.com/i/teamlogos/nfl/500/kc.png')),
+      probe('Images', 'ESPN player headshot', () => image('https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png')),
+      probe('Images', 'Wikipedia person photo lookup', async () => (await wikiPerson('Jon Jones', 'ufc')) ?? Promise.reject(new Error('no photo found'))),
+      probe('Images', 'Wikidata logo lookup', async () => (await wikiLogo('WWE')) ?? Promise.reject(new Error('no logo found'))),
+      probe('Images', 'Google site icon', () => image(siteIcon('netflix.com', 64))),
+      probe('Fights', 'ESPN UFC cards', async () => `${(await fetchFightCard(FIGHT_ORGS.find((o) => o.id === 'ufc') ?? FIGHT_ORGS[0])).length} cards`),
+      probe('Fights', 'ESPN boxing schedule', async () => `${(await fetchBoxingSchedule(USER_AGENT)).length} cards`),
+      probe('Fights', 'wwe.com events', async () => `${(await fetchWweEvents(USER_AGENT)).length} upcoming events`),
+      probe('Fights', 'Wikipedia WWE results list', async () => `${(await fetchWwePastEvents()).length} events in the last 75 days`),
+      probe('Fights', 'Wikipedia Power Slap events', async () => `${(await fetchPowerSlapEvents()).length} events`),
+      probe('Racing', 'ESPN NASCAR', async () => `${(await fetchRaces(RACE_SERIES[0])).length} races`),
+      probe('Weather', 'National Weather Service', async () => {
+        const w = this.db.getSettings().weather
+        const j = await json(`https://api.weather.gov/points/${w.lat.toFixed(4)},${w.lon.toFixed(4)}`)
+        return `office ${j.properties?.cwa ?? '?'}, radar ${j.properties?.radarStation ?? '?'}`
+      }),
+      probe('Weather', 'Radar image', () => image('https://radar.weather.gov/ridge/standard/CONUS_0.gif'))
+    ]
+    return Promise.all(checks)
+  }
+
+  /** Plain-text report for Claude: versions, feed health, live checks, failed images, recent errors. */
+  async diagnostics(appInfo: { version: string; platform: string; errorLog: string }): Promise<{ text: string; checks: LiveCheck[] }> {
+    const checks = this.demoItems ? [] : await this.liveCheck()
+    const s = this.db.getSettings()
+    const health = this.sourceHealth()
+    const srcs = new Map(this.db.listSources().map((x) => [x.id, x]))
+    const lines: string[] = []
+    const when = (t: number | null) => (t ? new Date(t).toLocaleString() : 'never')
+    lines.push('Buffalo Wire diagnostics', `Made ${new Date().toLocaleString()}`, `Version ${appInfo.version} on ${appInfo.platform}`, `Last refresh ${when(this.lastRefresh())}, every ${s.refreshMinutes} min`)
+    const c = this.db.counts()
+    lines.push(`Database: ${c.articles} articles, ${c.stories} stories, ${c.saved} saved, ${c.history} history; keep ${s.keepDays} days`, '')
+    lines.push('== Feeds that need attention ==')
+    const bad = health.filter((h) => h.health === 'failing' || h.health === 'error' || h.health === 'stale')
+    if (!bad.length) lines.push('none')
+    for (const h of bad) {
+      const src = srcs.get(h.id)
+      lines.push(`[${h.health}] ${src?.name ?? h.id}  ${src?.feedUrl ?? ''}`, `    ${h.note}`)
+    }
+    const repairs = this.feedRepairs()
+    if (repairs.length) {
+      lines.push('', '== Feeds repaired automatically ==')
+      for (const r of repairs) lines.push(`${new Date(r.at).toLocaleDateString()} ${r.name}: ${r.from} -> ${r.to}`)
+    }
+    lines.push('', '== Live checks from this PC ==')
+    if (!checks.length) lines.push('skipped (sample data mode)')
+    for (const k of checks) lines.push(`${k.ok ? 'OK  ' : 'FAIL'} ${k.group} / ${k.name} (${k.ms} ms): ${k.detail}`)
+    lines.push('', `== Images that failed to load this session (${this.imageFails.length}) ==`)
+    for (const f of this.imageFails.slice(-60)) lines.push(f.url)
+    lines.push('', '== Followed sports ==', s.sports.follows.map((f) => `${f.sport}: ${f.name}`).join('; ') || 'none')
+    lines.push('', '== Recent errors ==', appInfo.errorLog.trim() || 'none')
+    return { text: lines.join('\n') + '\n', checks }
+  }
+
+  /** Clean up the database now (Settings > Storage). */
+  cleanUp(): { removed: number; compacted: boolean } {
+    return this.db.maintain(this.db.getSettings().keepDays, Date.now(), true)
+  }
+
+  storage(): { bytes: number; articles: number; stories: number; saved: number; history: number; lastCompact: number | null } {
+    let bytes = 0
+    for (const f of [this.db.file, this.db.file + '-wal']) {
+      try {
+        bytes += statSync(f).size
+      } catch {
+        /* none */
+      }
+    }
+    const lc = this.db.getMeta('lastCompact')
+    return { bytes, ...this.db.counts(), lastCompact: lc ? Number(lc) : null }
+  }
+
+  // ---------------- Feed self-repair ----------------
+
+  feedRepairs(): FeedRepair[] {
+    try {
+      return JSON.parse(this.db.getMeta('feedRepairs') ?? '[]') as FeedRepair[]
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * For feeds that failed 3+ times in a row, look for the site's current feed address and switch
+   * to it. Each feed is tried at most once a day.
+   */
+  async repairFeeds(getText: (url: string) => Promise<string> = (u) => fetchText(u, 15000), now = Date.now()): Promise<FeedRepair[]> {
+    if (this.demoItems) return []
+    const done: FeedRepair[] = []
+    let tries: Record<string, number> = {}
+    try {
+      tries = JSON.parse(this.db.getMeta('feedRepairTries') ?? '{}')
+    } catch {
+      /* fresh */
+    }
+    const failing = this.db.listSources().filter((s) => s.enabled && s.failCount >= 3 && now - (tries[s.id] ?? 0) > 86_400_000 && !/reddit\.com|youtube\.com|news\.google\.com/.test(s.feedUrl))
+    for (const s of failing.slice(0, 6)) {
+      tries[s.id] = now
+      const r = await findWorkingFeed(s.feedUrl, getText).catch(() => ({ found: null, tried: [] as string[] }))
+      if (!r.found || this.db.listSources().some((x) => x.feedUrl === r.found)) continue
+      this.db.upsertSource({ ...s, feedUrl: r.found })
+      this.db.markSourceFetched(s.id, null)
+      done.push({ id: s.id, name: s.name, from: s.feedUrl, to: r.found, at: now })
+    }
+    this.db.setMeta('feedRepairTries', JSON.stringify(tries))
+    if (done.length) this.db.setMeta('feedRepairs', JSON.stringify([...done, ...this.feedRepairs()].slice(0, 30)))
+    return done
   }
 
   private teamInfoCache = new Map<string, { at: number; info: TeamInfo }>()

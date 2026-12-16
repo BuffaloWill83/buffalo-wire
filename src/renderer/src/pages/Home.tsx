@@ -4,6 +4,7 @@ import type { Go } from '../nav'
 import { StoryBadge } from '../components/Badge'
 import { AvatarStack, CoverageBar, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, StoryMeta, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
+import { MyTeams } from '../components/MyTeams'
 
 type Tab = 'foryou' | 'local' | 'us' | 'world' | 'following'
 
@@ -57,6 +58,8 @@ export function Home({ data, go, refreshing, lastRefresh, weather }: { data: Hom
 
   const render = (id: HomeSection) => {
     switch (id) {
+      case 'myteams':
+        return null // shown above the lead story
       case 'today': {
         const fresh = today?.newStories.length ? today.newStories : data.briefing
         const bullets = once(fresh, 5)
@@ -210,6 +213,7 @@ export function Home({ data, go, refreshing, lastRefresh, weather }: { data: Hom
         </div>
       )}
       <Masthead data={data} lastRefresh={lastRefresh} />
+      {!hidden.has('myteams') && <MyTeams go={go} version={version} />}
 
       {/* Lead story */}
       <article className={'lead' + (cover ? ' cover' : ' no-photo')} onClick={() => open(lead)}>
@@ -251,7 +255,10 @@ export function Home({ data, go, refreshing, lastRefresh, weather }: { data: Hom
 /** The saved order, with any section added in a later version appended. */
 export function sectionOrder(s: Settings | null): HomeSection[] {
   const saved = (s?.home.order ?? []).filter((x) => HOME_SECTIONS.includes(x))
-  return [...saved, ...HOME_SECTIONS.filter((x) => !saved.includes(x))]
+  // Sections added in an update go in at their default spot, not at the bottom.
+  const out = [...saved]
+  HOME_SECTIONS.forEach((x, i) => !out.includes(x) && out.splice(Math.min(i, out.length), 0, x))
+  return out
 }
 
 function greeting(name: string): string {

@@ -156,8 +156,8 @@ export interface SearchHit {
   storyId: string | null
 }
 export type SourceRow = Source & { lastFetched: number | null; lastError: string | null; failCount?: number; lastOk?: number | null }
-export type HomeSection = 'today' | 'tabs' | 'developing' | 'briefing' | 'blindspot' | 'topics'
-export const HOME_SECTIONS: HomeSection[] = ['today', 'tabs', 'developing', 'briefing', 'blindspot', 'topics']
+export type HomeSection = 'myteams' | 'today' | 'tabs' | 'developing' | 'briefing' | 'blindspot' | 'topics'
+export const HOME_SECTIONS: HomeSection[] = ['myteams', 'today', 'tabs', 'developing', 'briefing', 'blindspot', 'topics']
 
 export interface Settings {
   theme: ThemeMode
@@ -177,8 +177,9 @@ export interface Settings {
   preferredSources: string[]
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[] }
-  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean }
+  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; alerts: Record<string, TeamAlertPrefs>; closeOnly: boolean }
+  quietHours: { on: boolean; from: string; to: string }
+  notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean; scores: boolean }
   closeToTray: boolean
   startWithWindows: boolean
   briefings: { morning: string; evening: string }
@@ -244,6 +245,15 @@ export interface FightEvent { id: string; org: string; name: string; start: numb
 export interface FightsData { events: FightEvent[]; news: StoryCard[]; results: StoryCard[]; errors: string[]; illustrative: boolean }
 export interface WweEvent { id: string; name: string; url: string; date: string | null; time: string | null; city: string | null; venue: string | null; day: number; tv: string[] }
 export interface RaceEvent { id: string; series: string; name: string; start: number; track: string | null; state: 'pre' | 'in' | 'post'; results: { pos: number; name: string; car: string | null; photo?: string | null }[]; tv?: string[] }
+export interface TeamAlertPrefs { start: boolean; scores: boolean; final: boolean }
+export const DEFAULT_TEAM_ALERTS: TeamAlertPrefs = { start: true, scores: false, final: true }
+export interface MyTeamCard { key: string; league: string; name: string; abbr: string; logo: string | null; color: string | null; record: string | null; standing: string | null; live: Game | null; next: Game | null; last: Game | null }
+export interface SlapEvent { number: number | null; name: string; day: number; venue: string; city: string; url: string }
+export interface WwePastEvent { name: string; day: number; venue: string; city: string; page: string | null }
+export interface WweMatch { result: string; stipulation: string; time: string; preshow: boolean }
+export interface LiveCheck { group: string; name: string; ok: boolean; ms: number; detail: string }
+export interface FeedRepair { id: string; name: string; from: string; to: string; at: number }
+export interface StorageInfo { bytes: number; articles: number; stories: number; saved: number; history: number; lastCompact: number | null }
 export type AiStatus = ModelStatus & { enabled: boolean }
 export type { TeamInfo, Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
 
@@ -307,6 +317,17 @@ interface Bw {
   sportsStories(spoilers?: boolean): Promise<StoryCard[]>
   standings(league: string): Promise<{ groups: StandingGroup[]; illustrative: boolean }>
   universalSearch(q: string): Promise<UniversalResults>
+  myTeams(force?: boolean): Promise<{ cards: MyTeamCard[]; illustrative: boolean }>
+  powerSlap(force?: boolean): Promise<{ upcoming: SlapEvent[]; past: SlapEvent[]; error: string | null; illustrative: boolean }>
+  wweResults(force?: boolean): Promise<{ events: WwePastEvent[]; error: string | null; illustrative: boolean }>
+  wweMatches(page: string): Promise<{ matches: WweMatch[]; error: string | null }>
+  reportImageFail(url: string): Promise<void>
+  storage(): Promise<StorageInfo>
+  cleanUp(): Promise<{ removed: number; compacted: boolean }>
+  feedRepairs(): Promise<FeedRepair[]>
+  repairFeeds(): Promise<FeedRepair[]>
+  liveCheck(): Promise<LiveCheck[]>
+  diagnostics(save?: boolean): Promise<{ checks: LiveCheck[]; saved: string | null; file: string }>
   exportData(): Promise<string | null>
   sourceHealth(): Promise<SourceHealthRow[]>
   addFeed(input: string, category?: string): Promise<Source>
@@ -327,7 +348,7 @@ interface Bw {
   installUpdate(): Promise<void>
   brand(): Promise<BrandInfo>
   openBrandFolder(): Promise<string>
-  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away', cb: (payload: unknown) => void): () => void
+  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired', cb: (payload: unknown) => void): () => void
 }
 
 declare global {

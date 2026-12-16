@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
 import { Db } from './db'
 import { Service, type AppAlert } from './service'
@@ -72,8 +72,21 @@ function showWindow(route?: unknown): void {
   if (route) send('navigate', route)
 }
 
+/** Inside the quiet hours set in Settings > Alerts. */
+function quietNow(now = new Date()): boolean {
+  const q = service.db.getSettings().quietHours
+  if (!q.on) return false
+  const m = (t: string) => {
+    const [h, mi] = t.split(':').map(Number)
+    return (h || 0) * 60 + (mi || 0)
+  }
+  const cur = now.getHours() * 60 + now.getMinutes()
+  const from = m(q.from), to = m(q.to)
+  return from <= to ? cur >= from && cur < to : cur >= from || cur < to
+}
+
 function notify(alerts: AppAlert[]): void {
-  if (!Notification.isSupported() || !alerts.length) return
+  if (!Notification.isSupported() || !alerts.length || quietNow()) return
   // A few at most; the rest are summarized so a big refresh doesn't flood the desktop.
   const shown = alerts.slice(0, 3)
   for (const a of shown) {
@@ -134,6 +147,8 @@ function startTicker(): void {
       }
     }
     if (n % 30 === 0) notify(await service.checkDeals().catch(() => []))
+    notify(await service.scoreAlerts().catch(() => []))
+    if (n % 360 === 0 && s.updateUrl) checkForUpdates(s.updateUrl, (u) => send('update', u))
     if (n % 15 === 0 && s.weather.enabled) {
       const w = await service.weather(true).catch(() => null)
       send('weather', w)
@@ -362,6 +377,38 @@ function startApp(): void {
   handle('art', (kind: 'person' | 'team' | 'channel', name: string, sport?: string) => service.art(kind, String(name), String(sport ?? '')))
   handle('sportsStories', (spoilers?: boolean) => service.sportsStories(!!spoilers))
   handle('standings', (league: string) => service.standings(league))
+  handle('myTeams', (force?: boolean) => service.myTeams(!!force))
+  handle('powerSlap', (force?: boolean) => service.powerSlap(!!force))
+  handle('wweResults', (force?: boolean) => service.wweResults(!!force))
+  handle('wweMatches', (page: string) => service.wweMatches(String(page)))
+  handle('reportImageFail', (url: string) => service.reportImageFail(String(url)))
+  handle('storage', () => service.storage())
+  handle('cleanUp', () => service.cleanUp())
+  handle('feedRepairs', () => service.feedRepairs())
+  handle('repairFeeds', () => service.repairFeeds())
+  handle('liveCheck', () => service.liveCheck())
+  handle('diagnostics', async (save?: boolean) => {
+    let errorLog = ''
+    try {
+      errorLog = readFileSync(join(userData, 'error-log.txt'), 'utf8').slice(-6000)
+    } catch {
+      /* no errors logged */
+    }
+    const { text, checks } = await service.diagnostics({ version: app.getVersion(), platform: `${process.platform} ${process.getSystemVersion?.() ?? ''}`.trim(), errorLog })
+    const file = join(userData, 'diagnostics.txt')
+    writeFileSync(file, text)
+    let saved: string | null = null
+    if (save) {
+      const stamp = new Date().toISOString().slice(0, 10)
+      const res = await dialog.showSaveDialog(win!, { title: 'Save diagnostics for Claude', defaultPath: join(app.getPath('documents'), `BuffaloWire-diagnostics-${stamp}.txt`), filters: [{ name: 'Text', extensions: ['txt'] }] })
+      if (!res.canceled && res.filePath) {
+        writeFileSync(res.filePath, text)
+        saved = res.filePath
+        shell.showItemInFolder(res.filePath)
+      }
+    }
+    return { checks, saved, file }
+  })
   handle('universalSearch', (q: string) => service.universalSearch(q))
   handle('exportData', async () => {
     const stamp = new Date().toISOString().slice(0, 10)

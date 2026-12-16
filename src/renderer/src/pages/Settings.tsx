@@ -7,6 +7,7 @@ import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
 import { AiSetupButton, BackupPanel, PlaceSearch, Row, Switch, UpdatePanel } from '../components/SetupBits'
 import { BrandMark } from '../components/BrandMark'
+import { DiagnosticsPanel, ScoreAlertsPanel, StoragePanel } from '../components/SettingsExtra'
 
 const THEMES: [ThemeMode, string, [string, string, string]][] = [
   ['dark', 'Buffalo Bronze', ['#171615', '#2a2825', '#e9a53c']],
@@ -22,6 +23,7 @@ const THEMES: [ThemeMode, string, [string, string, string]][] = [
   ['system', 'Match Windows', ['linear-gradient(135deg,#171615 50%,#f4f1ec 50%)', 'transparent', '#e9a53c']]
 ]
 const SECTION_LABEL: Record<HomeSection, [string, string]> = {
+  myteams: ['My teams', 'Live games, next games and last scores for the teams you follow, above the lead story.'],
   today: ['Today', 'Greeting, what changed since your last visit, and one line of weather.'],
   tabs: ['For you · Local · Following', 'Three tabs of stories picked for you.'],
   developing: ['Developing', 'Stories still changing.'],
@@ -34,7 +36,7 @@ const ACCENTS = ['#e9a53c', '#c98b4e', '#d2694a', '#5fa8d3', '#6bbf7a', '#b48ee0
 
 const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA']]
 
-export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void }) {
+export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus) => void; section?: string }) {
   const [s, setS] = useState<Settings | null>(null)
   const [ai, setAi] = useState<AiStatus | null>(null)
   const [saved, setSaved] = useState(false)
@@ -56,6 +58,11 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
     void bw().aiStatus(true).then(setAi)
     void bw().appInfo().then(setInfo)
   }, [])
+
+  useEffect(() => {
+    if (!s || !section) return
+    setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
+  }, [!!s, section]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!s) return <div className="page" />
 
@@ -219,6 +226,8 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         </Row>
       </div>
 
+      <ScoreAlertsPanel s={s} setS={setS} />
+
       <div className="panel">
         <div className="panel-title"><Icon name="sun" size={16} /> Weather</div>
         <p className="muted panel-intro">Forecast and alerts from the National Weather Service (US only). Lake effect snow, wind and flood warnings show at the top and as notifications.</p>
@@ -312,8 +321,10 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
         </Row>
       </div>
 
+      <StoragePanel />
       <BackupPanel s={s} setS={setS} />
       <UpdatePanel s={s} setS={setS} packaged={!!info?.packaged} />
+      <DiagnosticsPanel />
 
       <div className="panel about">
         <div className="about-mark"><BrandMark size={96} /></div>

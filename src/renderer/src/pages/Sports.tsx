@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ago, bw, errMsg, type Settings, type FightEvent, type FightsData, type RaceEvent, type StoryCard, type WweEvent } from '../api'
+import { ago, bw, errMsg, type Settings, type FightEvent, type FightsData, type RaceEvent, type StoryCard, type WweEvent, type SlapEvent, type WwePastEvent, type WweMatch } from '../api'
 import type { Go } from '../nav'
 import { Empty, Skeleton } from '../components/Bits'
 import { Icon } from '../components/Icon'
@@ -47,7 +47,12 @@ const when = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', m
 export function Sports({ go, version }: { go: Go; version: number }) {
   const [sportId, setSportId] = useState(localStorage.getItem('bw.sport') ?? 'all')
   const sport = SPORTS.find((s) => s.id === sportId) ?? SPORTS[0]
-  const [tab, setTab] = useState<'stories' | 'results' | 'standings' | 'upcoming' | 'following'>('stories')
+  const [tab, setTab] = useState<'stories' | 'results' | 'standings' | 'upcoming' | 'following'>(() => {
+    // The command bar and Home's team cards can ask for a tab once.
+    const t = localStorage.getItem('bw.sportTab')
+    localStorage.removeItem('bw.sportTab')
+    return (t as 'following') || 'stories'
+  })
   const [stories, setStories] = useState<StoryCard[] | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const logos = useSportLogos()
@@ -211,7 +216,7 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
   const [reveal, setReveal] = useState(false)
   useEffect(() => void bw().fights().then(setD), [])
   if (!d) return <Skeleton lines={3} />
-  // ESPN only has MMA cards (UFC, PFL). WWE, boxing and Power Slap have no free schedule feed, so they get news only.
+  // ESPN only has MMA cards (UFC, PFL). WWE (wwe.com), boxing (ESPN's schedule page) and Power Slap (Wikipedia) have their own lists below.
   const events = sport.org ? d.events.filter((e) => e.org === sport.org || (sport.org === 'ufc' && e.org === 'pfl')).sort((a, b) => a.start - b.start) : []
   if (mode === 'upcoming') {
     const up = events.filter((e) => e.state !== 'post')
@@ -220,9 +225,10 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
       <>
         {sport.id === 'wwe' && <WweEvents />}
         {sport.id === 'boxing' && <BoxingCards />}
+        {sport.id === 'slap' && <SlapEvents mode="upcoming" />}
         {up.length > 0 && <div className="fight-grid">{up.map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div>}
         {previews.length > 0 && <><h2 className="wx-h">Upcoming events in the news</h2><div className="grid-3 fill">{previews.map((s) => <Tile key={s.id} s={s} onOpen={open} plate={plate(s, logos)} />)}</div></>}
-        {!up.length && !previews.length && sport.id !== 'wwe' && sport.id !== 'boxing' && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
+        {!up.length && !previews.length && !['wwe', 'boxing', 'slap'].includes(sport.id) && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
       </>
     )
   }
@@ -238,9 +244,11 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
   return (
     <>
       {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up fighters and results for demo mode.</div>}
+      {sport.id === 'wwe' && <WweResults />}
+      {sport.id === 'slap' && <SlapEvents mode="past" />}
       {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners />)}</div>}
       {res.length > 0 && <ul className="fight-news">{res.map((s) => <li key={s.id}><button className="link-btn" onClick={() => open(s)}>{s.title}</button> <span className="meta-text">{s.sourceNames[0]} · {ago(s.lastUpdated)}</span></li>)}</ul>}
-      {!past.length && !res.length && <p className="muted small-text">No {sport.label} results yet.</p>}
+      {!past.length && !res.length && sport.id !== 'wwe' && sport.id !== 'slap' && <p className="muted small-text">No {sport.label} results yet.</p>}
     </>
   )
 }
@@ -256,6 +264,7 @@ function AllSports({ mode, open, logos }: { mode: 'upcoming' | 'results'; open: 
       <section>{sec(S('ufc'))}<Fights sport={S('ufc')} mode={mode} open={open} news={[]} logos={logos} /></section>
       {mode === 'upcoming' && <section>{sec(S('boxing'))}<BoxingCards /></section>}
       {mode === 'upcoming' && <section>{sec(S('wwe'))}<WweEvents /></section>}
+      {mode === 'upcoming' && <section>{sec(S('slap'))}<SlapEvents mode="upcoming" /></section>}
     </div>
   )
 }
@@ -290,6 +299,79 @@ function BoxingCards() {
       {!d.error && !d.events.length && <p className="muted small-text">ESPN's boxing schedule lists no upcoming cards right now.</p>}
       {d.events.length > 0 && <div className="fight-grid">{d.events.slice(0, 18).map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div>}
       {d.events.length > 0 && <p className="meta-text tab-note">From ESPN's boxing schedule. It lists dates and cities; start times are announced closer to fight night.</p>}
+    </>
+  )
+}
+
+/** Power Slap events from the events table on Wikipedia's Power Slap article. */
+function SlapEvents({ mode }: { mode: 'upcoming' | 'past' }) {
+  const [d, setD] = useState<{ upcoming: SlapEvent[]; past: SlapEvent[]; error: string | null; illustrative: boolean } | null>(null)
+  useEffect(() => void bw().powerSlap().then(setD, (e) => setD({ upcoming: [], past: [], error: errMsg(e), illustrative: false })), [])
+  if (!d) return <Skeleton lines={2} />
+  const list = mode === 'upcoming' ? d.upcoming : d.past
+  const day = (t: number) => new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+  return (
+    <>
+      {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up events for demo mode. Real events load from Wikipedia when online.</div>}
+      {d.error && <p className="meta-text error">Couldn't read the Power Slap schedule: {d.error}</p>}
+      {!d.error && !list.length && <p className="muted small-text">{mode === 'upcoming' ? 'No upcoming Power Slap events are listed yet.' : 'No past Power Slap events found.'}</p>}
+      {list.length > 0 && <div className="fight-grid">{list.map((e, i) => (
+        <div key={e.name} className={'fight-card event-card' + (mode === 'upcoming' && i === 0 ? ' next' : '')}>
+          <div className="fight-org">Power Slap{e.number ? ` ${e.number}` : ''}</div>
+          <div className="fight-name">{e.name.replace(/^Power Slap \d+:\s*/, '')}</div>
+          <div className="event-facts">
+            <span><Icon name="clock" size={13} /> {day(e.day)}</span>
+            {(e.venue || e.city) && <span><Icon name="pin" size={13} /> {[e.venue, e.city].filter(Boolean).join(', ')}</span>}
+          </div>
+          <div><button className="link-btn" onClick={() => void bw().openExternal(e.url)}>Event details <Icon name="external" size={12} /></button></div>
+        </div>
+      ))}</div>}
+      {list.length > 0 && <p className="meta-text tab-note">From the events table on Wikipedia's Power Slap article. Start times and streaming are announced by Power Slap closer to the date.</p>}
+    </>
+  )
+}
+
+/** Recent WWE premium live events. Each card's matches load only when you ask for them. */
+function WweResults() {
+  const [d, setD] = useState<{ events: WwePastEvent[]; error: string | null; illustrative: boolean } | null>(null)
+  const [open, setOpen] = useState<Record<string, { matches: WweMatch[]; error: string | null } | 'loading'>>({})
+  useEffect(() => void bw().wweResults().then(setD, (e) => setD({ events: [], error: errMsg(e), illustrative: false })), [])
+  if (!d) return <Skeleton lines={2} />
+  const show = async (e: WwePastEvent) => {
+    if (!e.page) return
+    setOpen((o) => ({ ...o, [e.name]: 'loading' }))
+    const r = await bw().wweMatches(e.page).catch((err) => ({ matches: [], error: errMsg(err) }))
+    setOpen((o) => ({ ...o, [e.name]: r }))
+  }
+  return (
+    <>
+      {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up event and results for demo mode.</div>}
+      {d.error && <p className="meta-text error">Couldn't read WWE results: {d.error}</p>}
+      {!d.error && !d.events.length && <p className="muted small-text">No WWE premium live events in the last few weeks.</p>}
+      <div className="wwe-results">
+        {d.events.map((e) => {
+          const o = open[e.name]
+          return (
+            <div key={e.name} className="fight-card event-card">
+              <div className="fight-org">WWE · {new Date(e.day).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+              <div className="fight-name">{e.name}</div>
+              {(e.venue || e.city) && <div className="event-facts"><span><Icon name="pin" size={13} /> {[e.venue, e.city].filter(Boolean).join(', ')}</span></div>}
+              {!o && e.page && <div><button className="btn btn-quiet btn-sm" onClick={() => void show(e)}>Show match results</button></div>}
+              {o === 'loading' && <p className="meta-text">Loading…</p>}
+              {o && o !== 'loading' && o.error && <p className="meta-text error">{o.error}</p>}
+              {o && o !== 'loading' && !o.error && !o.matches.length && <p className="meta-text">No results table on this event's page yet.</p>}
+              {o && o !== 'loading' && o.matches.length > 0 && (
+                <ol className="wwe-matches">
+                  {o.matches.map((m, i) => (
+                    <li key={i}><span className="wm-result">{m.result}</span><span className="meta-text">{[m.preshow ? 'Pre-show' : '', m.stipulation, m.time].filter(Boolean).join(' · ')}</span></li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      {d.events.length > 0 && <p className="meta-text tab-note">Premium live events from Wikipedia's WWE event list; match results come from each event's article.</p>}
     </>
   )
 }
