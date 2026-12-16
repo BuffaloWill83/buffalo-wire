@@ -1,3 +1,4 @@
+import { athletePhoto } from './fights'
 // Scores, schedules and standings from ESPN's public JSON endpoints (unofficial, no key).
 // Parsing is defensive: if the format changes the UI shows "unavailable" instead of guessing.
 
@@ -39,6 +40,7 @@ export interface GameLeader {
   category: string
   name: string
   value: string
+  photo?: string | null
   teamAbbr: string | null
 }
 
@@ -93,7 +95,7 @@ export function parseScoreboard(json: unknown, league: string): Game[] {
     const leaders: GameLeader[] = leaderCats.slice(0, 6).flatMap((cat: J) => {
       const l: J | undefined = cat?.leaders?.[0]
       if (!l) return []
-      return [{ category: String(cat.shortDisplayName ?? cat.displayName ?? cat.name ?? ''), name: String(l.athlete?.shortName ?? l.athlete?.displayName ?? ''), value: String(l.displayValue ?? ''), teamAbbr: abbrOf(l.team?.id ?? l.athlete?.team?.id) }]
+      return [{ category: String(cat.shortDisplayName ?? cat.displayName ?? cat.name ?? ''), name: String(l.athlete?.shortName ?? l.athlete?.displayName ?? ''), value: String(l.displayValue ?? ''), photo: athletePhoto(l, league), teamAbbr: abbrOf(l.team?.id ?? l.athlete?.team?.id) }]
     })
     return {
       id: String(e.id),

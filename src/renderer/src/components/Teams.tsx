@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Game } from '../api'
+import { rememberFace } from './SportArt'
 
 type Team = Game['home']
 
@@ -25,7 +26,7 @@ export function TeamLogo({ t, size = 32 }: { t: Pick<Team, 'logo' | 'abbr' | 'na
   const dark = t.logo ? darkVariant(t.logo) : null
   const [stage, setStage] = useState(0) // 0: dark variant, 1: regular logo, 2: monogram
   const src = !t.logo ? null : stage === 0 && dark ? dark : stage <= 1 ? t.logo : null
-  if (src) return <img className="team-logo" src={src} width={size} height={size} alt="" title={t.name} referrerPolicy="no-referrer" loading="lazy" onError={() => setStage((x) => (x === 0 && dark ? 1 : 2))} />
+  if (src) return <img className="team-logo" src={src} width={size} height={size} alt="" title={t.name} referrerPolicy="no-referrer" loading="lazy" onLoad={() => rememberFace(t.name, src)} onError={() => setStage((x) => (x === 0 && dark ? 1 : 2))} />
   const bg = t.color ?? '#555'
   return (
     <span className="team-mono" style={{ width: size, height: size, background: bg, color: ink(bg), fontSize: Math.round(size * 0.34) }} title={t.name}>

@@ -7,6 +7,7 @@ import { FightSports } from '../components/Fights'
 import { Icon } from '../components/Icon'
 import { InlineError } from '../components/States'
 import { isFootball, MatchupMark, TeamLogo } from '../components/Teams'
+import { Face } from '../components/SportArt'
 import { Tile } from './Home'
 
 const ICON: Record<CenterId, string> = { tech: 'tech', sports: 'sports', gaming: 'gaming', printing: 'printer' }
@@ -197,7 +198,7 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
       {g.situation && <div className="situation"><b>{g.situation.text}</b>{g.situation.lastPlay && <span className="meta-text"> · Last play: {g.situation.lastPlay}</span>}</div>}
       {g.leaders && g.leaders.length > 0 && (
         <ul className="leaders">
-          {g.leaders.slice(0, 3).map((l) => <li key={l.category + l.name}><span className="ld-cat">{l.category}</span><b>{l.name}</b>{l.teamAbbr && <span className="meta-text">{l.teamAbbr}</span>}<span className="ld-val">{l.value}</span></li>)}
+          {g.leaders.slice(0, 3).map((l) => <li key={l.category + l.name}><span className="ld-cat">{l.category}</span><Face name={l.name} src={l.photo} size={26} /><b>{l.name}</b>{l.teamAbbr && <span className="meta-text">{l.teamAbbr}</span>}<span className="ld-val">{l.value}</span></li>)}
         </ul>
       )}
       {g.headline && <p className="score-headline">{g.headline}</p>}

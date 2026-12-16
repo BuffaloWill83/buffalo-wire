@@ -60,6 +60,6 @@ describe('scoreboard extras', () => {
     expect(g.away.color).toBeNull()
     expect(g.home.periods).toEqual(['7', '6', '7'])
     expect(g.situation).toEqual({ text: '2nd & 7 at IND 34', possession: 'HOM', lastPlay: 'Pass for 6 yards' })
-    expect(g.leaders?.[0]).toEqual({ category: 'PASS', name: 'A. Passer', value: '18/26, 214 YDS', teamAbbr: 'HOM' })
+    expect(g.leaders?.[0]).toEqual({ photo: null, category: 'PASS', name: 'A. Passer', value: '18/26, 214 YDS', teamAbbr: 'HOM' })
   })
 })

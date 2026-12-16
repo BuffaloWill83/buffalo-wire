@@ -5,31 +5,38 @@ import { Empty, Skeleton } from '../components/Bits'
 import { Icon } from '../components/Icon'
 import { Tile } from './Home'
 import { Scores } from './Center'
+import { Face, SportMark, type SportGlyph } from '../components/SportArt'
 
 type Kind = 'all' | 'team' | 'race' | 'fight'
-interface Sport { id: string; label: string; short?: string; logo?: string; kind: Kind; re?: RegExp; league?: string; org?: string }
+interface Sport { id: string; label: string; short?: string; logo?: string; glyph: SportGlyph; kind: Kind; re?: RegExp; league?: string; org?: string }
 const LEAGUE_LOGO = (l: string) => `https://a.espncdn.com/i/teamlogos/leagues/500/${l}.png`
 
 /** The sport picker. Story matching is by league and team names in the headline and summary. */
 const SPORTS: Sport[] = [
-  { id: 'all', label: 'All sports', short: 'All', kind: 'all' },
-  { id: 'nfl', label: 'NFL', logo: LEAGUE_LOGO('nfl'), kind: 'team', league: 'nfl', re: /\b(NFL|Super Bowl|Colts|Bears|Packers|Chiefs|Bills|Patriots|Cowboys|Eagles|Steelers|Ravens|Bengals|Browns|Texans|Titans|Jaguars|Broncos|Raiders|Chargers|49ers|Seahawks|Rams|Lions|Vikings|Saints|Falcons|Buccaneers|Commanders|Dolphins|quarterback|touchdown)\b/ },
-  { id: 'ncaaf', label: 'College Football', short: 'College FB', kind: 'team', league: 'ncaaf', re: /\b(college football|CFP|Heisman|bowl game|Big Ten|SEC|Big 12|Notre Dame|Hoosiers|Purdue|Sycamores)\b/ },
-  { id: 'nba', label: 'NBA', logo: LEAGUE_LOGO('nba'), kind: 'team', league: 'nba', re: /\b(NBA|Pacers|Lakers|Celtics|Warriors|Knicks|Bulls|Bucks|Cavaliers|76ers|Raptors|Hornets|Wizards|Pistons|Thunder|Nuggets|Timberwolves|Mavericks|Rockets|Spurs|Grizzlies|Pelicans|Suns|Clippers|Trail Blazers)\b/ },
-  { id: 'wnba', label: 'WNBA', logo: LEAGUE_LOGO('wnba'), kind: 'team', league: 'wnba', re: /\b(WNBA|Indiana Fever|Caitlin Clark|Las Vegas Aces|New York Liberty|Chicago Sky|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Valkyries)\b/ },
-  { id: 'nhl', label: 'NHL', logo: LEAGUE_LOGO('nhl'), kind: 'team', league: 'nhl', re: /\b(NHL|Stanley Cup|Blackhawks|Red Wings|Bruins|Maple Leafs|Canadiens|Penguins|Flyers|Islanders|Capitals|Lightning|Hurricanes|Blue Jackets|Predators|Avalanche|Oilers|Flames|Canucks|Kraken|Golden Knights|Sabres|hockey)\b/ },
-  { id: 'mlb', label: 'MLB', logo: LEAGUE_LOGO('mlb'), kind: 'team', league: 'mlb', re: /\b(MLB|World Series|Cubs|White Sox|Yankees|Red Sox|Dodgers|Mets|Braves|Astros|Phillies|Padres|Mariners|Guardians|Brewers|Pirates|Orioles|Blue Jays|Diamondbacks|Marlins|baseball|pitcher|home run)\b/ },
-  { id: 'mls', label: 'MLS', kind: 'team', league: 'mls', re: /\b(MLS|Inter Miami|Messi|LA Galaxy|LAFC|Sounders|soccer)\b/ },
-  { id: 'nascar', label: 'NASCAR', kind: 'race', re: /\b(NASCAR|Daytona|Talladega|Cup Series|Xfinity|stock car)\b/i },
-  { id: 'f1', label: 'Formula 1', short: 'F1', kind: 'race', re: /\b(F1|Formula 1|Formula One|Grand Prix|Verstappen|Ferrari|McLaren)\b/ },
-  { id: 'indycar', label: 'IndyCar', kind: 'race', re: /\b(IndyCar|Indy 500|Indianapolis 500|Indianapolis Motor Speedway)\b/i },
-  { id: 'ufc', label: 'UFC / MMA', short: 'UFC', kind: 'fight', org: 'ufc', re: /\b(UFC|MMA|Bellator|PFL|Dana White|octagon)\b/ },
-  { id: 'boxing', label: 'Boxing', kind: 'fight', re: /\b(boxing|boxer|WBC|WBA|IBF|WBO|undercard)\b/i },
-  { id: 'wwe', label: 'WWE / Wrestling', short: 'WWE', kind: 'fight', re: /\b(WWE|AEW|NXT|SmackDown|Raw|WrestleMania|SummerSlam|Royal Rumble|wrestling|wrestler)\b/ },
-  { id: 'slap', label: 'Power Slap', kind: 'fight', re: /\b(Power Slap|slap fight(ing|er)?)\b/i }
+  { id: 'all', label: 'All sports', short: 'All', glyph: 'all', kind: 'all' },
+  { id: 'nfl', label: 'NFL', logo: LEAGUE_LOGO('nfl'), glyph: 'football', kind: 'team', league: 'nfl', re: /\b(NFL|Super Bowl|Colts|Bears|Packers|Chiefs|Bills|Patriots|Cowboys|Eagles|Steelers|Ravens|Bengals|Browns|Texans|Titans|Jaguars|Broncos|Raiders|Chargers|49ers|Seahawks|Rams|Lions|Vikings|Saints|Falcons|Buccaneers|Commanders|Dolphins|quarterback|touchdown)\b/ },
+  { id: 'ncaaf', label: 'College Football', short: 'NCAAF', glyph: 'football', kind: 'team', league: 'ncaaf', re: /\b(college football|CFP|Heisman|bowl game|Big Ten|SEC|Big 12|Notre Dame|Hoosiers|Purdue|Sycamores)\b/ },
+  { id: 'nba', label: 'NBA', logo: LEAGUE_LOGO('nba'), glyph: 'basketball', kind: 'team', league: 'nba', re: /\b(NBA|Pacers|Lakers|Celtics|Warriors|Knicks|Bulls|Bucks|Cavaliers|76ers|Raptors|Hornets|Wizards|Pistons|Thunder|Nuggets|Timberwolves|Mavericks|Rockets|Spurs|Grizzlies|Pelicans|Suns|Clippers|Trail Blazers)\b/ },
+  { id: 'wnba', label: 'WNBA', logo: LEAGUE_LOGO('wnba'), glyph: 'basketball', kind: 'team', league: 'wnba', re: /\b(WNBA|Indiana Fever|Caitlin Clark|Las Vegas Aces|New York Liberty|Chicago Sky|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Valkyries)\b/ },
+  { id: 'nhl', label: 'NHL', logo: LEAGUE_LOGO('nhl'), glyph: 'hockey', kind: 'team', league: 'nhl', re: /\b(NHL|Stanley Cup|Blackhawks|Red Wings|Bruins|Maple Leafs|Canadiens|Penguins|Flyers|Islanders|Capitals|Lightning|Hurricanes|Blue Jackets|Predators|Avalanche|Oilers|Flames|Canucks|Kraken|Golden Knights|Sabres|hockey)\b/ },
+  { id: 'mlb', label: 'MLB', logo: LEAGUE_LOGO('mlb'), glyph: 'baseball', kind: 'team', league: 'mlb', re: /\b(MLB|World Series|Cubs|White Sox|Yankees|Red Sox|Dodgers|Mets|Braves|Astros|Phillies|Padres|Mariners|Guardians|Brewers|Pirates|Orioles|Blue Jays|Diamondbacks|Marlins|baseball|pitcher|home run)\b/ },
+  { id: 'mls', label: 'MLS', logo: 'https://a.espncdn.com/i/leaguelogos/soccer/500/19.png', glyph: 'soccer', kind: 'team', league: 'mls', re: /\b(MLS|Inter Miami|Messi|LA Galaxy|LAFC|Sounders|soccer)\b/ },
+  { id: 'nascar', label: 'NASCAR', glyph: 'stockcar', kind: 'race', re: /\b(NASCAR|Daytona|Talladega|Cup Series|Xfinity|stock car)\b/i },
+  { id: 'f1', label: 'Formula 1', short: 'F1', glyph: 'openwheel', kind: 'race', re: /\b(F1|Formula 1|Formula One|Grand Prix|Verstappen|Ferrari|McLaren)\b/ },
+  { id: 'indycar', label: 'IndyCar', glyph: 'openwheel', kind: 'race', re: /\b(IndyCar|Indy 500|Indianapolis 500|Indianapolis Motor Speedway)\b/i },
+  { id: 'ufc', label: 'UFC / MMA', short: 'UFC', glyph: 'octagon', kind: 'fight', org: 'ufc', re: /\b(UFC|MMA|Bellator|PFL|Dana White|octagon)\b/ },
+  { id: 'boxing', label: 'Boxing', glyph: 'glove', kind: 'fight', re: /\b(boxing|boxer|WBC|WBA|IBF|WBO|undercard)\b/i },
+  { id: 'wwe', label: 'WWE / Wrestling', short: 'WWE', glyph: 'belt', kind: 'fight', re: /\b(WWE|AEW|NXT|SmackDown|Raw|WrestleMania|SummerSlam|Royal Rumble|wrestling|wrestler)\b/ },
+  { id: 'slap', label: 'Power Slap', short: 'Slap', glyph: 'hand', kind: 'fight', re: /\b(Power Slap|slap fight(ing|er)?)\b/i }
 ]
 const GROUPS: [string, Kind[]][] = [['', ['all']], ['Teams', ['team']], ['Racing', ['race']], ['Fights', ['fight']]]
 
+/** Which sport a story is about (first match), for the picture on stories without a photo. */
+const sportOf = (s: StoryCard): Sport => SPORTS.find((x) => x.re && x.re.test(`${s.title} ${s.summary.join(' ')}`)) ?? SPORTS[0]
+const plate = (s: StoryCard) => {
+  const sp = sportOf(s)
+  return <div className={'sport-plate k-' + sp.kind}><SportMark logo={sp.logo} glyph={sp.glyph} size={52} /><span>{sp.kind === 'all' ? 'Sports' : sp.label}</span></div>
+}
 const text = (s: StoryCard) => `${s.title} ${s.summary.join(' ')}`
 const when = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
@@ -77,7 +84,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
     <div className="page wide sports-page">
       <header className="masthead">
         <div className="eyebrow">Sports</div>
-        <div className="masthead-row"><h1 className="page-title">{sport.kind === 'all' ? 'Sports' : sport.label}</h1></div>
+        <div className="masthead-row"><h1 className="page-title sport-title"><SportMark logo={sport.logo} glyph={sport.glyph} size={34} />{sport.kind === 'all' ? 'Sports' : sport.label}</h1></div>
       </header>
       <nav className="sport-picker one-line" aria-label="Pick a sport">
         {GROUPS.map(([g, kinds], gi) => (
@@ -85,7 +92,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
             {gi > 0 && <span className="sport-sep" aria-hidden />}
             {SPORTS.filter((s) => kinds.includes(s.kind)).map((s) => (
               <button key={s.id} className={'chip sport-chip' + (s.id === sport.id ? ' on' : '')} title={s.label} onClick={() => pick(s.id)}>
-                {s.logo ? <Logo src={s.logo} /> : <Icon name={s.kind === 'race' ? 'flag' : s.kind === 'fight' ? 'shield' : 'sports'} size={13} />}
+                <SportMark logo={s.logo} glyph={s.glyph} />
                 {s.short ?? s.label}
               </button>
             ))}
@@ -105,7 +112,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
       {tab === 'stories' && (!stories ? <Skeleton lines={4} /> : !mine.length ? (
         <Empty icon="sports" title={`No ${sport.kind === 'all' ? 'sports' : sport.label} stories right now`}>Refresh to pull the latest. Turn on more sports sources on the Sources page.</Empty>
       ) : (
-        <div className="grid-3 fill">{mine.slice(0, 45).map((s) => <Tile key={s.id} s={s} onOpen={open} why />)}</div>
+        <div className="grid-3 fill">{mine.slice(0, 45).map((s) => <Tile key={s.id} s={s} onOpen={open} why plate={plate(s)} />)}</div>
       ))}
       {(tab === 'upcoming' || tab === 'results') && (sport.kind === 'team' || sport.kind === 'all') && <Scores key={sport.id + tab} only={sport.league} show={tab} />}
       {tab === 'standings' && sport.kind === 'team' && <Scores key={sport.id + 's'} only={sport.league} startTab="standings" />}
@@ -123,29 +130,12 @@ export function Sports({ go, version }: { go: Go; version: number }) {
             <>
               {sport.kind === 'team' && <Scores key={sport.id + 'f'} only={sport.league} followOnly />}
               <h2 className="wx-h">News about who you follow</h2>
-              {followedStories.length ? <div className="grid-3 fill">{followedStories.slice(0, 30).map((s) => <Tile key={s.id} s={s} onOpen={open} why />)}</div> : <p className="muted small-text">No stories mention them right now.</p>}
+              {followedStories.length ? <div className="grid-3 fill">{followedStories.slice(0, 30).map((s) => <Tile key={s.id} s={s} onOpen={open} why plate={plate(s)} />)}</div> : <p className="muted small-text">No stories mention them right now.</p>}
             </>
           )}
         </div>
       )}
     </div>
-  )
-}
-
-/** A small league or team logo that hides itself if it does not load. */
-function Logo({ src }: { src: string }) {
-  const [ok, setOk] = useState(true)
-  return ok ? <img className="sport-logo" src={src} alt="" loading="lazy" onError={() => setOk(false)} /> : null
-}
-
-/** A driver's or fighter's headshot, with initials when there is no photo or it fails to load. */
-export function Face({ name, src, size = 34, on }: { name: string; src?: string | null; size?: number; on?: boolean }) {
-  const [ok, setOk] = useState(true)
-  const initials = name.replace(/[^A-Za-z .'-]/g, '').split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || '?'
-  return (
-    <span className={'face' + (on ? ' on' : '')} style={{ width: size, height: size, fontSize: size * 0.36 }}>
-      {src && ok ? <img src={src} alt="" loading="lazy" onError={() => setOk(false)} /> : initials}
-    </span>
   )
 }
 

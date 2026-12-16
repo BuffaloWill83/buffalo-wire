@@ -1285,3 +1285,17 @@ input[type='number'] { width: 80px; }
 .sport-picker.one-line .sport-group { gap: 4px; }
 .sport-picker.one-line .sport-chip { padding: 0 9px; font-size: 12px; }
 .sport-picker.one-line .sport-sep { margin: 0 7px; }
+.sport-title { display: flex; align-items: center; gap: 12px; }
+.sport-title .sport-icon { color: var(--amber); }
+.sport-chip .sport-icon { color: var(--text-3); }
+.sport-chip.on .sport-icon { color: var(--amber); }
+.sport-plate { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--bronze);
+  background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--bronze) 16%, var(--surface-2)), var(--surface)); border-bottom: 1px solid var(--line); }
+.sport-plate span { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; color: var(--text-3); }
+.sport-plate .sport-icon { opacity: 0.85; }
+.sport-plate.k-race { background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--amber) 12%, var(--surface-2)), var(--surface)); }
+.sport-plate.k-fight { background: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--bad) 12%, var(--surface-2)), var(--surface)); }
+.story-image:has(> .sport-plate) { position: relative; }
+.leaders li { grid-template-columns: 44px auto auto auto 1fr; align-items: center; }
+.sport-picker.one-line .sport-chip { padding: 0 8px; } .sport-picker.one-line .sport-sep { margin: 0 5px; }
+.sport-picker.one-line .sport-group { gap: 3px; }

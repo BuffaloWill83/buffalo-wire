@@ -342,11 +342,11 @@ export function FactTally({ s }: { s: StoryCard }) {
 }
 
 /** A story card. Without a photo it becomes a compact text card with a summary line. */
-export function Tile({ s, onOpen, why }: { s: StoryCard; onOpen: (s: StoryCard) => void; why?: boolean }) {
-  const photo = !!s.imageUrl
+export function Tile({ s, onOpen, why, plate }: { s: StoryCard; onOpen: (s: StoryCard) => void; why?: boolean; /** Picture to use when the story has no photo. */ plate?: React.ReactNode }) {
+  const photo = !!s.imageUrl || !!plate
   return (
     <article className={'tile' + (photo ? '' : ' text-tile')} onClick={() => onOpen(s)} title={s.reasons?.length ? 'Why you see this: ' + s.reasons.join('; ') : undefined}>
-      {photo && <StoryImage story={s} ratio="16 / 10" />}
+      {s.imageUrl ? <StoryImage story={s} ratio="16 / 10" /> : plate ? <div className="story-image" style={{ aspectRatio: '16 / 10' }}>{plate}</div> : null}
       <div className="tile-body">
         <div className="tile-kick"><Kicker>{s.category}</Kicker><LiveTag s={s} /></div>
         <h3 className="tile-title">{s.title}</h3>
