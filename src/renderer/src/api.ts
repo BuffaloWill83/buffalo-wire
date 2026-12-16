@@ -138,7 +138,7 @@ export interface StoryDetail {
   note: Note | null
   feedback: number
   saved: boolean
-  related: { id: string; title: string; badge: Story['badge']; lastUpdated: number }[]
+  related: { id: string; title: string; badge: Story['badge']; lastUpdated: number; imageUrl?: string | null }[]
   category?: string
   rumor?: Rumor
   followed: boolean
@@ -317,6 +317,7 @@ interface Bw {
   sportsStories(spoilers?: boolean): Promise<StoryCard[]>
   standings(league: string): Promise<{ groups: StandingGroup[]; illustrative: boolean }>
   universalSearch(q: string): Promise<UniversalResults>
+  teamDirectory(league: string): Promise<{ name: string; abbr: string; logo: string | null }[]>
   myTeams(force?: boolean): Promise<{ cards: MyTeamCard[]; illustrative: boolean }>
   powerSlap(force?: boolean): Promise<{ upcoming: SlapEvent[]; past: SlapEvent[]; error: string | null; illustrative: boolean }>
   wweResults(force?: boolean): Promise<{ events: WwePastEvent[]; error: string | null; illustrative: boolean }>

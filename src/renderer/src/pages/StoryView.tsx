@@ -8,6 +8,12 @@ import { Icon } from '../components/Icon'
 
 type Art = StoryDetail['articles'][number]
 
+/** Rough reading time of the longest article (about 230 words a minute). */
+function readMinutes(articles: Art[]): number {
+  const words = Math.max(0, ...articles.map((a) => (a.text ?? '').split(/\s+/).length))
+  return Math.max(1, Math.round(words / 230))
+}
+
 export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () => void }) {
   const [d, setD] = useState<StoryDetail | null | undefined>(undefined)
   const [ai, setAi] = useState<AiStatus | null>(null)
@@ -128,30 +134,28 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
         <button className={'icon-btn' + (feedback < 0 ? ' on' : '')} title="Less like this" onClick={() => vote(-1)}><Icon name="down" size={16} /></button>
       </div>
 
-      <header className="article-head">
-        <div className="lead-kickers">
-          {category && <Kicker>{category}</Kicker>}
-          <StoryBadge s={{ badge: story.badge, rumor: d.rumor }} />
-        </div>
-        <h1 className="article-headline">{story.title}</h1>
-        <div className="byline">
-          {leadArt && <SourceAvatar name={leadArt.sourceName} size={26} official={leadArt.official} />}
-          <div>
-            <div className="byline-main">
-              {leadArt?.sourceName}{leadArt?.byline ? <> · <span className="muted">{leadArt.byline}</span></> : null}
-              {articles.length > 1 && <span className="muted"> and {new Set(articles.map((a) => a.sourceId)).size - 1} more</span>}
-            </div>
-            <div className="meta-text">First published {clockTime(story.firstSeen)} · Last updated {clockTime(story.lastUpdated)} ({ago(story.lastUpdated)})</div>
+      <header className={'article-head' + (story.imageUrl ? ' has-hero' : '')}>
+        {story.imageUrl && <StoryImage story={{ ...story, category, id: undefined }} ratio="21 / 8" className="article-hero-img" transitionName="story-photo" />}
+        <div className="article-head-text">
+          <div className="lead-kickers">
+            {category && <Kicker>{category}</Kicker>}
+            <StoryBadge s={{ badge: story.badge, rumor: d.rumor }} />
           </div>
-          <span className="grow" />
-          {leadArt && <button className="btn btn-quiet" onClick={() => bw().openExternal(leadArt.url)}><Icon name="external" size={14} /> Original source</button>}
-        </div>
-        <div className="head-coverage">
-          <CoverageBar s={covCard} wide />
-          <CoverageLegend s={{ coverage }} />
-          <button className="link-btn" onClick={() => setFull(true)}>See full coverage <Icon name="chevronRight" size={12} /></button>
+          <h1 className="article-headline">{story.title}</h1>
         </div>
       </header>
+      <div className="byline">
+        {leadArt && <SourceAvatar name={leadArt.sourceName} size={26} official={leadArt.official} />}
+        <div>
+          <div className="byline-main">
+            {leadArt?.sourceName}{leadArt?.byline ? <> · <span className="muted">{leadArt.byline}</span></> : null}
+            {articles.length > 1 && <span className="muted"> and {new Set(articles.map((a) => a.sourceId)).size - 1} more</span>}
+          </div>
+          <div className="meta-text">Updated {ago(story.lastUpdated)} · first reported {clockTime(story.firstSeen)} · {readMinutes(articles)} min read</div>
+        </div>
+        <span className="grow" />
+        {leadArt && <button className="btn btn-quiet" onClick={() => bw().openExternal(leadArt.url)}><Icon name="external" size={14} /> Original source</button>}
+      </div>
 
       {unconfirmed && (
         <div className="rumor-banner" onClick={() => go({ page: 'rumors' })}>
@@ -161,25 +165,23 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
         </div>
       )}
 
-      {story.imageUrl && <StoryImage story={{ ...story, category, id: undefined }} ratio="21 / 9" className="article-image" transitionName="story-photo" />}
-
       <div className="article-grid">
         <div className="article-main">
-          <section>
+          {(story.whyItMatters || story.bigPicture) && (
+            <section className="context-lines top">
+              {story.whyItMatters && <div className="ctx ctx-why"><div className="ctx-label">Why it matters</div><p>{story.whyItMatters}</p></div>}
+              {story.bigPicture && <div className="ctx ctx-big"><div className="ctx-label">The big picture</div><p>{story.bigPicture}</p></div>}
+              <p className="meta-text">Sentences quoted from the coverage, not written by Truehorn. Guesses about the future are left out.</p>
+            </section>
+          )}
+
+          <section className="article-summary">
             <h2 className="section-title">Summary</h2>
             {story.summary.length ? (
               <ul className="summary-list">{story.summary.map((x, i) => <li key={i}>{x}</li>)}</ul>
             ) : <p className="muted">Not enough article text to summarize yet.</p>}
             <p className="meta-text">Extracted from the coverage, not rewritten.</p>
           </section>
-
-          {(story.whyItMatters || story.bigPicture) && (
-            <section className="context-lines">
-              {story.whyItMatters && <div className="ctx ctx-why"><div className="ctx-label">Why it matters</div><p>{story.whyItMatters}</p></div>}
-              {story.bigPicture && <div className="ctx ctx-big"><div className="ctx-label">The big picture</div><p>{story.bigPicture}</p></div>}
-              <p className="meta-text">Sentences quoted from the coverage, not written by Truehorn. Guesses about the future are left out.</p>
-            </section>
-          )}
 
           <section>
             <h2 className="section-title">Important facts</h2>
@@ -257,6 +259,23 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
 
         <aside className="article-rail">
           <div className="rail-box">
+            <div className="rail-title">Coverage</div>
+            <CoverageBar s={covCard} wide />
+            <CoverageLegend s={{ coverage }} />
+            <button className="link-btn" onClick={() => setFull(true)}>See full coverage <Icon name="chevronRight" size={12} /></button>
+          </div>
+
+          <div className="rail-box">
+            <div className="rail-title">Related stories</div>
+            {d.related.length === 0 ? <p className="meta-text">None right now.</p> : d.related.map((r) => (
+              <button key={r.id} className="rail-related" onClick={() => go({ page: 'home', storyId: r.id })}>
+                <StoryImage story={{ imageUrl: r.imageUrl ?? undefined, title: r.title }} ratio="4 / 3" className="rr-img" />
+                <span className="rr-text"><span className="rr-title">{r.title}</span><span className="meta-text">{ago(r.lastUpdated)}</span></span>
+              </button>
+            ))}
+          </div>
+
+          <div className="rail-box">
             <div className="rail-title">At a glance</div>
             <div className="glance">
               <Glance n={story.independentOutlets} label="independent outlets" tone={story.independentOutlets >= 2 ? 'ok' : 'warn'} />
@@ -280,16 +299,6 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
                 <b>{h.project.name}</b>
                 <span className="meta-text">mentions {h.matchedKeywords.map((k) => `“${k}”`).join(', ')}</span>
               </div>
-            ))}
-          </div>
-
-          <div className="rail-box">
-            <div className="rail-title">Related stories</div>
-            {d.related.length === 0 ? <p className="meta-text">None right now.</p> : d.related.map((r) => (
-              <button key={r.id} className="rail-link" onClick={() => go({ page: 'home', storyId: r.id })}>
-                <span>{r.title}</span>
-                <span className="meta-text"><Badge kind={r.badge} small /> {ago(r.lastUpdated)}</span>
-              </button>
             ))}
           </div>
 

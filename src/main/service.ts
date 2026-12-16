@@ -219,7 +219,7 @@ export interface StoryDetail {
   note: { note: string; model: string; sections: AnalysisSections } | null
   feedback: number
   saved: boolean
-  related: { id: string; title: string; badge: Story['badge']; lastUpdated: number }[]
+  related: { id: string; title: string; badge: Story['badge']; lastUpdated: number; imageUrl?: string | null }[]
   category?: string
   rumor?: Rumor
   followed: boolean
@@ -1304,6 +1304,19 @@ export class Service {
     return done
   }
 
+  /** Every team in a league (name, abbreviation, logo), for first-run setup and team search. */
+  async teamDirectory(leagueId: string): Promise<{ name: string; abbr: string; logo: string | null }[]> {
+    if (this.demoItems) {
+      const C = ['Lakeport Owls', 'Riverton Rapids', 'Granite City Forge', 'Northshore Pilots', 'Summit Bay Gulls', 'Pine Hollow Lynx']
+      return C.map((name) => ({ name: name + ' (sample)', abbr: name.split(' ').map((w) => w[0]).join('').slice(0, 3).toUpperCase(), logo: null }))
+    }
+    const path = Service.ESPN_PATH[leagueId]
+    if (!path) return []
+    let list = this.teamLists.get(leagueId)
+    if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(leagueId, (list = { at: Date.now(), teams: await fetchTeams(path) }))
+    return list.teams.map((t) => ({ name: t.name, abbr: t.abbr, logo: t.logo })).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
   private teamInfoCache = new Map<string, { at: number; info: TeamInfo }>()
   /** A followed team's page (schedule, scores, division and conference tables), found by name. */
   async teamInfo(leagueId: string, name: string, force = false): Promise<TeamInfo | null> {
@@ -1778,7 +1791,7 @@ export class Service {
       .filter((x) => x.n >= 2)
       .sort((a, b) => b.n - a.n || b.s.lastUpdated - a.s.lastUpdated)
       .slice(0, 5)
-      .map(({ s }) => ({ id: s.id, title: s.title, badge: s.badge, lastUpdated: s.lastUpdated }))
+      .map(({ s }) => ({ id: s.id, title: s.title, badge: s.badge, lastUpdated: s.lastUpdated, imageUrl: s.imageUrl ?? null }))
   }
 
   /** Newest articles across all sources, for the Live Monitor wire. */

@@ -243,7 +243,7 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
   const res = d.results.filter((s) => !sport.re || sport.re.test(text(s)))
   return (
     <>
-      {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up fighters and results for demo mode.</div>}
+      {d.illustrative && !['wwe', 'slap'].includes(sport.id) && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up fighters and results for demo mode.</div>}
       {sport.id === 'wwe' && <WweResults />}
       {sport.id === 'slap' && <SlapEvents mode="past" />}
       {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners />)}</div>}

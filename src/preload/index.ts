@@ -62,6 +62,7 @@ const api = {
   standings: (league: string) => invoke('standings', league),
   universalSearch: (q: string) => invoke('universalSearch', q),
   myTeams: (force?: boolean) => invoke('myTeams', force),
+  teamDirectory: (league: string) => invoke('teamDirectory', league),
   powerSlap: (force?: boolean) => invoke('powerSlap', force),
   wweResults: (force?: boolean) => invoke('wweResults', force),
   wweMatches: (page: string) => invoke('wweMatches', page),

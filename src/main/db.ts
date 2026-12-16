@@ -544,8 +544,8 @@ export class Db implements TruehornStore {
     return null
   }
 
-  prune(keepDays: number): void {
-    const cutoff = Date.now() - keepDays * 86400_000
+  prune(keepDays: number, now = Date.now()): void {
+    const cutoff = now - keepDays * 86400_000
     this.db.prepare('DELETE FROM articles WHERE published_at < ?').run(cutoff)
   }
 
@@ -560,7 +560,7 @@ export class Db implements TruehornStore {
     const run = (sql: string, ...args: (string | number)[]) => {
       removed += Number(this.db.prepare(sql).run(...args).changes ?? 0)
     }
-    this.prune(keepDays)
+    this.prune(keepDays, now)
     run('DELETE FROM stories WHERE last_updated < ?', cutoff)
     run('DELETE FROM story_notes WHERE story_id NOT IN (SELECT id FROM stories) AND story_id NOT IN (SELECT story_id FROM saved)')
     run('DELETE FROM history WHERE story_id NOT IN (SELECT story_id FROM history ORDER BY opened_at DESC LIMIT 500)')

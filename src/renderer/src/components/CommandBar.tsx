@@ -49,7 +49,10 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
   const term = q.trim().replace(/^>\s*/, '')
   const actionsOnly = q.trim().startsWith('>')
   useEffect(() => {
-    if (!open || actionsOnly || term.length < 2) return setHits([])
+    if (!open || actionsOnly || term.length < 2) {
+      setHits([])
+      return
+    }
     const t = setTimeout(() => void bw().search(term).then((h) => setHits(h.filter((x) => x.storyId).slice(0, 6))).catch(() => setHits([])), 140)
     return () => clearTimeout(t)
   }, [term, open, actionsOnly])
@@ -95,8 +98,12 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
     return out.sort((a, b) => order[a.group] - order[b.group]).slice(0, 18)
   }, [term, actionsOnly, hits, s, go, onClose, refresh, toggleSidebar])
 
-  useEffect(() => setSel(0), [term, actionsOnly])
-  useEffect(() => list.current?.querySelector('.cmd-item.on')?.scrollIntoView({ block: 'nearest' }), [sel])
+  useEffect(() => {
+    setSel(0)
+  }, [term, actionsOnly])
+  useEffect(() => {
+    list.current?.querySelector('.cmd-item.on')?.scrollIntoView({ block: 'nearest' })
+  }, [sel])
 
   if (!open) return null
   const onKey = (e: React.KeyboardEvent) => {

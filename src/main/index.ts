@@ -377,6 +377,7 @@ function startApp(): void {
   handle('art', (kind: 'person' | 'team' | 'channel', name: string, sport?: string) => service.art(kind, String(name), String(sport ?? '')))
   handle('sportsStories', (spoilers?: boolean) => service.sportsStories(!!spoilers))
   handle('standings', (league: string) => service.standings(league))
+  handle('teamDirectory', (league: string) => service.teamDirectory(String(league)))
   handle('myTeams', (force?: boolean) => service.myTeams(!!force))
   handle('powerSlap', (force?: boolean) => service.powerSlap(!!force))
   handle('wweResults', (force?: boolean) => service.wweResults(!!force))
