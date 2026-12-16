@@ -98,6 +98,8 @@ export interface HomeData {
   followedIds: string[]
   /** Stories that match your interests, projects, followed categories or preferred sources. */
   forYou: StoryCard[]
+  us?: StoryCard[]
+  world?: StoryCard[]
   blindspot: BlindspotStory[]
   places: { place: Place; stories: StoryCard[] }[]
 }

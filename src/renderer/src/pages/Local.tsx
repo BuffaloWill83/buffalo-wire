@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { bw, type Place, type StoryCard, type WeatherData } from '../api'
+import { bw, type Place, type Settings, type StoryCard, type WeatherData } from '../api'
 import type { Go } from '../nav'
 import { Empty } from '../components/Bits'
 import { Icon } from '../components/Icon'
+import { PlacesPanel } from '../components/Places'
 import { Tile } from './Home'
 import { Weather } from './Weather'
 
@@ -27,6 +28,10 @@ const NOTE: Record<LocalTab, string> = {
 export function Local({ go, version, weather }: { go: Go; version: number; weather: WeatherData | null }) {
   const [places, setPlaces] = useState<{ place: Place; stories: StoryCard[] }[] | null>(null)
   const [placeId, setPlaceId] = useState<string | null>(localStorage.getItem('bw.localPlace'))
+  const [manage, setManage] = useState(false)
+  const [settings, setSettings] = useState<Settings | null>(null)
+  useEffect(() => void bw().settings().then(setSettings), [])
+  const changed = (n: Settings) => (setSettings(n), void bw().local().then(setPlaces))
   const [tab, setTab] = useState<LocalTab>((localStorage.getItem('bw.localTab') as LocalTab) || 'news')
   useEffect(() => void bw().local().then(setPlaces, () => setPlaces([])), [version])
   const pickTab = (t: LocalTab) => (setTab(t), localStorage.setItem('bw.localTab', t))
@@ -37,8 +42,8 @@ export function Local({ go, version, weather }: { go: Go; version: number; weath
     return (
       <div className="page">
         <header className="masthead"><h1 className="page-title">Local</h1></header>
-        <Empty icon="pin" title="No places yet">Add your town under Settings → My Places and its local news, schools, sports and roads show up here.</Empty>
-        <div style={{ textAlign: 'center' }}><button className="btn" onClick={() => go({ page: 'settings' })}>Open Settings</button></div>
+        <Empty icon="pin" title="No places yet">Add your town and its local news, schools, sports and roads show up here.</Empty>
+        {settings && <PlacesPanel s={settings} setS={changed} />}
       </div>
     )
   const current = places?.find((p) => p.place.id === placeId) ?? places?.[0]
@@ -51,15 +56,15 @@ export function Local({ go, version, weather }: { go: Go; version: number; weath
         <div className="eyebrow">Local</div>
         <div className="masthead-row">
           <h1 className="page-title">{current?.place.name.split(',')[0] ?? 'Local'}</h1>
-          {places && places.length > 1 && (
-            <div className="chip-row">
-              {places.map(({ place }) => (
-                <button key={place.id} className={'chip' + (place.id === current?.place.id ? ' on' : '')} onClick={() => pickPlace(place.id)}><Icon name="pin" size={12} /> {place.name.split(',')[0]}</button>
-              ))}
-            </div>
-          )}
+          <div className="chip-row">
+            {(places ?? []).length > 1 && places!.map(({ place }) => (
+              <button key={place.id} className={'chip' + (place.id === current?.place.id ? ' on' : '')} onClick={() => pickPlace(place.id)}><Icon name="pin" size={12} /> {place.name.split(',')[0]}</button>
+            ))}
+            <button className={'chip' + (manage ? ' on' : '')} onClick={() => setManage(!manage)}><Icon name={manage ? 'x' : 'plus'} size={12} /> {manage ? 'Done' : 'Add or remove areas'}</button>
+          </div>
         </div>
       </header>
+      {manage && settings && <div className="local-manage"><PlacesPanel s={settings} setS={changed} /></div>}
       <div className="tab-row" role="tablist">
         {(Object.keys(LABEL) as LocalTab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={'tab-btn' + (tab === t ? ' on' : '')} onClick={() => pickTab(t)}>

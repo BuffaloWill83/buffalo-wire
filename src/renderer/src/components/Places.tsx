@@ -23,7 +23,7 @@ export function PlacesPanel({ s, setS }: { s: Settings; setS: (s: Settings) => v
   }
   return (
     <div className="panel">
-      <div className="panel-title"><Icon name="pin" size={16} /> My Places</div>
+      <div className="panel-title"><Icon name="pin" size={16} /> Your local areas</div>
       <p className="muted panel-intro">
         Each place gets local news (its outlets plus a Google News search for it), weather alerts (US places, from the National Weather Service)
         and its own section on Home. Search results count as leads, not confirmation.

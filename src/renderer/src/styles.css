@@ -27,7 +27,7 @@ button { font: inherit; color: inherit; }
 /* ===== Shell ===== */
 .shell { display: flex; flex-direction: column; height: 100vh; }
 .topbar { position: relative; height: var(--topbar-h); flex: none; display: flex; align-items: center; gap: 18px; padding: 0 150px 0 14px; background: var(--bg); border-bottom: 1px solid var(--line); -webkit-app-region: drag; user-select: none; }
-.topbar button, .topbar input, .topbar .th-status, .topbar form { -webkit-app-region: no-drag; }
+.topbar button, .topbar input, .topbar .th-status, .topbar form, .topbar-actions, .topbar-actions *, .weather-pill, .weather-pill * { -webkit-app-region: no-drag; }
 .topbar-brand { display: flex; align-items: center; gap: 10px; width: calc(var(--sidebar-w) - 14px); flex: none; }
 .shell.collapsed .topbar-brand { width: auto; }
 .wordmark { display: flex; flex-direction: column; line-height: 1.05; }
@@ -1209,3 +1209,4 @@ input[type='number'] { width: 80px; }
 .deal-compare tr.differs td:first-child { color: var(--amber); }
 .deal-compare p { margin: 10px 0 0; }
 .deal-sub { font-size: var(--text-xs); color: var(--text-3); }
+.local-manage { margin: -6px 0 18px; max-width: 760px; }

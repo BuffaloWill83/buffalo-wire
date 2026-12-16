@@ -5,7 +5,7 @@ import { StoryBadge } from '../components/Badge'
 import { AvatarStack, CoverageBar, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, StoryMeta, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
-type Tab = 'foryou' | 'local' | 'following'
+type Tab = 'foryou' | 'local' | 'us' | 'world' | 'following'
 
 /** Home: the lead story, then the sections the person chose, in their order. */
 export function Home({ data, go, refreshing, lastRefresh, weather }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null; weather?: WeatherData | null }) {
@@ -66,13 +66,17 @@ export function Home({ data, go, refreshing, lastRefresh, weather }: { data: Hom
         const lists: Record<Tab, StoryCard[]> = {
           foryou: data.forYou,
           local: (data.places ?? []).flatMap((p) => p.stories),
+          us: data.us ?? [],
+          world: data.world ?? [],
           following: follows.map((f) => f.current).filter((s): s is StoryCard => !!s)
         }
-        const items = once(lists[tab], 6)
-        const label: Record<Tab, string> = { foryou: 'For you', local: 'Local', following: 'Following' }
+        const items = once(lists[tab], tab === 'us' || tab === 'world' ? 9 : 6)
+        const label: Record<Tab, string> = { foryou: 'For you', local: 'Local', us: 'U.S.', world: 'World', following: 'Following' }
         const empty: Record<Tab, string> = {
           foryou: 'Nothing matches your interests or projects yet. Like stories or add interests and this fills in.',
-          local: 'No local stories right now. Add places under Settings → My Places.',
+          local: 'No local stories right now. Add areas on the Local page.',
+          us: 'No national stories right now. Refresh to pull the latest.',
+          world: 'No world stories right now. Refresh to pull the latest.',
           following: 'You are not following any stories. Press Follow on a story to track it here.'
         }
         return (
@@ -84,7 +88,7 @@ export function Home({ data, go, refreshing, lastRefresh, weather }: { data: Hom
                 </button>
               ))}
               <span className="grow" />
-              {tab !== 'foryou' && <button className="link-btn" onClick={() => go({ page: tab })}>Open {label[tab]} <Icon name="chevronRight" size={13} /></button>}
+              {(tab === 'local' || tab === 'following') && <button className="link-btn" onClick={() => go({ page: tab })}>Open {label[tab]} <Icon name="chevronRight" size={13} /></button>}
             </div>
             {items.length === 0 ? <p className="muted small-text tab-empty">{lists[tab].length ? 'Every story here is already shown above.' : empty[tab]}</p> : (
               <div className="grid-3 fill">

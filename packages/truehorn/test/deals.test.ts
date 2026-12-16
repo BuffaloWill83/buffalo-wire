@@ -89,3 +89,14 @@ describe('shoppingEvent', () => {
     expect(shoppingEvent(new Date(2026, 11, 16))).toBeNull()
   })
 })
+
+import { newsRegion } from '../src/region'
+describe('newsRegion', () => {
+  it('splits US and world news', () => {
+    expect(newsRegion('Senate passes Indiana farm bill', 'United States')).toBe('us')
+    expect(newsRegion('Ukraine and Russia hold talks in Geneva', '')).toBe('world')
+    expect(newsRegion('Election results in France', 'United States')).toBe('world')
+    expect(newsRegion('New GPU benchmarks released', 'Technology')).toBeNull()
+    expect(newsRegion('Storm hits Texas coast', 'World')).toBe('us')
+  })
+})

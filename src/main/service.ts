@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -157,6 +157,9 @@ export interface HomeData {
   followedIds: string[]
   /** Stories that match your interests, projects, followed categories or preferred sources. */
   forYou: StoryCard[]
+  /** National (US) news and news from outside the US. */
+  us: StoryCard[]
+  world: StoryCard[]
   blindspot: BlindspotStory[]
   opportunities: Opportunity[]
   demo: boolean
@@ -603,6 +606,8 @@ export class Service {
       },
       followedIds: this.db.listFollowed().map((f) => f.storyId),
       forYou: rest.filter((c) => c.matched.length > 0 || c.reasons.some((r) => /^(Project Radar|You follow|From .* preferred|You liked)/.test(r))).slice(0, 8),
+      us: rest.filter((c) => c.category !== 'Local' && newsRegion(`${c.title} ${c.summary.join(' ')}`, c.category) === 'us').slice(0, 24),
+      world: rest.filter((c) => newsRegion(`${c.title} ${c.summary.join(' ')}`, c.category) === 'world').slice(0, 24),
       blindspot: blindspots(cards).slice(0, 6),
       places: settings.places.map((place) => ({ place, stories: this.placeStories(place, cards).slice(0, 4) })),
       rumors: this.rumors().filter((r) => !['confirmed', 'debunked', 'unresolved'].includes(r.status) || Date.now() - r.changedAt < 24 * 3600_000).slice(0, 5),
