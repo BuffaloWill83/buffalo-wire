@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -278,7 +278,8 @@ function demoRaces(series: string): RaceEvent[] {
   const names = ['A. Driver', 'B. Racer', 'C. Speed', 'D. Lap', 'E. Pit', 'F. Flag', 'G. Turn', 'H. Draft']
   return [
     { id: series + '-p', series, name: 'Sample Season Finale 400', start: Date.now() - 6 * D, track: 'Sample Speedway', state: 'post', results: names.map((name, i) => ({ pos: i + 1, name, car: String(10 + i * 3) })) },
-    { id: series + '-n', series, name: 'Sample Opener 500', start: Date.now() + 40 * D, track: 'Sample International Raceway', state: 'pre', results: [] }
+    { id: series + '-n', series, name: 'Sample Opener 500', start: Date.now() + 40 * D, track: 'Sample International Raceway', state: 'pre', results: [], tv: ['Sample TV', 'Sample Stream'] },
+    { id: series + '-n2', series, name: 'Sample Spring 300', start: Date.now() + 47 * D, track: 'Sample Motor Speedway', state: 'pre', results: [], tv: ['Sample TV'] }
   ]
 }
 
@@ -287,7 +288,7 @@ function demoFights(): FightEvent[] {
   const D = 86400_000
   const day = (n: number) => { const d = new Date(Date.now() + n * D); d.setHours(22, 0, 0, 0); return d.getTime() }
   return [
-    { id: 'df1', org: 'ufc', name: 'Sample Fight Night: Rivera vs. Okafor', start: day(4), venue: 'Sample Arena', state: 'pre', bouts: [
+    { id: 'df1', org: 'ufc', name: 'Sample Fight Night: Rivera vs. Okafor', start: day(4), venue: 'Sample Arena', state: 'pre', tv: ['Sample Stream'], bouts: [
       { red: 'Marco Rivera', blue: 'Daniel Okafor', note: 'Middleweight · main event', winner: null, method: null },
       { red: 'Lena Brandt', blue: 'Sofia Reyes', note: "Women's Flyweight", winner: null, method: null },
       { red: 'Tomas Hale', blue: 'Jin Park', note: 'Lightweight', winner: null, method: null }
@@ -370,7 +371,7 @@ function demoGames(league: string): Game[] {
           headline: null
         },
         { id: 'd2', league, state: 'post', detail: 'Final', start: now - 20 * H, home: t('Granite City Forge', 'GCF', '13', '5-8', false, ['3', '7', '0', '3']), away: t('Northshore Pilots', 'NSP', '27', '10-3', true, ['7', '10', '7', '3']), venue: 'Forge Stadium', broadcast: null, leaders: [{ category: 'PASS', name: 'K. Lindqvist', value: '24/31, 281 YDS, 3 TD', teamAbbr: 'NSP' }], headline: 'Pilots pull away in the second half (illustrative).' },
-        { id: 'd3', league, state: 'pre', detail: 'Sun 1:00 PM', start: now + 70 * H, home: t('Lakeport Owls', 'LKP', null, '7-6'), away: t('Granite City Forge', 'GCF', null, '5-8'), venue: 'Lakeport Dome', broadcast: 'Sample TV' }
+        { id: 'd3', league, state: 'pre', detail: 'Sun 1:00 PM', start: now + 70 * H, home: t('Lakeport Owls', 'LKP', null, '7-6'), away: t('Granite City Forge', 'GCF', null, '5-8'), venue: 'Lakeport Dome', broadcast: 'Sample TV', tv: ['Sample TV', 'Sample Stream'], odds: 'LKP -2.5 · O/U 44.5 (illustrative)' }
       ]
     : [
         { id: 'd4', league, state: 'post', detail: 'Final/OT', start: now - 22 * H, home: t('Riverton Ice', 'RIC', '3', '15-9-3', true, ['1', '0', '1', '1']), away: t('Pine Hollow Lynx', 'PHL', '2', '12-11-4', false, ['0', '2', '0', '0']), venue: null, broadcast: null },
@@ -848,6 +849,86 @@ export class Service {
   }
 
   private raceCache = new Map<string, { at: number; events: RaceEvent[] }>()
+
+  // ---- Real sports artwork (logos, headshots, channel logos), looked up on demand and cached.
+  private artMem: Record<string, { url: string | null; at: number }> | null = null
+  private artWait = new Map<string, Promise<string | null>>()
+  private teamLists = new Map<string, { at: number; teams: TeamArt[] }>()
+  private artStore(): Record<string, { url: string | null; at: number }> {
+    if (!this.artMem) { try { this.artMem = JSON.parse(this.db.getMeta('artCache') ?? '{}') } catch { this.artMem = {} } }
+    return this.artMem!
+  }
+  private artSaveTimer: NodeJS.Timeout | null = null
+  private artPut(key: string, url: string | null): void {
+    const m = this.artStore()
+    m[key] = { url, at: Date.now() }
+    if (this.artSaveTimer) return
+    this.artSaveTimer = setTimeout(() => {
+      this.artSaveTimer = null
+      const keys = Object.keys(m)
+      if (keys.length > 3000) for (const k of keys.sort((a, b) => m[a].at - m[b].at).slice(0, keys.length - 3000)) delete m[k]
+      this.db.setMeta('artCache', JSON.stringify(m))
+    }, 3000)
+  }
+  /** Cached lookup: hits kept 14 days, misses retried after 2 days, failures (offline) not cached. */
+  private cachedArt(key: string, find: () => Promise<string | null>): Promise<string | null> {
+    const hit = this.artStore()[key]
+    if (hit && Date.now() - hit.at < (hit.url ? 14 : 2) * 86_400_000) return Promise.resolve(hit.url)
+    const w = this.artWait.get(key)
+    if (w) return w
+    const p = find().then((url) => (this.artPut(key, url), url), () => hit?.url ?? null).finally(() => this.artWait.delete(key))
+    this.artWait.set(key, p)
+    return p
+  }
+
+  /** ESPN paths for every sport on the Sports page (league logos and team lists). */
+  private static ESPN_PATH: Record<string, string> = {
+    nfl: 'football/nfl', ncaaf: 'football/college-football', nba: 'basketball/nba', wnba: 'basketball/wnba', nhl: 'hockey/nhl', mlb: 'baseball/mlb', mls: 'soccer/usa.1',
+    nascar: 'racing/nascar-premier', f1: 'racing/f1', indycar: 'racing/irl', ufc: 'mma/ufc'
+  }
+  /** Sports ESPN has no feed for: their logo comes from Wikipedia/Wikidata. */
+  private static WIKI_ORG: Record<string, string> = { wwe: 'WWE', slap: 'Power Slap', boxing: 'World Boxing Council' }
+
+  /** Real league logos for the sport picker, by sport id. */
+  async sportLogos(): Promise<Record<string, LeagueLogo>> {
+    if (this.demoItems) return {}
+    const out: Record<string, LeagueLogo> = {}
+    await Promise.all([
+      ...Object.entries(Service.ESPN_PATH).map(async ([id, path]) => {
+        const logo = await this.cachedArt('league:' + id, async () => {
+          const l = await fetchLeagueLogo(path)
+          return l.logo || l.dark ? JSON.stringify(l) : null
+        })
+        if (logo) out[id] = JSON.parse(logo) as LeagueLogo
+      }),
+      ...Object.entries(Service.WIKI_ORG).map(async ([id, title]) => {
+        const url = await this.cachedArt('org:' + id, () => wikiLogo(title))
+        if (url) out[id] = { logo: url, dark: null }
+      })
+    ])
+    return out
+  }
+
+  /** A real photo or logo: kind person (player/driver/fighter/wrestler), team, or channel. */
+  async art(kind: 'person' | 'team' | 'channel', name: string, sport = ''): Promise<string | null> {
+    if (this.demoItems || !name.trim()) return null
+    const n = name.trim()
+    if (kind === 'channel') {
+      const title = CHANNEL_TITLES[n] ?? CHANNEL_TITLES[n.replace(/\s+(PPV|Pay-Per-View)$/i, '')]
+      return title ? this.cachedArt('channel:' + title, () => wikiLogo(title)) : null
+    }
+    if (kind === 'team') {
+      const path = Service.ESPN_PATH[sport]
+      if (!path) return null
+      return this.cachedArt(`team:${sport}:${n.toLowerCase()}`, async () => {
+        let list = this.teamLists.get(sport)
+        if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(sport, (list = { at: Date.now(), teams: await fetchTeams(path) }))
+        return matchTeam(list.teams, n)?.logo ?? null
+      })
+    }
+    return this.cachedArt(`person:${sport}:${n.toLowerCase()}`, () => wikiPerson(n, sport))
+  }
+
 
   async races(seriesId: string, force = false): Promise<{ events: RaceEvent[]; error: string | null; illustrative: boolean }> {
     const s = RACE_SERIES.find((x) => x.id === seriesId)

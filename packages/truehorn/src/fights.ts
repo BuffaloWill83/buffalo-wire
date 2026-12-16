@@ -1,3 +1,4 @@
+import { channelsOf } from './art'
 // Fight sports (UFC/MMA, boxing, WWE/pro wrestling) with spoiler protection: results and PPV outcomes
 // are kept out of every news list and shown only when the reader opens a Results tab.
 
@@ -38,6 +39,7 @@ export interface FightEvent {
   name: string
   start: number
   venue: string | null
+  tv?: string[]
   state: 'pre' | 'in' | 'post'
   bouts: Bout[]
 }
@@ -98,6 +100,7 @@ export function parseFightCard(json: unknown, org: string): FightEvent[] {
       name: String(e.name ?? e.shortName ?? 'Fight card'),
       start: Date.parse(e.date) || 0,
       venue: e.competitions?.[0]?.venue?.fullName ?? null,
+      tv: [...new Set(((e.competitions ?? []) as J[]).flatMap((c) => channelsOf(c)))].slice(0, 4),
       state: state === 'in' || state === 'post' ? state : 'pre',
       bouts
     })

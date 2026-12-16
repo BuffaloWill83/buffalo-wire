@@ -5,37 +5,37 @@ import { Empty, Skeleton } from '../components/Bits'
 import { Icon } from '../components/Icon'
 import { Tile } from './Home'
 import { Scores } from './Center'
-import { Face, SportMark, type SportGlyph } from '../components/SportArt'
+import { Face, SportMark, TeamMark, TvList, useSportLogos } from '../components/SportArt'
 
 type Kind = 'all' | 'team' | 'race' | 'fight'
-interface Sport { id: string; label: string; short?: string; logo?: string; glyph: SportGlyph; kind: Kind; re?: RegExp; league?: string; org?: string }
-const LEAGUE_LOGO = (l: string) => `https://a.espncdn.com/i/teamlogos/leagues/500/${l}.png`
+interface Sport { id: string; label: string; short?: string; kind: Kind; re?: RegExp; league?: string; org?: string }
 
 /** The sport picker. Story matching is by league and team names in the headline and summary. */
 const SPORTS: Sport[] = [
-  { id: 'all', label: 'All sports', short: 'All', glyph: 'all', kind: 'all' },
-  { id: 'nfl', label: 'NFL', logo: LEAGUE_LOGO('nfl'), glyph: 'football', kind: 'team', league: 'nfl', re: /\b(NFL|Super Bowl|Colts|Bears|Packers|Chiefs|Bills|Patriots|Cowboys|Eagles|Steelers|Ravens|Bengals|Browns|Texans|Titans|Jaguars|Broncos|Raiders|Chargers|49ers|Seahawks|Rams|Lions|Vikings|Saints|Falcons|Buccaneers|Commanders|Dolphins|quarterback|touchdown)\b/ },
-  { id: 'ncaaf', label: 'College Football', short: 'NCAAF', glyph: 'football', kind: 'team', league: 'ncaaf', re: /\b(college football|CFP|Heisman|bowl game|Big Ten|SEC|Big 12|Notre Dame|Hoosiers|Purdue|Sycamores)\b/ },
-  { id: 'nba', label: 'NBA', logo: LEAGUE_LOGO('nba'), glyph: 'basketball', kind: 'team', league: 'nba', re: /\b(NBA|Pacers|Lakers|Celtics|Warriors|Knicks|Bulls|Bucks|Cavaliers|76ers|Raptors|Hornets|Wizards|Pistons|Thunder|Nuggets|Timberwolves|Mavericks|Rockets|Spurs|Grizzlies|Pelicans|Suns|Clippers|Trail Blazers)\b/ },
-  { id: 'wnba', label: 'WNBA', logo: LEAGUE_LOGO('wnba'), glyph: 'basketball', kind: 'team', league: 'wnba', re: /\b(WNBA|Indiana Fever|Caitlin Clark|Las Vegas Aces|New York Liberty|Chicago Sky|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Valkyries)\b/ },
-  { id: 'nhl', label: 'NHL', logo: LEAGUE_LOGO('nhl'), glyph: 'hockey', kind: 'team', league: 'nhl', re: /\b(NHL|Stanley Cup|Blackhawks|Red Wings|Bruins|Maple Leafs|Canadiens|Penguins|Flyers|Islanders|Capitals|Lightning|Hurricanes|Blue Jackets|Predators|Avalanche|Oilers|Flames|Canucks|Kraken|Golden Knights|Sabres|hockey)\b/ },
-  { id: 'mlb', label: 'MLB', logo: LEAGUE_LOGO('mlb'), glyph: 'baseball', kind: 'team', league: 'mlb', re: /\b(MLB|World Series|Cubs|White Sox|Yankees|Red Sox|Dodgers|Mets|Braves|Astros|Phillies|Padres|Mariners|Guardians|Brewers|Pirates|Orioles|Blue Jays|Diamondbacks|Marlins|baseball|pitcher|home run)\b/ },
-  { id: 'mls', label: 'MLS', logo: 'https://a.espncdn.com/i/leaguelogos/soccer/500/19.png', glyph: 'soccer', kind: 'team', league: 'mls', re: /\b(MLS|Inter Miami|Messi|LA Galaxy|LAFC|Sounders|soccer)\b/ },
-  { id: 'nascar', label: 'NASCAR', glyph: 'stockcar', kind: 'race', re: /\b(NASCAR|Daytona|Talladega|Cup Series|Xfinity|stock car)\b/i },
-  { id: 'f1', label: 'Formula 1', short: 'F1', glyph: 'openwheel', kind: 'race', re: /\b(F1|Formula 1|Formula One|Grand Prix|Verstappen|Ferrari|McLaren)\b/ },
-  { id: 'indycar', label: 'IndyCar', glyph: 'openwheel', kind: 'race', re: /\b(IndyCar|Indy 500|Indianapolis 500|Indianapolis Motor Speedway)\b/i },
-  { id: 'ufc', label: 'UFC / MMA', short: 'UFC', glyph: 'octagon', kind: 'fight', org: 'ufc', re: /\b(UFC|MMA|Bellator|PFL|Dana White|octagon)\b/ },
-  { id: 'boxing', label: 'Boxing', glyph: 'glove', kind: 'fight', re: /\b(boxing|boxer|WBC|WBA|IBF|WBO|undercard)\b/i },
-  { id: 'wwe', label: 'WWE / Wrestling', short: 'WWE', glyph: 'belt', kind: 'fight', re: /\b(WWE|AEW|NXT|SmackDown|Raw|WrestleMania|SummerSlam|Royal Rumble|wrestling|wrestler)\b/ },
-  { id: 'slap', label: 'Power Slap', short: 'Slap', glyph: 'hand', kind: 'fight', re: /\b(Power Slap|slap fight(ing|er)?)\b/i }
+  { id: 'all', label: 'All sports', short: 'All', kind: 'all' },
+  { id: 'nfl', label: 'NFL', kind: 'team', league: 'nfl', re: /\b(NFL|Super Bowl|Colts|Bears|Packers|Chiefs|Bills|Patriots|Cowboys|Eagles|Steelers|Ravens|Bengals|Browns|Texans|Titans|Jaguars|Broncos|Raiders|Chargers|49ers|Seahawks|Rams|Lions|Vikings|Saints|Falcons|Buccaneers|Commanders|Dolphins|quarterback|touchdown)\b/ },
+  { id: 'ncaaf', label: 'College Football', short: 'NCAAF', kind: 'team', league: 'ncaaf', re: /\b(college football|CFP|Heisman|bowl game|Big Ten|SEC|Big 12|Notre Dame|Hoosiers|Purdue|Sycamores)\b/ },
+  { id: 'nba', label: 'NBA', kind: 'team', league: 'nba', re: /\b(NBA|Pacers|Lakers|Celtics|Warriors|Knicks|Bulls|Bucks|Cavaliers|76ers|Raptors|Hornets|Wizards|Pistons|Thunder|Nuggets|Timberwolves|Mavericks|Rockets|Spurs|Grizzlies|Pelicans|Suns|Clippers|Trail Blazers)\b/ },
+  { id: 'wnba', label: 'WNBA', kind: 'team', league: 'wnba', re: /\b(WNBA|Indiana Fever|Caitlin Clark|Las Vegas Aces|New York Liberty|Chicago Sky|Minnesota Lynx|Phoenix Mercury|Seattle Storm|Valkyries)\b/ },
+  { id: 'nhl', label: 'NHL', kind: 'team', league: 'nhl', re: /\b(NHL|Stanley Cup|Blackhawks|Red Wings|Bruins|Maple Leafs|Canadiens|Penguins|Flyers|Islanders|Capitals|Lightning|Hurricanes|Blue Jackets|Predators|Avalanche|Oilers|Flames|Canucks|Kraken|Golden Knights|Sabres|hockey)\b/ },
+  { id: 'mlb', label: 'MLB', kind: 'team', league: 'mlb', re: /\b(MLB|World Series|Cubs|White Sox|Yankees|Red Sox|Dodgers|Mets|Braves|Astros|Phillies|Padres|Mariners|Guardians|Brewers|Pirates|Orioles|Blue Jays|Diamondbacks|Marlins|baseball|pitcher|home run)\b/ },
+  { id: 'mls', label: 'MLS', kind: 'team', league: 'mls', re: /\b(MLS|Inter Miami|Messi|LA Galaxy|LAFC|Sounders|soccer)\b/ },
+  { id: 'nascar', label: 'NASCAR', kind: 'race', re: /\b(NASCAR|Daytona|Talladega|Cup Series|Xfinity|stock car)\b/i },
+  { id: 'f1', label: 'Formula 1', short: 'F1', kind: 'race', re: /\b(F1|Formula 1|Formula One|Grand Prix|Verstappen|Ferrari|McLaren)\b/ },
+  { id: 'indycar', label: 'IndyCar', kind: 'race', re: /\b(IndyCar|Indy 500|Indianapolis 500|Indianapolis Motor Speedway)\b/i },
+  { id: 'ufc', label: 'UFC / MMA', short: 'UFC', kind: 'fight', org: 'ufc', re: /\b(UFC|MMA|Bellator|PFL|Dana White|octagon)\b/ },
+  { id: 'boxing', label: 'Boxing', kind: 'fight', re: /\b(boxing|boxer|WBC|WBA|IBF|WBO|undercard)\b/i },
+  { id: 'wwe', label: 'WWE / Wrestling', short: 'WWE', kind: 'fight', re: /\b(WWE|AEW|NXT|SmackDown|Raw|WrestleMania|SummerSlam|Royal Rumble|wrestling|wrestler)\b/ },
+  { id: 'slap', label: 'Power Slap', short: 'Slap', kind: 'fight', re: /\b(Power Slap|slap fight(ing|er)?)\b/i }
 ]
 const GROUPS: [string, Kind[]][] = [['', ['all']], ['Teams', ['team']], ['Racing', ['race']], ['Fights', ['fight']]]
 
 /** Which sport a story is about (first match), for the picture on stories without a photo. */
 const sportOf = (s: StoryCard): Sport => SPORTS.find((x) => x.re && x.re.test(`${s.title} ${s.summary.join(' ')}`)) ?? SPORTS[0]
-const plate = (s: StoryCard) => {
+const plate = (s: StoryCard, logos: ReturnType<typeof useSportLogos>) => {
   const sp = sportOf(s)
-  return <div className={'sport-plate k-' + sp.kind}><SportMark logo={sp.logo} glyph={sp.glyph} size={52} /><span>{sp.kind === 'all' ? 'Sports' : sp.label}</span></div>
+  if (!logos[sp.id]) return undefined
+  return <div className={'sport-plate k-' + sp.kind}><SportMark id={sp.id} logos={logos} size={64} /><span>{sp.label}</span></div>
 }
 const text = (s: StoryCard) => `${s.title} ${s.summary.join(' ')}`
 const when = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -47,6 +47,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
   const [tab, setTab] = useState<'stories' | 'results' | 'standings' | 'upcoming' | 'following'>('stories')
   const [stories, setStories] = useState<StoryCard[] | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
+  const logos = useSportLogos()
   useEffect(() => void bw().sportsStories().then(setStories, () => setStories([])), [version])
   useEffect(() => void bw().settings().then(setSettings), [])
   const pick = (id: string) => (setSportId(id), localStorage.setItem('bw.sport', id), setTab('stories'))
@@ -84,7 +85,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
     <div className="page wide sports-page">
       <header className="masthead">
         <div className="eyebrow">Sports</div>
-        <div className="masthead-row"><h1 className="page-title sport-title"><SportMark logo={sport.logo} glyph={sport.glyph} size={34} />{sport.kind === 'all' ? 'Sports' : sport.label}</h1></div>
+        <div className="masthead-row"><h1 className="page-title sport-title"><SportMark id={sport.id} logos={logos} size={40} />{sport.kind === 'all' ? 'Sports' : sport.label}</h1></div>
       </header>
       <nav className="sport-picker one-line" aria-label="Pick a sport">
         {GROUPS.map(([g, kinds], gi) => (
@@ -92,7 +93,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
             {gi > 0 && <span className="sport-sep" aria-hidden />}
             {SPORTS.filter((s) => kinds.includes(s.kind)).map((s) => (
               <button key={s.id} className={'chip sport-chip' + (s.id === sport.id ? ' on' : '')} title={s.label} onClick={() => pick(s.id)}>
-                <SportMark logo={s.logo} glyph={s.glyph} />
+                <SportMark id={s.id} logos={logos} />
                 {s.short ?? s.label}
               </button>
             ))}
@@ -112,7 +113,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
       {tab === 'stories' && (!stories ? <Skeleton lines={4} /> : !mine.length ? (
         <Empty icon="sports" title={`No ${sport.kind === 'all' ? 'sports' : sport.label} stories right now`}>Refresh to pull the latest. Turn on more sports sources on the Sources page.</Empty>
       ) : (
-        <div className="grid-3 fill">{mine.slice(0, 45).map((s) => <Tile key={s.id} s={s} onOpen={open} why plate={plate(s)} />)}</div>
+        <div className="grid-3 fill">{mine.slice(0, 45).map((s) => <Tile key={s.id} s={s} onOpen={open} why plate={plate(s, logos)} />)}</div>
       ))}
       {(tab === 'upcoming' || tab === 'results') && (sport.kind === 'team' || sport.kind === 'all') && <Scores key={sport.id + tab} only={sport.league} show={tab} />}
       {tab === 'standings' && sport.kind === 'team' && <Scores key={sport.id + 's'} only={sport.league} startTab="standings" />}
@@ -122,7 +123,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
         <div className="sport-follow">
           {sport.kind !== 'all' && <FollowBox what={followWhat} onAdd={addFollow} />}
           <div className="chips">
-            {follows.map((f) => <span key={f.sport + f.name} className="chip on follow-chip"><Face name={f.name} size={20} on />{sport.kind === 'all' && <span className="meta-text">{SPORTS.find((s) => s.id === f.sport)?.label} · </span>}{f.name} <button className="chip-x" title="Stop following" onClick={() => removeFollow(f)}><Icon name="x" size={11} /></button></span>)}
+            {follows.map((f) => <span key={f.sport + f.name} className="chip on follow-chip">{SPORTS.find((x) => x.id === f.sport)?.kind === 'team' ? <TeamMark name={f.name} sport={f.sport} size={20} /> : <Face name={f.name} sport={f.sport} size={20} on />}{sport.kind === 'all' && <span className="meta-text">{SPORTS.find((s) => s.id === f.sport)?.label} · </span>}{f.name} <button className="chip-x" title="Stop following" onClick={() => removeFollow(f)}><Icon name="x" size={11} /></button></span>)}
           </div>
           {!follows.length ? (
             <p className="muted small-text">{sport.kind === 'all' ? 'Pick a sport above, then follow a team, driver, player or fighter.' : `Follow a ${followWhat} and their news, games and results gather here.`}</p>
@@ -130,7 +131,7 @@ export function Sports({ go, version }: { go: Go; version: number }) {
             <>
               {sport.kind === 'team' && <Scores key={sport.id + 'f'} only={sport.league} followOnly />}
               <h2 className="wx-h">News about who you follow</h2>
-              {followedStories.length ? <div className="grid-3 fill">{followedStories.slice(0, 30).map((s) => <Tile key={s.id} s={s} onOpen={open} why plate={plate(s)} />)}</div> : <p className="muted small-text">No stories mention them right now.</p>}
+              {followedStories.length ? <div className="grid-3 fill">{followedStories.slice(0, 30).map((s) => <Tile key={s.id} s={s} onOpen={open} why plate={plate(s, logos)} />)}</div> : <p className="muted small-text">No stories mention them right now.</p>}
             </>
           )}
         </div>
@@ -169,12 +170,22 @@ function Races({ series, mode, follows }: { series: string; mode: 'upcoming' | '
             <div className="fight-org">{e.state === 'in' ? <span className="live-dot">live</span> : 'Final'}</div>
             <div className="fight-name">{e.name}</div>
             <div className="meta-text">{when(e.start)}{e.track ? ` · ${e.track}` : ''}</div>
-            <ol className="race-results">{e.results.map((r) => <li key={r.pos} className={follows.some((f) => r.name.toLowerCase().includes(f.toLowerCase())) ? 'followed' : ''}><b>{r.pos}</b><Face name={r.name} src={r.photo} size={26} />{r.name}{r.car ? <span className="meta-text car-no">#{r.car}</span> : null}</li>)}</ol>
+            <ol className="race-results">{e.results.map((r) => <li key={r.pos} className={follows.some((f) => r.name.toLowerCase().includes(f.toLowerCase())) ? 'followed' : ''}><b>{r.pos}</b><Face name={r.name} src={r.photo} sport={series} size={26} />{r.name}{r.car ? <span className="meta-text car-no">#{r.car}</span> : null}</li>)}</ol>
           </div>
         ))}
       </div>}
       {mode === 'results' && !past.length && !d.error && <p className="muted small-text">No recent race results (off-season).</p>}
-      {mode === 'upcoming' && <ul className="race-next">{next.slice(0, 12).map((e) => <li key={e.id}><b>{e.name}</b> <span className="meta-text">{when(e.start)}{e.track ? ` · ${e.track}` : ''}</span></li>)}</ul>}
+      {mode === 'upcoming' && next.length > 0 && <div className="fight-grid">{next.slice(0, 12).map((e, i) => (
+        <div key={e.id} className={'fight-card event-card' + (i === 0 ? ' next' : '')}>
+          <div className="fight-org">{i === 0 ? 'Next race' : 'Upcoming'}</div>
+          <div className="fight-name">{e.name}</div>
+          <div className="event-facts">
+            <span><Icon name="clock" size={13} /> {when(e.start)}</span>
+            {e.track && <span><Icon name="pin" size={13} /> {e.track}</span>}
+          </div>
+          <TvList names={e.tv} />
+        </div>
+      ))}</div>}
       {mode === 'upcoming' && !next.length && !d.error && <p className="muted small-text">No upcoming races in the schedule feed yet.</p>}
     </div>
   )
@@ -193,7 +204,7 @@ function Fights({ sport, mode, open, news }: { sport: Sport; mode: 'upcoming' | 
     const previews = news.filter((s) => PREVIEW.test(s.title)).slice(0, 15)
     return (
       <>
-        {up.length > 0 && <div className="fight-grid">{up.map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div>}
+        {up.length > 0 && <div className="fight-grid">{up.map((e) => <Card key={e.id} e={e} showWinners={false} sport={sport.id} />)}</div>}
         {previews.length > 0 && <><h2 className="wx-h">Upcoming events in the news</h2><ul className="fight-news">{previews.map((s) => <li key={s.id}><button className="link-btn" onClick={() => open(s)}>{s.title}</button> <span className="meta-text">{s.sourceNames[0]} · {ago(s.lastUpdated)}</span></li>)}</ul></>}
         {!up.length && !previews.length && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
       </>
@@ -211,26 +222,30 @@ function Fights({ sport, mode, open, news }: { sport: Sport; mode: 'upcoming' | 
   return (
     <>
       {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up fighters and results for demo mode.</div>}
-      {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners />)}</div>}
+      {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners sport={sport.id} />)}</div>}
       {res.length > 0 && <ul className="fight-news">{res.map((s) => <li key={s.id}><button className="link-btn" onClick={() => open(s)}>{s.title}</button> <span className="meta-text">{s.sourceNames[0]} · {ago(s.lastUpdated)}</span></li>)}</ul>}
       {!past.length && !res.length && <p className="muted small-text">No {sport.label} results yet.</p>}
     </>
   )
 }
 
-function Card({ e, showWinners }: { e: FightEvent; showWinners: boolean }) {
+function Card({ e, showWinners, sport }: { e: FightEvent; showWinners: boolean; sport: string }) {
   return (
     <div className="fight-card">
       <div className="fight-org">{e.org.toUpperCase()}{e.state === 'in' && <span className="live-dot">live</span>}</div>
       <div className="fight-name">{e.name}</div>
-      <div className="meta-text">{when(e.start)}{e.venue ? ` · ${e.venue}` : ''}</div>
+      <div className="event-facts">
+        <span><Icon name="clock" size={13} /> {when(e.start)}</span>
+        {e.venue && <span><Icon name="pin" size={13} /> {e.venue}</span>}
+      </div>
+      <TvList names={e.tv} />
       <ul className="bouts">
         {e.bouts.slice(0, 8).map((b, i) => (
           <li key={i}>
             <div className="bout-row">
-              <span className={'fighter' + (showWinners && b.winner === b.red ? ' won' : '')}><Face name={b.red} src={b.redPhoto} size={i === 0 ? 40 : 30} />{b.red}</span>
+              <span className={'fighter' + (showWinners && b.winner === b.red ? ' won' : '')}><Face name={b.red} src={b.redPhoto} sport={sport} size={i === 0 ? 40 : 30} />{b.red}</span>
               <i>vs</i>
-              <span className={'fighter right' + (showWinners && b.winner === b.blue ? ' won' : '')}>{b.blue}<Face name={b.blue} src={b.bluePhoto} size={i === 0 ? 40 : 30} /></span>
+              <span className={'fighter right' + (showWinners && b.winner === b.blue ? ' won' : '')}>{b.blue}<Face name={b.blue} src={b.bluePhoto} sport={sport} size={i === 0 ? 40 : 30} /></span>
             </div>
             {b.note && <div className="meta-text bout-note">{b.note}</div>}
             {showWinners && b.method && <div className="bout-result">{b.winner} · {b.method}</div>}

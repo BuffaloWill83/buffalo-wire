@@ -355,6 +355,8 @@ function startApp(): void {
   handle('center', (id: string) => service.center(id as never))
   handle('scores', (force?: boolean, only?: string[]) => service.scores(!!force, only))
   handle('races', (id: string, force?: boolean) => service.races(id, !!force))
+  handle('sportLogos', () => service.sportLogos())
+  handle('art', (kind: 'person' | 'team' | 'channel', name: string, sport?: string) => service.art(kind, String(name), String(sport ?? '')))
   handle('sportsStories', (spoilers?: boolean) => service.sportsStories(!!spoilers))
   handle('standings', (league: string) => service.standings(league))
   handle('universalSearch', (q: string) => service.universalSearch(q))

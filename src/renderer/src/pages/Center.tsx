@@ -7,7 +7,7 @@ import { FightSports } from '../components/Fights'
 import { Icon } from '../components/Icon'
 import { InlineError } from '../components/States'
 import { isFootball, MatchupMark, TeamLogo } from '../components/Teams'
-import { Face } from '../components/SportArt'
+import { Face, TvList } from '../components/SportArt'
 import { Tile } from './Home'
 
 const ICON: Record<CenterId, string> = { tech: 'tech', sports: 'sports', gaming: 'gaming', printing: 'printer' }
@@ -174,7 +174,7 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
       <div className="score-accent" />
       <div className="score-status">
         {g.state === 'in' ? <span className="live-tag"><i /> {g.detail}</span> : <span className="meta-text">{g.state === 'pre' ? new Date(g.start).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : g.detail}</span>}
-        {g.broadcast && <span className="meta-text">{g.broadcast}</span>}
+        <TvList names={g.tv?.length ? g.tv : g.broadcast ? g.broadcast.split(/,\s*/) : null} />
       </div>
       {(football || g.away.logo || g.home.logo) && (
         <div className="matchup">
@@ -198,11 +198,11 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
       {g.situation && <div className="situation"><b>{g.situation.text}</b>{g.situation.lastPlay && <span className="meta-text"> · Last play: {g.situation.lastPlay}</span>}</div>}
       {g.leaders && g.leaders.length > 0 && (
         <ul className="leaders">
-          {g.leaders.slice(0, 3).map((l) => <li key={l.category + l.name}><span className="ld-cat">{l.category}</span><Face name={l.name} src={l.photo} size={26} /><b>{l.name}</b>{l.teamAbbr && <span className="meta-text">{l.teamAbbr}</span>}<span className="ld-val">{l.value}</span></li>)}
+          {g.leaders.slice(0, 3).map((l) => <li key={l.category + l.name}><span className="ld-cat">{l.category}</span><Face name={l.name} src={l.photo} sport={g.league} size={26} /><b>{l.name}</b>{l.teamAbbr && <span className="meta-text">{l.teamAbbr}</span>}<span className="ld-val">{l.value}</span></li>)}
         </ul>
       )}
       {g.headline && <p className="score-headline">{g.headline}</p>}
-      {g.venue && <div className="meta-text">{g.venue}</div>}
+      {(g.venue || (g.state === 'pre' && g.odds)) && <div className="event-facts">{g.venue && <span><Icon name="pin" size={13} /> {g.venue}</span>}{g.state === 'pre' && g.odds && <span>Line {g.odds}</span>}</div>}
     </div>
   )
 }

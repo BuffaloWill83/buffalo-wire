@@ -63,3 +63,16 @@ describe('scoreboard extras', () => {
     expect(g.leaders?.[0]).toEqual({ photo: null, category: 'PASS', name: 'A. Passer', value: '18/26, 214 YDS', teamAbbr: 'HOM' })
   })
 })
+
+import { channelsOf, oddsOf, parseLeagueLogo, matchTeam, parseTeams } from '../src/art'
+describe('sports art helpers', () => {
+  it('reads channels, odds, league logos and matches teams', () => {
+    expect(channelsOf({ broadcasts: [{ names: ['ESPN', 'ABC'] }], geoBroadcasts: [{ market: { type: 'National' }, media: { shortName: 'ESPN+' } }] })).toEqual(['ESPN', 'ABC', 'ESPN+'])
+    expect(oddsOf({ odds: [{ details: 'KC -3.5', overUnder: 47.5 }] })).toBe('KC -3.5 · O/U 47.5')
+    expect(oddsOf({})).toBeNull()
+    expect(parseLeagueLogo({ leagues: [{ logos: [{ href: 'a.png', rel: ['full', 'default'] }, { href: 'b.png', rel: ['full', 'dark'] }] }] })).toEqual({ logo: 'a.png', dark: 'b.png' })
+    const teams = parseTeams({ sports: [{ leagues: [{ teams: [{ team: { displayName: 'Indianapolis Colts', shortDisplayName: 'Colts', name: 'Colts', abbreviation: 'IND', logos: [{ href: 'colts.png' }] } }] }] }] })
+    expect(matchTeam(teams, 'colts')?.logo).toBe('colts.png')
+    expect(matchTeam(teams, 'IND')?.logo).toBe('colts.png')
+  })
+})

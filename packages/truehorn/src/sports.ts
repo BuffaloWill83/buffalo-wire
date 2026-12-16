@@ -1,3 +1,4 @@
+import { channelsOf, oddsOf } from './art'
 import { athletePhoto } from './fights'
 // Scores, schedules and standings from ESPN's public JSON endpoints (unofficial, no key).
 // Parsing is defensive: if the format changes the UI shows "unavailable" instead of guessing.
@@ -54,6 +55,10 @@ export interface Game {
   away: TeamLine
   venue: string | null
   broadcast: string | null
+  /** Channels and streamers, national first. */
+  tv?: string[]
+  /** Betting line, when ESPN lists one. */
+  odds?: string | null
   /** Football: "2nd & 7 at KC 34" and which team has the ball. */
   situation?: { text: string; possession: string | null; lastPlay: string | null } | null
   leaders?: GameLeader[]
@@ -109,7 +114,9 @@ export function parseScoreboard(json: unknown, league: string): Game[] {
       home,
       away,
       venue: comp.venue?.fullName ?? null,
-      broadcast: comp.broadcasts?.[0]?.names?.join(', ') ?? null
+      broadcast: comp.broadcasts?.[0]?.names?.join(', ') ?? null,
+      tv: channelsOf(comp),
+      odds: oddsOf(comp)
     }
   })
 }

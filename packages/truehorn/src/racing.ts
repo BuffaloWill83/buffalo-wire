@@ -1,6 +1,7 @@
 // Motor racing schedules and finishing orders from ESPN's public JSON (unofficial, no key).
 
 import { athletePhoto } from './fights'
+import { channelsOf } from './art'
 export interface RaceSeries {
   id: string
   name: string
@@ -29,6 +30,7 @@ export interface RaceEvent {
   state: 'pre' | 'in' | 'post'
   /** Top finishers (or running order while live). Empty before the race. */
   results: RaceFinisher[]
+  tv?: string[]
 }
 
 type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -57,7 +59,8 @@ export function parseRaceBoard(json: unknown, series: string): RaceEvent[] {
       start: Date.parse(race.date ?? e.date) || 0,
       track: e.circuit?.fullName ?? race.venue?.fullName ?? e.competitions?.[0]?.venue?.fullName ?? null,
       state,
-      results
+      results,
+      tv: channelsOf(race).length ? channelsOf(race) : channelsOf(e.competitions?.[0])
     }
   })
 }
