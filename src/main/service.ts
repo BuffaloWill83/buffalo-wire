@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -906,6 +906,29 @@ export class Service {
     try {
       const events = await fetchWweEvents(USER_AGENT)
       this.wweCache = { at: Date.now(), events }
+      return { events, error: null, illustrative: false }
+    } catch (e) {
+      return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
+    }
+  }
+
+  private boxCache: { at: number; events: FightEvent[] } | null = null
+  /** Upcoming boxing cards from ESPN's boxing schedule page (cached 6 hours). */
+  async boxing(force = false): Promise<{ events: FightEvent[]; error: string | null; illustrative: boolean }> {
+    if (this.demoItems) {
+      const d = (n: number) => { const x = new Date(Date.now() + n * 86_400_000); x.setHours(0, 0, 0, 0); return x.getTime() }
+      return { illustrative: true, error: null, events: [
+        { id: 'b1', org: 'boxing', name: 'Sample Fighter vs. Example Boxer', start: d(4), venue: 'Sample City', state: 'pre', dateOnly: true, tv: ['Sample Stream'], bouts: [
+          { red: 'Sample Fighter', blue: 'Example Boxer', note: 'Title fight · 12 rounds, for the sample welterweight title', winner: null, method: null },
+          { red: 'Demo Puncher', blue: 'Test Contender', note: '10 rounds, middleweights', winner: null, method: null }
+        ] }
+      ] }
+    }
+    const c = this.boxCache
+    if (c && !force && Date.now() - c.at < 6 * 3_600_000) return { events: c.events, error: null, illustrative: false }
+    try {
+      const events = await fetchBoxingSchedule(USER_AGENT)
+      this.boxCache = { at: Date.now(), events }
       return { events, error: null, illustrative: false }
     } catch (e) {
       return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }

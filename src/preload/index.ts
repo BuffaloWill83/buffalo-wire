@@ -54,6 +54,7 @@ const api = {
   scores: (force?: boolean, only?: string[], window?: string) => invoke('scores', force, only, window),
   races: (id: string, force?: boolean) => invoke('races', id, force),
   sportLogos: () => invoke('sportLogos'),
+  boxing: (force?: boolean) => invoke('boxing', force),
   wweEvents: (force?: boolean) => invoke('wweEvents', force),
   art: (kind: string, name: string, sport?: string) => invoke('art', kind, name, sport),
   sportsStories: (spoilers?: boolean) => invoke('sportsStories', spoilers),

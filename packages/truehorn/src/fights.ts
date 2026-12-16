@@ -40,6 +40,8 @@ export interface FightEvent {
   start: number
   venue: string | null
   tv?: string[]
+  /** The source gives a date but no start time. */
+  dateOnly?: boolean
   state: 'pre' | 'in' | 'post'
   bouts: Bout[]
 }

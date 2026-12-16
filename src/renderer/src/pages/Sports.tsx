@@ -130,6 +130,8 @@ export function Sports({ go, version }: { go: Go; version: number }) {
           ) : (
             <>
               {sport.kind === 'team' && <Scores key={sport.id + 'f'} only={sport.league} followOnly />}
+              {sport.kind === 'race' && <><h2 className="wx-h">Latest race results</h2><Races key={sport.id + 'f'} series={sport.id} mode="results" follows={follows.map((f) => f.name)} /></>}
+              {sport.kind === 'fight' && (sport.org || sport.id === 'boxing') && <FollowedFights sport={sport} names={follows.map((f) => f.name)} />}
               <h2 className="wx-h">News about who you follow</h2>
               {followedStories.length ? <div className="grid-3 fill">{followedStories.slice(0, 30).map((s) => <Tile key={s.id} s={s} onOpen={open} why plate={plate(s, logos)} />)}</div> : <p className="muted small-text">No stories mention them right now.</p>}
             </>
@@ -206,9 +208,10 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
     return (
       <>
         {sport.id === 'wwe' && <WweEvents />}
+        {sport.id === 'boxing' && <BoxingCards />}
         {up.length > 0 && <div className="fight-grid">{up.map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div>}
         {previews.length > 0 && <><h2 className="wx-h">Upcoming events in the news</h2><div className="grid-3 fill">{previews.map((s) => <Tile key={s.id} s={s} onOpen={open} plate={plate(s, logos)} />)}</div></>}
-        {!up.length && !previews.length && sport.id !== 'wwe' && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
+        {!up.length && !previews.length && sport.id !== 'wwe' && sport.id !== 'boxing' && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
       </>
     )
   }
@@ -227,6 +230,40 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
       {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners />)}</div>}
       {res.length > 0 && <ul className="fight-news">{res.map((s) => <li key={s.id}><button className="link-btn" onClick={() => open(s)}>{s.title}</button> <span className="meta-text">{s.sourceNames[0]} · {ago(s.lastUpdated)}</span></li>)}</ul>}
       {!past.length && !res.length && <p className="muted small-text">No {sport.label} results yet.</p>}
+    </>
+  )
+}
+
+/** Upcoming cards that include someone you follow (spoiler-free: no results here). */
+function FollowedFights({ sport, names }: { sport: Sport; names: string[] }) {
+  const [events, setEvents] = useState<FightEvent[] | null>(null)
+  useEffect(() => {
+    const p = sport.id === 'boxing' ? bw().boxing().then((d) => d.events) : bw().fights().then((d) => d.events.filter((e) => e.org === sport.org || (sport.org === 'ufc' && e.org === 'pfl')))
+    void p.then(setEvents, () => setEvents([]))
+  }, [sport.id])
+  if (!events) return null
+  const hit = (n: string) => names.some((f) => n.toLowerCase().includes(f.toLowerCase()) || f.toLowerCase().includes(n.toLowerCase()))
+  const mine = events.filter((e) => e.state !== 'post' && e.bouts.some((b) => hit(b.red) || hit(b.blue))).map((e) => ({ ...e, bouts: e.bouts.filter((b) => hit(b.red) || hit(b.blue)) }))
+  return (
+    <>
+      <h2 className="wx-h">Upcoming fights</h2>
+      {mine.length ? <div className="fight-grid">{mine.map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div> : <p className="muted small-text">No scheduled fights for them yet.</p>}
+    </>
+  )
+}
+
+/** Upcoming boxing cards from ESPN's boxing schedule page. */
+function BoxingCards() {
+  const [d, setD] = useState<{ events: FightEvent[]; error: string | null; illustrative: boolean } | null>(null)
+  useEffect(() => void bw().boxing().then(setD, (e) => setD({ events: [], error: errMsg(e), illustrative: false })), [])
+  if (!d) return <Skeleton lines={3} />
+  return (
+    <>
+      {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up boxers for demo mode. Real cards load from ESPN's boxing schedule when online.</div>}
+      {d.error && <p className="meta-text error">Couldn't read ESPN's boxing schedule: {d.error}</p>}
+      {!d.error && !d.events.length && <p className="muted small-text">ESPN's boxing schedule lists no upcoming cards right now.</p>}
+      {d.events.length > 0 && <div className="fight-grid">{d.events.slice(0, 18).map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div>}
+      {d.events.length > 0 && <p className="meta-text tab-note">From ESPN's boxing schedule. It lists dates and cities; start times are announced closer to fight night.</p>}
     </>
   )
 }
@@ -259,13 +296,13 @@ function WweEvents() {
 }
 
 function Card({ e, showWinners }: { e: FightEvent; showWinners: boolean }) {
-  const sport = 'ufc' // MMA fighters: ESPN headshot, then Wikipedia as a mixed martial artist
+  const sport = e.org === 'boxing' ? 'boxing' : 'ufc' // photo search context: boxer or mixed martial artist
   return (
     <div className="fight-card">
-      <div className="fight-org">{e.org.toUpperCase()}{e.state === 'in' && <span className="live-dot">live</span>}</div>
+      <div className="fight-org">{e.org === 'boxing' ? 'Boxing' : e.org.toUpperCase()}{e.state === 'in' && <span className="live-dot">live</span>}</div>
       <div className="fight-name">{e.name}</div>
       <div className="event-facts">
-        <span><Icon name="clock" size={13} /> {when(e.start)}</span>
+        <span><Icon name="clock" size={13} /> {e.dateOnly ? new Date(e.start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : when(e.start)}</span>
         {e.venue && <span><Icon name="pin" size={13} /> {e.venue}</span>}
       </div>
       <TvList names={e.tv} />

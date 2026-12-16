@@ -356,6 +356,7 @@ function startApp(): void {
   handle('scores', (force?: boolean, only?: string[], window?: 'upcoming' | 'results') => service.scores(!!force, only, window))
   handle('races', (id: string, force?: boolean) => service.races(id, !!force))
   handle('sportLogos', () => service.sportLogos())
+  handle('boxing', (force?: boolean) => service.boxing(!!force))
   handle('wweEvents', (force?: boolean) => service.wweEvents(!!force))
   handle('art', (kind: 'person' | 'team' | 'channel', name: string, sport?: string) => service.art(kind, String(name), String(sport ?? '')))
   handle('sportsStories', (spoilers?: boolean) => service.sportsStories(!!spoilers))

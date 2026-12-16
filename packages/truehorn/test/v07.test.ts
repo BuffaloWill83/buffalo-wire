@@ -116,3 +116,22 @@ describe('wwe.com events', () => {
     expect(wweTv('Holiday Live Tour')).toEqual([])
   })
 })
+
+import { parseBoxingSchedule } from '../src/boxing'
+describe('ESPN boxing schedule', () => {
+  it('reads headings and bouts, merging the key-dates repeat', () => {
+    const now = new Date(2026, 11, 15).getTime()
+    const html = `<h2>Key dates</h2><h3>Dec. 19: San Francisco (DAZN)</h3><ul><li><b>Title fight:</b> Devin Haney vs. Liam Paro, 12 rounds, for the IBF welterweight title</li></ul>
+      <h2>Full schedule</h2><h3>Dec. 19: San Francisco (DAZN)</h3><ul><li><b>Title fight:</b> Devin Haney vs. Liam Paro, 12 rounds, for the IBF welterweight title</li><li>Brian Norman Jr. vs. Abel Ramos, 10 rounds, welterweights</li></ul>
+      <h3>Dec. 24: Dubai, United Arab Emirates (Prime Video and DAZN)</h3><ul><li>Jake Paul vs. Cedric Doumbe, 8 rounds, cruiserweights</li></ul>
+      <h3>Jan. 9: San Juan, Puerto Rico</h3><ul><li>A Boxer vs. B Boxer, 10 rounds, lightweights</li></ul>`
+    const ev = parseBoxingSchedule(html, now)
+    expect(ev.length).toBe(3)
+    expect(ev[0]).toMatchObject({ name: 'Devin Haney vs. Liam Paro', venue: 'San Francisco', tv: ['DAZN'], dateOnly: true })
+    expect(ev[0].bouts.length).toBe(2)
+    expect(ev[0].bouts[0].note).toBe('Title fight · 12 rounds, for the IBF welterweight title')
+    expect(ev[1].tv).toEqual(['Prime Video', 'DAZN'])
+    expect(new Date(ev[2].start).getFullYear()).toBe(2027)
+    expect(ev[2].tv).toEqual([])
+  })
+})
