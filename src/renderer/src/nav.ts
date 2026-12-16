@@ -22,6 +22,7 @@ export const MAIN_NAV: [NavKey, string, string][] = [
   ['local', 'Local', 'pin'],
   ['us', 'U.S.', 'flag'],
   ['world', 'World', 'globe'],
+  ['center:sports', 'Sports', 'sports'],
   ['following', 'Following', 'bell'],
   ['discover', 'Discover', 'discover'],
   ['radar', 'Project Radar', 'radar'],
@@ -32,7 +33,6 @@ export const MAIN_NAV: [NavKey, string, string][] = [
 export const MORE_NAV: [NavKey, string, string][] = [
   ['categories', 'Categories', 'categories'],
   ['center:tech', 'Technology', 'tech'],
-  ['center:sports', 'Sports', 'sports'],
   ['center:gaming', 'Gaming', 'gaming'],
   ['center:printing', '3D Printing', 'printer'],
   ['weather', 'Weather', 'sun'],

@@ -247,6 +247,7 @@ export function SettingsPage({ go, onAi }: { go: Go; onAi: (a: AiStatus) => void
 
       <div className="panel">
         <div className="panel-title"><Icon name="sports" size={16} /> Sports Center</div>
+        <Row label="Spoiler-free fight sports" hint="Hide UFC, boxing and WWE results and PPV outcomes everywhere. They stay under Sports → Fight sports → Results."><Switch checked={s.sports.spoilerFree} onChange={(v) => setS({ ...s, sports: { ...s.sports, spoilerFree: v } })} /></Row>
         <Row label="Leagues" hint="Scores and standings to show.">
           <div className="chips">
             {LEAGUES.map(([id, name]) => (

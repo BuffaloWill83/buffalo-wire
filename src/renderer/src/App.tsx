@@ -265,7 +265,7 @@ export function App() {
     const p = center ? 'center' : (key as Route['page'])
     const active = !route.storyId && route.page === p && (!center || route.center === center)
     return (
-      <button key={key} className={'nav' + (center ? ' nav-sub' : '') + (inMore ? ' in-more' : '') + (active ? ' active' : '')} onClick={() => go({ page: p, center })} title={collapsed ? label : undefined} data-nav={key}>
+      <button key={key} className={'nav' + (center && inMore ? ' nav-sub' : '') + (inMore ? ' in-more' : '') + (active ? ' active' : '')} onClick={() => go({ page: p, center })} title={collapsed ? label : undefined} data-nav={key}>
         <Icon name={icon} />
         <span className="nav-label">{label}</span>
         {p === 'breaking' && breaking.length > 0 && <span className="nav-count live">{breaking.length}</span>}

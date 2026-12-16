@@ -34,6 +34,7 @@ const api = {
   tabs: () => invoke('tabs'),
   today: () => invoke('today'),
   local: () => invoke('local'),
+  fights: (force?: boolean) => invoke('fights', force),
   region: (w: string) => invoke('region', w),
   latest: () => invoke('latest'),
   radar: () => invoke('radar'),

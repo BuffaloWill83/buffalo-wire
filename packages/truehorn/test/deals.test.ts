@@ -108,3 +108,20 @@ describe('Why it matters skips reporter bios', () => {
     expect(contextLines([a], []).whyItMatters).toBeUndefined()
   })
 })
+
+import { isFightSpoiler, isFightStory, parseFightCard } from '../src/fights'
+describe('fight sports spoilers', () => {
+  it('spots results but not previews', () => {
+    expect(isFightSpoiler('Novak knocks out Kade to win UFC heavyweight title')).toBe(true)
+    expect(isFightSpoiler('WWE Raw results: new champion crowned')).toBe(true)
+    expect(isFightSpoiler('UFC 330 main card set: Kade vs. Novak on Saturday')).toBe(false)
+    expect(isFightSpoiler('Lakers beat Celtics 110-102')).toBe(false)
+    expect(isFightStory('Boxing: undercard announced')).toBe(true)
+  })
+  it('parses a card and keeps winners only for finished bouts', () => {
+    const ev = parseFightCard({ events: [{ id: '1', name: 'UFC Test', date: '2026-12-20T03:00Z', status: { type: { state: 'pre' } }, competitions: [
+      { competitors: [{ athlete: { displayName: 'A One' } }, { athlete: { displayName: 'B Two' }, winner: true }], status: { type: { completed: false } } }
+    ] }] }, 'ufc')
+    expect(ev[0].bouts[0]).toMatchObject({ red: 'A One', blue: 'B Two', winner: null })
+  })
+})

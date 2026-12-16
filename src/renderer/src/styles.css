@@ -1233,3 +1233,19 @@ input[type='number'] { width: 80px; }
 [data-palette='coderain'] .lead.cover .lead-headline { font-size: clamp(24px, 2.3vw, 40px); }
 @media (max-width: 1500px) { .lead.cover .lead-headline { font-size: clamp(24px, 2.4vw, 40px); } }
 .lead.cover { grid-template-columns: 1fr; }
+
+/* Fight sports (spoiler-free) */
+.fights { margin: 8px 0 28px; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius-lg, 14px); background: var(--surface); }
+.fights-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.fights-head .wx-h { margin: 0; display: inline-flex; gap: 6px; align-items: center; }
+.fight-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 12px; }
+.fight-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--bg-elev); }
+.fight-org { font-size: 11px; font-weight: 750; letter-spacing: 0.12em; color: var(--amber); display: flex; gap: 8px; align-items: center; }
+.fight-name { font-family: var(--font-headline); font-size: 17px; font-weight: 700; margin: 2px 0; }
+.bouts { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13.5px; display: grid; gap: 6px; }
+.bouts i { color: var(--text-3); font-style: normal; font-size: 12px; }
+.bouts .won { color: var(--ok); font-weight: 700; }
+.bout-result { font-size: 12px; color: var(--ok); }
+.fight-news { margin: 12px 0 0; padding-left: 18px; line-height: 1.75; font-size: 14px; }
+.fight-reveal { text-align: center; padding: 22px 0 8px; color: var(--text-2); }
+.live-dot { color: var(--live); font-size: 10px; }

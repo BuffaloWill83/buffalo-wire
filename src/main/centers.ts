@@ -72,8 +72,8 @@ export const CENTERS: Record<CenterId, CenterDef> = {
     id: 'sports',
     title: 'Sports Center',
     blurb: 'Scores, schedules, standings and the stories behind them.',
-    categories: ['Sports'],
-    match: /\b(NFL|NBA|NHL|MLB|MLS|WNBA|playoffs?|quarterback|touchdown|Stanley Cup|World Series|Super Bowl)\b/,
+    categories: ['Sports', 'Fight Sports'],
+    match: /\b(UFC|WWE|NFL|NBA|NHL|MLB|MLS|WNBA|playoffs?|quarterback|touchdown|Stanley Cup|World Series|Super Bowl)\b/,
     sections: [
       { title: 'Results & recaps', hint: 'Games already played', test: re(/\b(beat|beats|defeat(s|ed)?|win(s)? over|rout(s|ed)?|edge(s|d)?|clinch(es|ed)?|final score|victory)\b/i) },
       { title: 'Injuries & roster moves', hint: 'Who is in, out or moving', test: re(/\b(injur(y|ies|ed)|out for|trade[sd]?|sign(s|ed)|release[sd]|waive[sd]|IR\b|activated|suspend(ed|s)?)\b/i) },

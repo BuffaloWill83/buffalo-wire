@@ -3,6 +3,7 @@ import { ago, bw, errMsg, type CenterData, type CenterId, type Game, type ScoreB
 import type { Go } from '../nav'
 import { Badge, StoryBadge } from '../components/Badge'
 import { AvatarStack, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, WhyLine } from '../components/Bits'
+import { FightSports } from '../components/Fights'
 import { Icon } from '../components/Icon'
 import { InlineError } from '../components/States'
 import { isFootball, MatchupMark, TeamLogo } from '../components/Teams'
@@ -32,6 +33,7 @@ export function Center({ id, go, version }: { id: CenterId; go: Go; version: num
       </header>
 
       {id === 'sports' && <Scores />}
+      {id === 'sports' && <FightSports go={go} />}
 
       {err ? <InlineError title="This center couldn't load" detail={err} /> : !data ? (
         <><Skeleton hero lines={3} /><div className="grid-3"><Skeleton /><Skeleton /><Skeleton /></div></>

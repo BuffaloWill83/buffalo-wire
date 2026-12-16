@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -211,7 +211,11 @@ export interface StoryQuery {
   hideOpinion?: boolean
   onlyCorroborated?: boolean
   category?: string
+  /** Include fight-sports results (only the Fights Results tab asks for these). */
+  spoilers?: boolean
 }
+
+export interface FightsData { events: FightEvent[]; news: StoryCard[]; results: StoryCard[]; errors: string[]; illustrative: boolean }
 
 export interface DealLinkView {
   link: DealLink
@@ -266,6 +270,23 @@ function demoDeals(db: Db): void {
   add('Sample hoodie (illustrative)', [
     { store: 'Store D (sample)', series: (d) => [d % 9 === 0 ? 31 : 29.99, 59.99] }
   ], null)
+}
+
+/** Made-up fight cards for demo mode only (fictional fighters, labeled illustrative in the UI). */
+function demoFights(): FightEvent[] {
+  const D = 86400_000
+  const day = (n: number) => { const d = new Date(Date.now() + n * D); d.setHours(22, 0, 0, 0); return d.getTime() }
+  return [
+    { id: 'df1', org: 'ufc', name: 'Sample Fight Night: Rivera vs. Okafor', start: day(4), venue: 'Sample Arena', state: 'pre', bouts: [
+      { red: 'Marco Rivera', blue: 'Daniel Okafor', note: 'Middleweight · main event', winner: null, method: null },
+      { red: 'Lena Brandt', blue: 'Sofia Reyes', note: "Women's Flyweight", winner: null, method: null },
+      { red: 'Tomas Hale', blue: 'Jin Park', note: 'Lightweight', winner: null, method: null }
+    ] },
+    { id: 'df0', org: 'ufc', name: 'Sample 330: Kade vs. Novak', start: day(-3), venue: 'Sample Center', state: 'post', bouts: [
+      { red: 'Ryan Kade', blue: 'Ivan Novak', note: 'Heavyweight title', winner: 'Ivan Novak', method: 'KO/TKO, round 2' },
+      { red: 'Ana Silva', blue: 'Mia Torres', note: "Women's Bantamweight", winner: 'Ana Silva', method: 'Decision (unanimous)' }
+    ] }
+  ]
 }
 
 /** Made-up weather for demo mode only, labeled Illustrative in the UI. */
@@ -481,7 +502,40 @@ export class Service {
       .filter((s) => s.feedback >= 0)
       .filter((s) => !q.category || (custom ? this.matchKeywords(this.haystack(s), custom.keywords).length > 0 : s.category === q.category))
       .filter((s) => q.category || !hidden.has(s.category))
+      .filter((s) => q.spoilers || !settings.sports.spoilerFree || !isFightSpoiler(`${s.title} ${s.summary.join(' ')}`, s.category))
       .sort((a, b) => b.rank - a.rank)
+  }
+
+  private fightCache = new Map<string, { at: number; events: FightEvent[] }>()
+
+  /** Fight sports: upcoming cards (no winners), spoiler-free news, and results kept apart. */
+  async fights(force = false): Promise<FightsData> {
+    const settings = this.db.getSettings()
+    const all = this.stories({ hideOpinion: settings.hideOpinion, spoilers: true }).filter((c) => isFightStory(`${c.title} ${c.summary.join(' ')}`, c.category))
+    const spoils = (c: StoryCard) => isFightSpoiler(`${c.title} ${c.summary.join(' ')}`, c.category)
+    const errors: string[] = []
+    let events: FightEvent[] = []
+    if (this.demoItems) events = demoFights()
+    else
+      for (const org of FIGHT_ORGS) {
+        const c = this.fightCache.get(org.id)
+        if (c && !force && Date.now() - c.at < 30 * 60_000) { events.push(...c.events); continue }
+        try {
+          const ev = await fetchFightCard(org)
+          this.fightCache.set(org.id, { at: Date.now(), events: ev })
+          events.push(...ev)
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : String(e))
+        }
+      }
+    events.sort((a, b) => a.start - b.start)
+    return {
+      events,
+      news: all.filter((c) => !spoils(c)).sort((a, b) => b.lastUpdated - a.lastUpdated).slice(0, 40),
+      results: all.filter(spoils).sort((a, b) => b.lastUpdated - a.lastUpdated).slice(0, 40),
+      errors,
+      illustrative: !!this.demoItems
+    }
   }
 
   /** Stories from a place's local outlets or that name the place. */
@@ -1212,9 +1266,13 @@ export class Service {
     return { story, articles, balance, category, rumor, followed, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
   }
 
-  search(q: string): (SearchHit & { sourceName: string })[] {
+  search(q: string, spoilers = false): (SearchHit & { sourceName: string })[] {
     const sources = new Map(this.db.listSources().map((s) => [s.id, s]))
-    return this.db.search(q).map((h) => ({ ...h, sourceName: sources.get(h.sourceId)?.name ?? h.sourceId }))
+    const hide = !spoilers && this.db.getSettings().sports.spoilerFree
+    return this.db
+      .search(q)
+      .map((h) => ({ ...h, sourceName: sources.get(h.sourceId)?.name ?? h.sourceId }))
+      .filter((h) => !hide || !isFightSpoiler(`${h.title} ${h.snippet}`, sources.get(h.sourceId)?.category))
   }
 
   saveSource(s: Source): void {

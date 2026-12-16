@@ -177,7 +177,7 @@ export interface Settings {
   preferredSources: string[]
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[] }
+  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean }
   notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean }
   closeToTray: boolean
   startWithWindows: boolean
@@ -239,6 +239,9 @@ export interface BetterOption { id: string; title: string; price: number; reason
 export interface DealLinkView { link: DealLink; points: { at: number; price: number; listPrice: number | null }[]; current: number | null; listPrice: number | null; verdict: DealVerdict }
 export interface DealView { item: DealItem; links: DealLinkView[]; best: DealLinkView | null; lowestEver: { price: number; at: number; store: string } | null; better: BetterOption[] }
 export interface DealsData { items: DealView[]; event: string | null; demo: boolean }
+export interface Bout { red: string; blue: string; note: string | null; winner: string | null; method: string | null }
+export interface FightEvent { id: string; org: string; name: string; start: number; venue: string | null; state: 'pre' | 'in' | 'post'; bouts: Bout[] }
+export interface FightsData { events: FightEvent[]; news: StoryCard[]; results: StoryCard[]; errors: string[]; illustrative: boolean }
 export type AiStatus = ModelStatus & { enabled: boolean }
 export type { Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
 
@@ -274,6 +277,7 @@ interface Bw {
   tabs(): Promise<TabData>
   today(): Promise<CatchUp>
   region(w: 'us' | 'world'): Promise<StoryCard[]>
+  fights(force?: boolean): Promise<FightsData>
   local(): Promise<{ place: Place; stories: StoryCard[] }[]>
   latest(): Promise<WireItem[]>
   radar(): Promise<RadarHit[]>
