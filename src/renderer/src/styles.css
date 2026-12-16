@@ -1314,3 +1314,7 @@ input[type='number'] { width: 80px; }
 .bouts li { padding: 4px 0; border-top: 1px solid var(--line); }
 .bouts li:first-child { border-top: 0; }
 .bouts .bout-note { display: block; text-align: center !important; }
+.bouts-more { margin-top: 8px; font-size: 12.5px; }
+.sport-sec { display: flex; align-items: center; gap: 8px; margin-top: 26px; }
+.all-sports section { margin-top: 6px; }
+.score-status { flex-wrap: wrap; gap: 6px 10px; }

@@ -89,7 +89,7 @@ export function Center({ id, go, version }: { id: CenterId; go: Go; version: num
   )
 }
 
-export function Scores({ only, startTab = 'scores', show, followOnly }: { only?: string; startTab?: 'scores' | 'standings'; /** Only games not yet started, or only live and finished ones. */ show?: 'upcoming' | 'results'; followOnly?: boolean } = {}) {
+export function Scores({ only, leagues, startTab = 'scores', show, followOnly, standingsOnly }: { only?: string; /** Several leagues, with a league switcher. */ leagues?: string[]; /** Standings without the scores/standings switch. */ standingsOnly?: boolean; startTab?: 'scores' | 'standings'; /** Only games not yet started, or only live and finished ones. */ show?: 'upcoming' | 'results'; followOnly?: boolean } = {}) {
   const [boards, setBoards] = useState<ScoreBoard[] | null>(null)
   const [league, setLeague] = useState<string | null>(only ?? null)
   const [tab, setTab] = useState<'scores' | 'standings'>(startTab)
@@ -97,7 +97,7 @@ export function Scores({ only, startTab = 'scores', show, followOnly }: { only?:
   const [sErr, setSErr] = useState<string | null>(null)
   const [favorites, setFavorites] = useState<string[]>([])
   useEffect(() => void bw().settings().then((x) => setFavorites(x.sports.teams)), [])
-  const load = (force = false) => void bw().scores(force, only ? [only] : undefined, only ? show : undefined).then((b) => {
+  const load = (force = false) => void bw().scores(force, only ? [only] : leagues, show).then((b) => {
     setBoards(b)
     setLeague((l) => l ?? b.find((x) => x.games.length)?.league ?? b[0]?.league ?? null)
   })
@@ -119,7 +119,7 @@ export function Scores({ only, startTab = 'scores', show, followOnly }: { only?:
           {(boards ?? []).map((b) => <button key={b.league} className={b.league === league ? 'on' : ''} onClick={() => setLeague(b.league)}>{b.name}</button>)}
         </div>}
         <span className="grow" />
-        {!show && <div className="segmented">
+        {!show && !standingsOnly && <div className="segmented">
           <button className={tab === 'scores' ? 'on' : ''} onClick={() => setTab('scores')}>Scores & schedule</button>
           <button className={tab === 'standings' ? 'on' : ''} onClick={() => setTab('standings')}>Standings</button>
         </div>}
@@ -147,7 +147,7 @@ export function Scores({ only, startTab = 'scores', show, followOnly }: { only?:
           ))}
         </div>
       )}
-      <p className="meta-text">Scores come from ESPN's public data feed, which is unofficial and can change without notice. Pick leagues and favorite teams in Settings.</p>
+      <p className="meta-text">Scores come from ESPN's public data feed, which is unofficial and can change without notice.{only || leagues ? '' : ' Pick leagues and favorite teams in Settings.'}</p>
     </section>
   )
 }
