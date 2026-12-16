@@ -1308,3 +1308,4 @@ input[type='number'] { width: 80px; }
 .event-card.next { border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); }
 .sport-title .sport-logo { width: 40px; height: 40px; object-fit: contain; }
 .sport-plate .sport-logo { width: 64px; height: 64px; object-fit: contain; }
+.fight-grid + .tab-note { margin-top: 10px; }

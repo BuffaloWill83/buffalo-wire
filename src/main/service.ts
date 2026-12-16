@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, type Progress, type Source, type Story } from 'truehorn'
 import type { Db, DealItem, DealLink, Followed, Place, Project, Rumor, SearchHit, Settings } from './db'
 import { CENTERS, type CenterId } from './centers'
 
@@ -889,6 +889,29 @@ export class Service {
   /** Sports ESPN has no feed for: their logo comes from Wikipedia/Wikidata. */
   private static WIKI_ORG: Record<string, string> = { wwe: 'WWE', slap: 'Power Slap', boxing: 'World Boxing Council' }
 
+  private wweCache: { at: number; events: WweEvent[] } | null = null
+  /** Upcoming WWE events from wwe.com/events (cached 3 hours). */
+  async wweEvents(force = false): Promise<{ events: WweEvent[]; error: string | null; illustrative: boolean }> {
+    if (this.demoItems) {
+      const D = 86_400_000, d = (n: number) => { const x = new Date(Date.now() + n * D); x.setHours(0, 0, 0, 0); return x }
+      const fmt = (x: Date) => x.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '')
+      return { illustrative: true, error: null, events: [
+        { id: 's1', name: 'Sample SmackDown', url: 'https://www.wwe.com/events', date: fmt(d(3)), time: '7:30 PM', city: 'Sample City, IN', venue: 'Sample Arena', day: d(3).getTime(), tv: ['USA Network'] },
+        { id: 's2', name: 'Sample Holiday Live Tour', url: 'https://www.wwe.com/events', date: fmt(d(5)), time: '7:30 PM', city: 'Sample Town, IL', venue: 'Sample Center', day: d(5).getTime(), tv: [] },
+        { id: 's3', name: 'Sample Monday Night RAW', url: 'https://www.wwe.com/events', date: fmt(d(6)), time: '7:00 PM', city: 'Sample City, OH', venue: 'Sample Fieldhouse', day: d(6).getTime(), tv: ['Netflix'] }
+      ] }
+    }
+    const c = this.wweCache
+    if (c && !force && Date.now() - c.at < 3 * 3_600_000) return { events: c.events, error: null, illustrative: false }
+    try {
+      const events = await fetchWweEvents(USER_AGENT)
+      this.wweCache = { at: Date.now(), events }
+      return { events, error: null, illustrative: false }
+    } catch (e) {
+      return { events: c?.events ?? [], error: e instanceof Error ? e.message : String(e), illustrative: false }
+    }
+  }
+
   /** Real league logos for the sport picker, by sport id. */
   async sportLogos(): Promise<Record<string, LeagueLogo>> {
     if (this.demoItems) return {}
@@ -902,7 +925,7 @@ export class Service {
         if (logo) out[id] = JSON.parse(logo) as LeagueLogo
       }),
       ...Object.entries(Service.WIKI_ORG).map(async ([id, title]) => {
-        const url = await this.cachedArt('org:' + id, () => wikiLogo(title))
+        const url = await this.cachedArt('org2:' + id, async () => (await wikiLogo(title).catch(() => null)) ?? (BRAND_DOMAINS[id] ? siteIcon(BRAND_DOMAINS[id], 128) : null))
         if (url) out[id] = { logo: url, dark: null }
       })
     ])
@@ -914,8 +937,11 @@ export class Service {
     if (this.demoItems || !name.trim()) return null
     const n = name.trim()
     if (kind === 'channel') {
-      const title = CHANNEL_TITLES[n] ?? CHANNEL_TITLES[n.replace(/\s+(PPV|Pay-Per-View)$/i, '')]
-      return title ? this.cachedArt('channel:' + title, () => wikiLogo(title)) : null
+      const base = n.replace(/\s+(PPV|Pay-Per-View)$/i, '')
+      const title = CHANNEL_TITLES[n] ?? CHANNEL_TITLES[base]
+      const domain = BRAND_DOMAINS[n] ?? BRAND_DOMAINS[base]
+      if (!title && !domain) return null
+      return this.cachedArt('channel2:' + n, async () => (title ? await wikiLogo(title).catch(() => null) : null) ?? (domain ? siteIcon(domain) : null))
     }
     if (kind === 'team') {
       const path = Service.ESPN_PATH[sport]

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ago, bw, errMsg, type Settings, type FightEvent, type FightsData, type RaceEvent, type StoryCard } from '../api'
+import { ago, bw, errMsg, type Settings, type FightEvent, type FightsData, type RaceEvent, type StoryCard, type WweEvent } from '../api'
 import type { Go } from '../nav'
 import { Empty, Skeleton } from '../components/Bits'
 import { Icon } from '../components/Icon'
@@ -205,9 +205,10 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
     const previews = news.filter((s) => PREVIEW.test(s.title)).slice(0, 15)
     return (
       <>
+        {sport.id === 'wwe' && <WweEvents />}
         {up.length > 0 && <div className="fight-grid">{up.map((e) => <Card key={e.id} e={e} showWinners={false} />)}</div>}
         {previews.length > 0 && <><h2 className="wx-h">Upcoming events in the news</h2><div className="grid-3 fill">{previews.map((s) => <Tile key={s.id} s={s} onOpen={open} plate={plate(s, logos)} />)}</div></>}
-        {!up.length && !previews.length && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
+        {!up.length && !previews.length && sport.id !== 'wwe' && <p className="muted small-text">No upcoming {sport.label} events found yet.{sport.org ? '' : ' There is no free schedule feed for this one, so upcoming events come from the news.'}</p>}
       </>
     )
   }
@@ -226,6 +227,33 @@ function Fights({ sport, mode, open, news, logos }: { sport: Sport; mode: 'upcom
       {past.length > 0 && <div className="fight-grid">{past.map((e) => <Card key={e.id} e={e} showWinners />)}</div>}
       {res.length > 0 && <ul className="fight-news">{res.map((s) => <li key={s.id}><button className="link-btn" onClick={() => open(s)}>{s.title}</button> <span className="meta-text">{s.sourceNames[0]} · {ago(s.lastUpdated)}</span></li>)}</ul>}
       {!past.length && !res.length && <p className="muted small-text">No {sport.label} results yet.</p>}
+    </>
+  )
+}
+
+/** Upcoming WWE shows from wwe.com: Raw, SmackDown, NXT, premium live events and live tours. */
+function WweEvents() {
+  const [d, setD] = useState<{ events: WweEvent[]; error: string | null; illustrative: boolean } | null>(null)
+  useEffect(() => void bw().wweEvents().then(setD, (e) => setD({ events: [], error: errMsg(e), illustrative: false })), [])
+  if (!d) return <Skeleton lines={3} />
+  return (
+    <>
+      {d.illustrative && <div className="demo-banner"><Icon name="alert" size={14} /> Illustrative: made-up shows for demo mode. Real events load from wwe.com when online.</div>}
+      {d.error && <p className="meta-text error">Couldn't read wwe.com/events: {d.error}</p>}
+      {!d.error && !d.events.length && <p className="muted small-text">wwe.com lists no upcoming events right now.</p>}
+      {d.events.length > 0 && <div className="fight-grid">{d.events.slice(0, 24).map((e, i) => (
+        <div key={e.id} className={'fight-card event-card' + (i === 0 ? ' next' : '')}>
+          <div className="fight-org">WWE{e.tv.length ? '' : ' · live event'}</div>
+          <div className="fight-name">{e.name}</div>
+          <div className="event-facts">
+            <span><Icon name="clock" size={13} /> {e.date}{e.time ? `, ${e.time} local time` : ''}</span>
+            {(e.venue || e.city) && <span><Icon name="pin" size={13} /> {[e.venue, e.city].filter(Boolean).join(', ')}</span>}
+          </div>
+          {e.tv.length ? <TvList names={e.tv} /> : <span className="meta-text">Not televised</span>}
+          <div><button className="link-btn" onClick={() => void bw().openExternal(e.url)}>Event page and tickets <Icon name="external" size={12} /></button></div>
+        </div>
+      ))}</div>}
+      <p className="meta-text tab-note">From wwe.com/events. TV is where WWE says each show airs in the U.S.</p>
     </>
   )
 }

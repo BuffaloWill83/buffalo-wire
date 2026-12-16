@@ -122,3 +122,17 @@ export function oddsOf(comp: J | undefined): string | null {
   const parts = [typeof o.details === 'string' ? o.details : null, o.overUnder != null ? `O/U ${o.overUnder}` : null].filter(Boolean)
   return parts.length ? parts.join(' · ') : null
 }
+
+/** Official sites, for the site's own icon when Wikipedia has no free logo. */
+export const BRAND_DOMAINS: Record<string, string> = {
+  ESPN: 'espn.com', ESPN2: 'espn.com', ESPNU: 'espn.com', 'ESPN+': 'plus.espn.com', ESPNEWS: 'espn.com', 'SEC Network': 'secsports.com', SECN: 'secsports.com', 'ACC Network': 'theacc.com', ACCN: 'theacc.com',
+  ABC: 'abc.com', CBS: 'cbs.com', NBC: 'nbc.com', FOX: 'fox.com', FS1: 'foxsports.com', FS2: 'foxsports.com', 'Big Ten Network': 'btn.com', BTN: 'btn.com', TNT: 'tntdrama.com', TBS: 'tbs.com', truTV: 'trutv.com',
+  'Prime Video': 'primevideo.com', Peacock: 'peacocktv.com', Netflix: 'netflix.com', 'NFL Network': 'nfl.com', 'NFL+': 'nfl.com', 'NBA TV': 'nba.com', 'NHL Network': 'nhl.com', 'MLB Network': 'mlb.com', 'MLB.TV': 'mlb.com',
+  'Apple TV': 'tv.apple.com', 'Apple TV+': 'tv.apple.com', 'MLS Season Pass': 'mlssoccer.com', 'USA Net': 'usanetwork.com', USA: 'usanetwork.com', 'USA Network': 'usanetwork.com', CW: 'cwtv.com', 'The CW': 'cwtv.com',
+  Max: 'max.com', 'HBO Max': 'hbomax.com', 'CBS Sports Network': 'cbssports.com', CBSSN: 'cbssports.com', 'Paramount+': 'paramountplus.com', ION: 'iontelevision.com', 'Fox One': 'fox.com', DAZN: 'dazn.com',
+  'UFC Fight Pass': 'ufcfightpass.com', 'Fight Pass': 'ufcfightpass.com', 'F1 TV': 'formula1.com', 'NBA League Pass': 'nba.com',
+  wwe: 'wwe.com', slap: 'powerslap.com', boxing: 'wbcboxing.com', ufc: 'ufc.com', nascar: 'nascar.com', f1: 'formula1.com', indycar: 'indycar.com'
+}
+
+/** The official site's own icon (via Google's public favicon service). */
+export const siteIcon = (domain: string, size = 64) => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=${size}`

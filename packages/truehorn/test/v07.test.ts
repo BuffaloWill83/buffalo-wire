@@ -90,3 +90,29 @@ describe('people photos', () => {
     expect(athletePhoto({ id: '4350812', athlete: { displayName: 'A B' } }, 'mma')).toBe('https://a.espncdn.com/i/headshots/mma/players/full/4350812.png')
   })
 })
+
+import { parseWweEvents, wweTv } from '../src/wwe'
+describe('wwe.com events', () => {
+  const now = new Date(2026, 11, 15, 22, 0).getTime()
+  const html = `
+  <div class="trending"><a href="/event/worlds-collide-doomsday"><span>Worlds Collide: Doomsday</span><span>Tue Dec 15</span><span>Orlando, FL</span></a></div>
+  <table><tr><th>Event</th><th>Date</th></tr>
+  <tr><td><a href="/event/friday-night-smackdown-93">Friday Night SmackDown</a></td><td>Fri Dec 18</td><td>Hartford, CT</td><td>7:30 PM</td><td>PeoplesBank Arena</td><td><a href="https://ticketmaster.com/x">Tickets</a></td></tr>
+  <tr><td><a href="/event/guerra-de-titanes"></a></td><td>Sat Dec 19</td><td>Guadalajara, JAL</td><td>7:00 PM</td><td>Arena Guadalajara</td></tr>
+  <tr><td><a href="/event/holiday-live-tour-9">Holiday Live Tour</a></td><td>Thu Dec 17</td><td>Trenton, NJ</td><td>7:30 PM</td><td>CURE Insurance Arena</td></tr>
+  <tr><td><a href="/event/royal-rumble-2027">Royal Rumble</a></td><td>Sat Jan 30</td><td>Atlanta, GA</td><td>6:00 PM</td><td>State Farm Arena</td></tr>
+  </table>`
+  it('reads name, date, time, city, venue and TV, sorted by date', () => {
+    const ev = parseWweEvents(html, now)
+    expect(ev.map((e) => e.id)).toEqual(['worlds-collide-doomsday', 'holiday-live-tour-9', 'friday-night-smackdown-93', 'guerra-de-titanes', 'royal-rumble-2027'])
+    const sd = ev.find((e) => e.id === 'friday-night-smackdown-93')!
+    expect(sd).toMatchObject({ name: 'Friday Night SmackDown', date: 'Fri Dec 18', time: '7:30 PM', city: 'Hartford, CT', venue: 'PeoplesBank Arena', tv: ['USA Network'], url: 'https://www.wwe.com/event/friday-night-smackdown-93' })
+    expect(ev.find((e) => e.id === 'guerra-de-titanes')!.name).toBe('Guerra De Titanes')
+    expect(ev.find((e) => e.id === 'royal-rumble-2027')!.day).toBe(new Date(2027, 0, 30).getTime())
+    expect(ev[0]).toMatchObject({ name: 'Worlds Collide: Doomsday', city: 'Orlando, FL', tv: ['The CW'] })
+  })
+  it('knows WWE TV homes', () => {
+    expect(wweTv('Monday Night RAW')).toEqual(['Netflix'])
+    expect(wweTv('Holiday Live Tour')).toEqual([])
+  })
+})

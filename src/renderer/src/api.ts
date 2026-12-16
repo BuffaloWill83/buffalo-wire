@@ -242,6 +242,7 @@ export interface DealsData { items: DealView[]; event: string | null; demo: bool
 export interface Bout { red: string; blue: string; redPhoto?: string | null; bluePhoto?: string | null; note: string | null; winner: string | null; method: string | null }
 export interface FightEvent { id: string; org: string; name: string; start: number; venue: string | null; state: 'pre' | 'in' | 'post'; bouts: Bout[]; tv?: string[] }
 export interface FightsData { events: FightEvent[]; news: StoryCard[]; results: StoryCard[]; errors: string[]; illustrative: boolean }
+export interface WweEvent { id: string; name: string; url: string; date: string | null; time: string | null; city: string | null; venue: string | null; day: number; tv: string[] }
 export interface RaceEvent { id: string; series: string; name: string; start: number; track: string | null; state: 'pre' | 'in' | 'post'; results: { pos: number; name: string; car: string | null; photo?: string | null }[]; tv?: string[] }
 export type AiStatus = ModelStatus & { enabled: boolean }
 export type { Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
@@ -297,6 +298,7 @@ interface Bw {
   opportunities(): Promise<Opportunity[]>
   center(id: CenterId): Promise<CenterData>
   scores(force?: boolean, only?: string[], window?: 'upcoming' | 'results'): Promise<ScoreBoard[]>
+  wweEvents(force?: boolean): Promise<{ events: WweEvent[]; error: string | null; illustrative: boolean }>
   sportLogos(): Promise<Record<string, { logo: string | null; dark: string | null }>>
   art(kind: 'person' | 'team' | 'channel', name: string, sport?: string): Promise<string | null>
   races(id: string, force?: boolean): Promise<{ events: RaceEvent[]; error: string | null; illustrative: boolean }>
