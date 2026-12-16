@@ -23,6 +23,8 @@ export function isFightSpoiler(text: string, category = ''): boolean {
 export interface Bout {
   red: string
   blue: string
+  redPhoto?: string | null
+  bluePhoto?: string | null
   /** Weight class or title note, when the feed gives one. */
   note: string | null
   /** Set only after the bout; the UI hides it unless Results is open. */
@@ -54,6 +56,14 @@ export const FIGHT_ORGS: FightOrg[] = [
 
 type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** A competitor's ESPN headshot: the feed's own link, else ESPN's usual headshot path by athlete id. The UI falls back to initials when it fails to load. */
+export function athletePhoto(c: J | undefined, sport: string): string | null {
+  const href = c?.athlete?.headshot?.href ?? c?.athlete?.headshot
+  if (typeof href === 'string' && /^https:\/\//.test(href)) return href
+  const id = c?.athlete?.id
+  return id != null && /^\d+$/.test(String(id)) ? `https://a.espncdn.com/i/headshots/${sport}/players/full/${id}.png` : null
+}
+
 const fighter = (c: J | undefined): string => String(c?.athlete?.displayName ?? c?.athlete?.shortName ?? c?.team?.displayName ?? 'TBA')
 
 /** Parse an ESPN MMA scoreboard. Defensive: anything unexpected becomes an empty list, never a guess. */
@@ -72,6 +82,8 @@ export function parseFightCard(json: unknown, org: string): FightEvent[] {
         return {
           red: fighter(cs[0]),
           blue: fighter(cs[1]),
+          redPhoto: athletePhoto(cs[0], 'mma'),
+          bluePhoto: athletePhoto(cs[1], 'mma'),
           note: typeof c.type?.abbreviation === 'string' ? c.type.abbreviation : typeof c.note === 'string' ? c.note : null,
           winner: done && w ? fighter(w) : null,
           method: done ? (c.status?.result?.displayName ?? c.status?.type?.detail ?? null) : null

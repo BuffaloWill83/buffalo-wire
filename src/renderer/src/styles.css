@@ -1260,3 +1260,28 @@ input[type='number'] { width: 80px; }
 .chip-x { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0 0 4px; display: inline-flex; }
 .race-results li.followed { color: var(--amber); font-weight: 650; }
 .race-results .car-no { margin-left: 8px; }
+/* Sports: one-line picker, logos, headshots */
+.sport-picker.one-line { flex-direction: row; align-items: center; flex-wrap: nowrap; overflow-x: auto; gap: 0; padding-bottom: 4px; scrollbar-width: thin; }
+.sport-picker.one-line .sport-group { flex-wrap: nowrap; }
+.sport-sep { width: 1px; height: 22px; background: var(--line-strong); margin: 0 10px; flex: none; }
+.sport-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
+.sport-logo { width: 16px; height: 16px; object-fit: contain; }
+.face { display: inline-grid; place-items: center; flex: none; border-radius: 50%; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); font-weight: 700; letter-spacing: 0.02em; }
+.face img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.face.on { border-color: var(--amber); color: var(--amber); }
+.race-results li { display: flex; align-items: center; gap: 8px; }
+.race-results .car-no { margin-left: 0; }
+.bout-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.bout-row .fighter { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.bout-row .fighter.right { justify-content: flex-end; text-align: right; }
+.bout-note { text-align: center; margin-top: 2px; }
+.bouts li:first-child .fighter { font-weight: 650; font-size: 14.5px; }
+.follow-chip { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; }
+.sport-picker.one-line .sport-chip { gap: 5px; padding: 0 10px; }
+.fight-grid + .wx-h { margin-top: 22px; }
+.bouts .bout-note { text-align: left; padding-left: 0; }
+.sport-picker.one-line { scrollbar-width: none; gap: 0; }
+.sport-picker.one-line::-webkit-scrollbar { display: none; }
+.sport-picker.one-line .sport-group { gap: 4px; }
+.sport-picker.one-line .sport-chip { padding: 0 9px; font-size: 12px; }
+.sport-picker.one-line .sport-sep { margin: 0 7px; }

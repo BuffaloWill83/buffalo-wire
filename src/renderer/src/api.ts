@@ -239,10 +239,10 @@ export interface BetterOption { id: string; title: string; price: number; reason
 export interface DealLinkView { link: DealLink; points: { at: number; price: number; listPrice: number | null }[]; current: number | null; listPrice: number | null; verdict: DealVerdict }
 export interface DealView { item: DealItem; links: DealLinkView[]; best: DealLinkView | null; lowestEver: { price: number; at: number; store: string } | null; better: BetterOption[] }
 export interface DealsData { items: DealView[]; event: string | null; demo: boolean }
-export interface Bout { red: string; blue: string; note: string | null; winner: string | null; method: string | null }
+export interface Bout { red: string; blue: string; redPhoto?: string | null; bluePhoto?: string | null; note: string | null; winner: string | null; method: string | null }
 export interface FightEvent { id: string; org: string; name: string; start: number; venue: string | null; state: 'pre' | 'in' | 'post'; bouts: Bout[] }
 export interface FightsData { events: FightEvent[]; news: StoryCard[]; results: StoryCard[]; errors: string[]; illustrative: boolean }
-export interface RaceEvent { id: string; series: string; name: string; start: number; track: string | null; state: 'pre' | 'in' | 'post'; results: { pos: number; name: string; car: string | null }[] }
+export interface RaceEvent { id: string; series: string; name: string; start: number; track: string | null; state: 'pre' | 'in' | 'post'; results: { pos: number; name: string; car: string | null; photo?: string | null }[] }
 export type AiStatus = ModelStatus & { enabled: boolean }
 export type { Progress, Story, Interest, EmergingTopic, Game, StandingGroup, RumorStatus, OpportunityKind }
 

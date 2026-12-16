@@ -1,5 +1,6 @@
 // Motor racing schedules and finishing orders from ESPN's public JSON (unofficial, no key).
 
+import { athletePhoto } from './fights'
 export interface RaceSeries {
   id: string
   name: string
@@ -16,6 +17,7 @@ export interface RaceFinisher {
   pos: number
   name: string
   car: string | null
+  photo?: string | null
 }
 
 export interface RaceEvent {
@@ -45,7 +47,7 @@ export function parseRaceBoard(json: unknown, series: string): RaceEvent[] {
       state === 'pre'
         ? []
         : cs
-            .map((c, i) => ({ pos: Number(c.order ?? c.position ?? i + 1), name: String(c.athlete?.displayName ?? c.athlete?.shortName ?? c.team?.displayName ?? '?'), car: c.vehicle?.number ? String(c.vehicle.number) : null }))
+            .map((c, i) => ({ pos: Number(c.order ?? c.position ?? i + 1), name: String(c.athlete?.displayName ?? c.athlete?.shortName ?? c.team?.displayName ?? '?'), car: c.vehicle?.number ? String(c.vehicle.number) : null, photo: athletePhoto(c, 'rpm') }))
             .sort((a, b) => a.pos - b.pos)
             .slice(0, 10)
     return {

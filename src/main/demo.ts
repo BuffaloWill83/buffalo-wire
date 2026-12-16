@@ -81,6 +81,24 @@ Quarterback Dana Wells threw for 284 yards and 2 touchdowns, and the defense for
   { sourceId: 'espn', url: 'https://demo.test/espn/owls-injury', title: 'Owls place starting center on injured reserve', publishedAt: h(16), categories: [],
     description: `The Lakeport Owls placed starting center Marcus Hale on injured reserve on Monday with an ankle injury, the team said.
 Hale will miss at least four games.` },
+  { sourceId: 'espn', url: 'https://demo.test/espn/nascar-charter', title: 'NASCAR team adds second Cup Series charter for next season', publishedAt: h(6), categories: [],
+    description: `A NASCAR Cup Series team said on Tuesday it bought a second charter and will run two full-time cars next season.
+Its new driver will be named after the holidays.` },
+  { sourceId: 'espn', url: 'https://demo.test/espn/f1-calendar', title: 'Formula 1 confirms 24-race calendar with new night Grand Prix', publishedAt: h(9), categories: [],
+    description: `Formula 1 confirmed a 24-race calendar for next season, adding a night race and moving two Grand Prix weekends.
+Teams begin testing in late February.` },
+  { sourceId: 'espn', url: 'https://demo.test/espn/ufc-card', title: 'UFC Fight Night card set: Rivera vs. Okafor headlines Saturday', publishedAt: h(4), categories: [],
+    description: `Marco Rivera and Daniel Okafor will headline Saturday's UFC Fight Night in a middleweight bout.
+Weigh-ins are Friday morning.` },
+  { sourceId: 'espn', url: 'https://demo.test/espn/wwe-raw', title: 'WWE announces Raw lineup ahead of Royal Rumble build', publishedAt: h(7), categories: [],
+    description: `WWE announced three matches for next Monday's Raw as the build toward the Royal Rumble begins.
+Tickets for the event go on sale Friday.` },
+  { sourceId: 'espn', url: 'https://demo.test/espn/power-slap', title: 'Power Slap returns in January with heavyweight title on the line', publishedAt: h(11), categories: [],
+    description: `Power Slap will hold its first event of the year in January, headlined by a heavyweight title match.
+The card will stream live.` },
+  { sourceId: 'espn', url: 'https://demo.test/espn/pacers-guard', title: 'Riverton Comets guard cleared to return for NBA road trip', publishedAt: h(3), categories: [],
+    description: `The Riverton Comets said their starting guard is cleared to play and will join the team for a four-game road trip.
+He missed three weeks with a hamstring strain.` },
   // Rumor Watch examples (fictional companies)
   { sourceId: 'verge', url: 'https://demo.test/verge/arcwell-handheld', title: "Arcwell's next handheld reportedly delayed to 2028", publishedAt: h(26), categories: [],
     description: `Arcwell has pushed its next handheld console to 2028, according to people familiar with the company's plans.
