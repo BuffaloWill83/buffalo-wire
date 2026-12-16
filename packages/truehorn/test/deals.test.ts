@@ -100,3 +100,11 @@ describe('newsRegion', () => {
     expect(newsRegion('Storm hits Texas coast', 'World')).toBe('us')
   })
 })
+
+import { contextLines } from '../src/context'
+describe('Why it matters skips reporter bios', () => {
+  it('drops an award-winning correspondent line', () => {
+    const a = { id: 'a', sourceId: 's', url: 'u', title: 't', text: 'Jonah Kaplan is an award-winning correspondent who has built a strong reputation for balanced reporting affecting the communities.', publishedAt: 0, fetchedAt: 0, opinion: { isOpinion: false, score: 0, reasons: [] } } as never
+    expect(contextLines([a], []).whyItMatters).toBeUndefined()
+  })
+})

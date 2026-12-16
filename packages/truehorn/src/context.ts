@@ -7,6 +7,8 @@ import { splitSentences } from './text'
 
 const WHY = /\b(will|means|meaning|affects?|affected|impact(s|ed)?|expected to|residents|customers|drivers|families|students|patients|workers|taxpayers|costs?|prices?|jobs|safety|deadline|starting|begins?|closed|closure|closing|required|must|ban(s|ned)?|recall(s|ed)?|funding|layoffs?)\b/i
 const BIG = /\b(since|last (year|month|week|summer|spring|fall|winter)|first time|for the (first|second|third)|years? ago|record|history|previously|earlier this (year|month)|has been|have been|ongoing|latest in|amid|comes after|follows)\b/i
+/** Reporter bios, station promos and other lines that are about the outlet, not the story. */
+const OFF_TOPIC = /\b(award-winning|correspondent|anchor|reporter|journalist|joined (the station|us|our team)|is a (writer|producer|contributor)|has (built|earned) a reputation|our (newsroom|team|coverage)|download our|watch live|stream(ing)? now|contact (us|him|her)|email (him|her|us)|follow (him|her) on|tips? line)\b/i
 const SPECULATIVE = /\b(could|might|may|possibly|reportedly|rumou?r)\b/i
 
 export interface ContextLines {
@@ -23,7 +25,7 @@ export function contextLines(articles: Article[], summary: string[]): ContextLin
     for (const s of splitSentences(a.text).slice(0, 10)) {
       const t = s.trim()
       if (t.length < 60 || t.length > 260 || used.has(t) || seen.has(t)) continue
-      if (/^["“'‘]|\?$|^(click|sign up|subscribe|read more|advertisement)/i.test(t)) continue
+      if (/^["“'‘]|\?$|^(click|sign up|subscribe|read more|advertisement)/i.test(t) || OFF_TOPIC.test(t)) continue
       seen.add(t)
       pool.push(t)
     }
