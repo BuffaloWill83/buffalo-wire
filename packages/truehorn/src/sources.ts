@@ -5,7 +5,7 @@
 import type { Source } from './types'
 
 /** Bump when DEFAULT_SOURCES gains entries so existing installs pick them up. */
-export const SOURCES_VERSION = 4
+export const SOURCES_VERSION = 5
 
 export const DEFAULT_SOURCES: Source[] = [
   { id: 'ap', name: 'AP News', feedUrl: 'https://apnews.com/index.rss', owner: 'Associated Press', category: 'World' },
@@ -37,6 +37,8 @@ export const DEFAULT_SOURCES: Source[] = [
   { id: 'sciencedaily', name: 'ScienceDaily', feedUrl: 'https://www.sciencedaily.com/rss/all.xml', owner: 'ScienceDaily', category: 'Science' },
   { id: 'spacecom', name: 'Space.com', feedUrl: 'https://www.space.com/feeds/all', owner: 'Future plc', category: 'Space' },
   { id: 'espn', name: 'ESPN', feedUrl: 'https://www.espn.com/espn/rss/news', owner: 'Disney', category: 'Sports' },
+  { id: 'cbssports', name: 'CBS Sports', feedUrl: 'https://www.cbssports.com/rss/headlines/', owner: 'Paramount', category: 'Sports' },
+  { id: 'yahoosports', name: 'Yahoo Sports', feedUrl: 'https://sports.yahoo.com/rss/', owner: 'Yahoo', category: 'Sports' },
   // Fight sports: UFC/MMA, boxing and pro wrestling. Results are hidden by the spoiler filter until you open Results.
   { id: 'mmafighting', name: 'MMA Fighting', feedUrl: 'https://www.mmafighting.com/rss/current', owner: 'Vox Media', category: 'Fight Sports' },
   { id: 'mmajunkie', name: 'MMA Junkie', feedUrl: 'https://mmajunkie.usatoday.com/feed', owner: 'Gannett', category: 'Fight Sports' },

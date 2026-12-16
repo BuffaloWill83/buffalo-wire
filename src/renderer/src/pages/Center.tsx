@@ -32,8 +32,7 @@ export function Center({ id, go, version }: { id: CenterId; go: Go; version: num
         {data && <p className="masthead-sub">{data.blurb}</p>}
       </header>
 
-      {id === 'sports' && <FightSports go={go} />}
-      {id === 'sports' && <Scores />}
+      {id === 'sports' && (!data || data.total === 0) && <><FightSports go={go} /><Scores /></>}
 
       {err ? <InlineError title="This center couldn't load" detail={err} /> : !data ? (
         <><Skeleton hero lines={3} /><div className="grid-3"><Skeleton /><Skeleton /><Skeleton /></div></>
@@ -58,13 +57,20 @@ export function Center({ id, go, version }: { id: CenterId; go: Go; version: num
               </div>
             </article>
           )}
+          {data.sections.slice(0, 1).filter((sec) => sec.stories.length > 0).map((sec) => (
+            <section key={sec.title}>
+              <SectionHead title={sec.title} note={sec.hint} />
+              <div className="grid-4 fill">{sec.stories.slice(0, 8).map((s) => <Tile key={s.id} s={s} onOpen={open} />)}</div>
+            </section>
+          ))}
+          {id === 'sports' && <><FightSports go={go} /><Scores /></>}
           {data.trending.length > 0 && (
             <section>
               <SectionHead title="Rising in this center" icon="trend" />
               <div className="chips">{data.trending.map((t) => <button key={t.term} className="chip" onClick={() => go({ page: 'search', query: t.term })}>{t.term} <span className="meta-text">{t.outlets} outlets</span></button>)}</div>
             </section>
           )}
-          {data.sections.map((sec) => (
+          {data.sections.slice(1).map((sec) => (
             <section key={sec.title}>
               <SectionHead title={sec.title} note={sec.hint} />
               {sec.stories.length === 0 ? <p className="muted small-text">Nothing right now.</p> : <div className="grid-4 fill">{sec.stories.slice(0, 4).map((s) => <Tile key={s.id} s={s} onOpen={open} />)}</div>}

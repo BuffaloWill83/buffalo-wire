@@ -814,7 +814,10 @@ export class Service {
       title: def.title,
       blurb: def.blurb,
       lead,
-      sections: def.sections.map((r) => ({ title: r.title, hint: r.hint, stories: rest.filter((c) => r.test(c) && !(r.factual && unconfirmed(c))).slice(0, 6) })),
+      sections: [
+        { title: 'Latest stories', hint: 'Newest first', stories: [...rest].sort((a, b) => b.lastUpdated - a.lastUpdated).slice(0, 12) },
+        ...def.sections.map((r) => ({ title: r.title, hint: r.hint, stories: rest.filter((c) => r.test(c) && !(r.factual && unconfirmed(c))).slice(0, 6) }))
+      ],
       trending: emergingTopics(cards, articles, Date.now(), 12, 72, 8),
       radar: this.radar(cards).slice(0, 6),
       total: cards.length
