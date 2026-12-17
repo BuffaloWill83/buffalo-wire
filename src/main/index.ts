@@ -7,7 +7,7 @@ import { Service, type AppAlert } from './service'
 import { DEMO_ITEMS, withDemoPhotos } from './demo'
 import { applyPendingRestore, backupFolder, backupNow, listBackups, maybeBackup, stageRestore } from './backup'
 import { setupLocalAi } from './aiSetup'
-import { checkForUpdates, installUpdate } from './updater'
+import { checkForUpdates, installUpdate, type UpdateState } from './updater'
 import { brandAssets, registerBrandScheme, serveBrand } from './brand'
 
 let win: BrowserWindow | null = null
@@ -85,6 +85,18 @@ function quietNow(now = new Date()): boolean {
   return from <= to ? cur >= from && cur < to : cur >= from || cur < to
 }
 
+// A Windows notification once per new version (quiet hours respected), so an update isn't missed while
+// Buffalo Wire sits in the tray. Clicking it opens Settings, where Restart to install is.
+let toldVersion: string | null = null
+function reportUpdate(u: UpdateState): void {
+  send('update', u)
+  if (u.state !== 'ready' || !u.version || u.version === toldVersion || !Notification.isSupported() || quietNow()) return
+  toldVersion = u.version
+  const n = new Notification({ title: 'Buffalo Wire update ready', body: `Version ${u.version} is downloaded. Restart Buffalo Wire to install it.`, icon: existsSync(ICON) ? ICON : undefined })
+  n.on('click', () => showWindow({ page: 'settings' }))
+  n.show()
+}
+
 function notify(alerts: AppAlert[]): void {
   if (!Notification.isSupported() || !alerts.length || quietNow()) return
   // A few at most; the rest are summarized so a big refresh doesn't flood the desktop.
@@ -148,7 +160,7 @@ function startTicker(): void {
     }
     if (n % 30 === 0) notify(await service.checkDeals().catch(() => []))
     notify(await service.scoreAlerts().catch(() => []))
-    if (n % 360 === 0) checkForUpdates(s.updateUrl, (u) => send('update', u))
+    if (n % 360 === 0) checkForUpdates(s.updateUrl, reportUpdate)
     if (n % 15 === 0 && s.weather.enabled) {
       const w = await service.weather(true).catch(() => null)
       send('weather', w)
@@ -459,7 +471,7 @@ function startApp(): void {
     app.quit()
     return true
   })
-  handle('checkUpdates', () => checkForUpdates(db.getSettings().updateUrl, (u) => send('update', u)))
+  handle('checkUpdates', () => checkForUpdates(db.getSettings().updateUrl, reportUpdate))
   handle('installUpdate', () => ((quitting = true), installUpdate()))
   handle('brand', () => brandAssets())
   handle('openBrandFolder', () => {
@@ -476,7 +488,7 @@ function startApp(): void {
   schedule()
   startTicker()
   applyLoginItem(db.getSettings().startWithWindows)
-  setTimeout(() => checkForUpdates(db.getSettings().updateUrl, (u) => send('update', u)), 20_000)
+  setTimeout(() => checkForUpdates(db.getSettings().updateUrl, reportUpdate), 20_000)
   // Dev aid: BW_SCREENSHOT=file.png captures the window after startup and quits.
   if (process.env.BW_SCREENSHOT) {
     setTimeout(async () => {
