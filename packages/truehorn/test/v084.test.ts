@@ -20,6 +20,10 @@ describe('disputed facts', () => {
   it('treats a later, higher toll as an update', () => {
     expect(conflicts(art('a', 'Mine explosion in West Bengal kills 40', toll(40)), art('b', 'West Bengal mine explosion kills 62', toll(62), 20))).toHaveLength(0)
   })
+  it('does not set two dollar amounts in one story against each other', () => {
+    const t = (n: string) => `Chinese firms ordered ${n} of restricted Nvidia chips, a report on the chip orders said on Tuesday.\nThe report covers restricted chip orders by Chinese firms from 2023 to 2026.`
+    expect(conflicts(art('a', 'Chinese firms ordered restricted Nvidia chips', t('$41.7 million')), art('b', 'Chinese firms ordered restricted Nvidia chips, report says', t('$177.5 million'), 1))).toHaveLength(0)
+  })
   it('ignores read times and different plays in one game (real false alarms)', () => {
     const a = art('a', 'Bills beat Bears to win AFC East', "5 min read\nJosh Allen's 22-yard touchdown pass to DJ Moore lifted the Bills over the Bears on Sunday.\nThe Bills beat the Bears 34-28 to win the AFC East title.")
     const b = art('b', 'Bills beat Bears, win AFC East', "3 min read\nJosh Allen's 50-yard touchdown pass to DJ Moore put the Bills ahead of the Bears on Sunday.\nThe Bills beat the Bears 34-28 to win the AFC East title.")

@@ -62,10 +62,10 @@ function sameValue(a: number, aApprox: boolean, b: number, bApprox: boolean): bo
 }
 
 /**
- * Things outlets really do count differently: deaths, injuries, people, money, shares.
- * A mismatch on anything else (yards, overs, drives, seasons) is nearly always two different facts.
+ * Things outlets really do count differently: deaths, injuries, arrests, people, homes.
+ * A mismatch on anything else (yards, dollar amounts, percentages) is nearly always two different facts.
  */
-const DISPUTABLE = new Set(['death', 'injur', 'people', 'person', 'worker', 'job', 'arrest', 'victim', 'patient', 'passenger', 'student', 'child', 'children', 'soldier', 'troop', 'hostage', 'prisoner', 'home', 'building', 'civilian', 'protester', 'case', '%', '$', '£', '€'])
+const DISPUTABLE = new Set(['death', 'injur', 'people', 'person', 'worker', 'job', 'arrest', 'victim', 'patient', 'passenger', 'student', 'child', 'children', 'soldier', 'troop', 'hostage', 'prisoner', 'home', 'building', 'civilian', 'protester', 'case'])
 /** Two reports this far apart are an update, not a disagreement. */
 const DISPUTE_WINDOW_MS = 12 * 3600_000
 const OUTCOMES = ['death', 'injur', 'arrest', 'rescu', 'miss', 'evacuat', 'detain']
