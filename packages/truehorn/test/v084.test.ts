@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildStories, classifyOpinion, cleanBody, extractArticle, extractNumbers, keepGrounded, OllamaProvider, parseAnalysis, processItem, type Source, type Story } from '../src/index'
+import { buildStories, classifyOpinion, cleanBody, extractArticle, extractNumbers, fetchFeed, keepGrounded, OllamaProvider, parseAnalysis, processItem, type Source, type Story } from '../src/index'
 
 const SRC: Source[] = [
   { id: 'a', name: 'A', feedUrl: 'x', owner: 'A' },
@@ -42,6 +42,27 @@ describe('opinion filter on real misses', () => {
     expect(classifyOpinion({ url: 'https://x.com/a', title: 'Poll', text: '', categories: ['fox-news/opinion/media', 'fox-news/columns/fox-news-poll'] }).isOpinion).toBe(false)
     expect(classifyOpinion({ url: 'https://x.com/a', title: 'Poll', text: '', categories: ['Opinion'] }).isOpinion).toBe(true)
     expect(classifyOpinion({ url: 'https://x.com/a', title: 'Elijah Poe Column: To those unthanked', text: '' }).isOpinion).toBe(true)
+  })
+})
+
+describe('feeds', () => {
+  it('tries once more after a dropped connection, but not after a refusal', async () => {
+    const real = globalThis.fetch
+    const src = { id: 'x', name: 'X', feedUrl: 'https://x.test/rss', owner: 'X' }
+    let calls = 0
+    try {
+      globalThis.fetch = (async () => {
+        if (++calls === 1) throw new TypeError('fetch failed')
+        return new Response('<rss version="2.0"><channel><title>T</title><item><title>Hi</title><link>https://x.test/a</link></item></channel></rss>')
+      }) as typeof fetch
+      expect(await fetchFeed(src)).toHaveLength(1)
+      calls = 0
+      globalThis.fetch = (async () => (calls++, new Response('', { status: 403 }))) as typeof fetch
+      await expect(fetchFeed(src)).rejects.toThrow('HTTP 403')
+      expect(calls).toBe(1)
+    } finally {
+      globalThis.fetch = real
+    }
   })
 })
 

@@ -6,7 +6,8 @@ import { splitSentences } from '../text'
 
 export const DEFAULT_MODELS = ['qwen3:4b', 'phi4-mini']
 
-const NUM_CTX = 8192
+/** Room for the longest prompt built here (about 3,000 tokens) plus the answer. Twice this spills onto the processor on a 6 GB card and runs several times slower. */
+const NUM_CTX = 4096
 /** Keep the model loaded between stories; loading it is the slow part. */
 const KEEP_ALIVE = '30m'
 const LOAD_TIMEOUT_MS = 6 * 60_000
@@ -164,7 +165,7 @@ possible_outcomes: 1-2 sentences on what is still ahead: dates, decisions or ris
     })
     const part = (v: unknown) => {
       const t = splitSentences(keepGrounded(typeof v === 'string' ? v : '', source))
-        .filter((s) => !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b/i.test(s))
+        .filter((s) => !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b|\b(this|the) field\b|\b(does|do|did) not specify\b/i.test(s))
         .join(' ')
       return t || 'Not enough information.'
     }

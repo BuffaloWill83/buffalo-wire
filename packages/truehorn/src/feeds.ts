@@ -80,7 +80,13 @@ export async function parseFeed(xml: string, source: Source): Promise<FeedItem[]
 
 export async function fetchFeed(source: Source): Promise<FeedItem[]> {
   if (/(^|\.)reddit\.com$/i.test(hostOf(source.feedUrl))) throw new Error(REDDIT_CLOSED)
-  return parseFeed(await fetchText(source.feedUrl), source)
+  const xml = await fetchText(source.feedUrl).catch(async (e: Error) => {
+    // A dropped connection (not a refusal from the site) usually works a moment later.
+    if (/^HTTP \d/.test(e.message)) throw e
+    await new Promise((r) => setTimeout(r, 1500))
+    return fetchText(source.feedUrl)
+  })
+  return parseFeed(xml, source)
 }
 
 const hostOf = (u: string) => {
