@@ -2,7 +2,7 @@
 // Articles are full-text indexed with FTS5; search ranks with BM25.
 
 import { DatabaseSync } from 'node:sqlite'
-import { CATEGORIES, DEFAULT_SOURCES, SOURCES_VERSION, SOURCE_FIXES, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
+import { CATEGORIES, DEFAULT_SOURCES, SOURCES_VERSION, SOURCE_FIXES, REDDIT_CLOSED, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
 
 export interface Project {
   id: string
@@ -71,7 +71,7 @@ export interface Place {
 export const HOME_PLACE: Place = {
   id: 'terre-haute', name: 'Terre Haute, IN', lat: 39.4667, lon: -87.4139, country: 'United States',
   keywords: ['Terre Haute', 'Vigo County', 'Wabash Valley', 'West Terre Haute', 'Indiana State University', 'Rose-Hulman', 'Brazil, Indiana', 'Clay County', 'Sullivan County', 'Parke County'],
-  sources: ['tribstar', 'wthi', 'mywabashvalley', 'gnews-terre-haute', 'r-terrehaute']
+  sources: ['tribstar', 'wthi', 'mywabashvalley', 'gnews-terre-haute']
 }
 
 export interface CategoryPref {
@@ -299,6 +299,8 @@ export class Db implements TruehornStore {
     this.setMeta('sourcesVersion', String(SOURCES_VERSION))
     const fix = this.db.prepare('UPDATE sources SET feed_url = ?, fail_count = 0, last_error = NULL WHERE id = ? AND feed_url = ?')
     for (const f of SOURCE_FIXES) fix.run(f.to, f.id, f.from)
+    // Reddit shut off its feeds for everyone in 2026, so stop asking. The rows stay, switched off, with the reason.
+    this.db.prepare("UPDATE sources SET enabled = 0, fail_count = 0, last_error = ? WHERE enabled = 1 AND feed_url LIKE '%reddit.com/%'").run(REDDIT_CLOSED)
     // v2 seeds add Will's projects; existing ones (or ones the user removed earlier) are not re-added.
     const seeded = this.getMeta('projectsSeeded')
     if (seeded !== '2') {

@@ -32,9 +32,9 @@ describe('adding feeds from a link', () => {
   const never = async () => {
     throw new Error('no network expected')
   }
-  it('handles subreddits as community sources', async () => {
-    expect(await resolveFeedInput('r/LocalLLaMA', never)).toMatchObject({ feedUrl: 'https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day', community: true })
-    expect((await resolveFeedInput('https://www.reddit.com/r/Buffalo/', never)).name).toBe('r/Buffalo')
+  it('says plainly that subreddits can no longer be added', async () => {
+    await expect(resolveFeedInput('r/LocalLLaMA', never)).rejects.toThrow(/Reddit shut off/)
+    await expect(resolveFeedInput('https://www.reddit.com/r/Buffalo/', never)).rejects.toThrow(/Reddit shut off/)
   })
   it('handles GitHub repos as release feeds', async () => {
     expect(await resolveFeedInput('github.com/ollama/ollama', never)).toMatchObject({ feedUrl: 'https://github.com/ollama/ollama/releases.atom', owner: 'ollama', community: false })

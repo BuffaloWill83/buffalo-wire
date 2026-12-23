@@ -19,6 +19,9 @@ interface Support {
 
 interface ValueBucket {
   value: number
+  /** When each report was published, so an updated toll isn't called a dispute. */
+  times: number[]
+  words: Set<string>
   approx: boolean
   text: string
   supports: Support[]
@@ -27,6 +30,8 @@ interface ValueBucket {
 interface NumberGroup {
   unit: string
   ctx: Set<string>
+  /** Content words of the first sentence that made this claim. */
+  words: Set<string>
   buckets: ValueBucket[]
   sentence: string
 }
@@ -54,6 +59,27 @@ function sameValue(a: number, aApprox: boolean, b: number, bApprox: boolean): bo
   if (a === b) return true
   const tol = aApprox || bApprox ? 0.35 : 0.05
   return Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)) <= tol
+}
+
+/**
+ * Things outlets really do count differently: deaths, injuries, people, money, shares.
+ * A mismatch on anything else (yards, overs, drives, seasons) is nearly always two different facts.
+ */
+const DISPUTABLE = new Set(['death', 'injur', 'people', 'person', 'worker', 'job', 'arrest', 'victim', 'patient', 'passenger', 'student', 'child', 'children', 'soldier', 'troop', 'hostage', 'prisoner', 'home', 'building', 'civilian', 'protester', 'case', '%', '$', '£', '€'])
+/** Two reports this far apart are an update, not a disagreement. */
+const DISPUTE_WINDOW_MS = 12 * 3600_000
+const OUTCOMES = ['death', 'injur', 'arrest', 'rescu', 'miss', 'evacuat', 'detain']
+
+/** Do two sentences state the same claim, going by their other words? */
+function sameSentenceTopic(a: Set<string>, b: Set<string>, share: number): boolean {
+  let n = 0
+  for (const x of b) if (a.has(x)) n++
+  return n >= 3 && n / Math.max(1, Math.min(a.size, b.size)) >= share
+}
+
+const outcomes = (ws: Iterable<string>) => {
+  const s = new Set(ws)
+  return OUTCOMES.filter((o) => s.has(o)).join()
 }
 
 /** Community posts (forums, Reddit) and video channels are leads, never confirmation. */
@@ -91,18 +117,21 @@ export function buildStory(articles: Article[], sources: Map<string, Source>): S
     for (const f of a.facts) {
       if (f.kind === 'number') {
         const nf = f as NumberFact
-        let g = numberGroups.find((g) => g.unit === nf.unit && overlap(g.ctx, nf.context) >= 2)
+        const ws = new Set(contentTokens(nf.sentence))
+        // Compared with the first report only: letting a group absorb every match's words made it drift onto other facts.
+        let g = numberGroups.find((g) => g.unit === nf.unit && overlap(g.ctx, nf.context) >= 2 && (sameSentenceTopic(g.words, ws, 0.35) || (nf.value >= 100 && g.buckets.some((b) => b.value === nf.value))) && outcomes(g.ctx) === outcomes(nf.context))
         if (!g) {
-          g = { unit: nf.unit, ctx: new Set(nf.context), buckets: [], sentence: nf.sentence }
+          g = { unit: nf.unit, ctx: new Set(nf.context), words: ws, buckets: [], sentence: nf.sentence }
           numberGroups.push(g)
-        } else nf.context.forEach((c) => g!.ctx.add(c))
+        }
         let b = g.buckets.find((b) => sameValue(b.value, b.approx, nf.value, nf.approx))
         if (!b) {
-          b = { value: nf.value, approx: nf.approx, text: nf.text, supports: [] }
+          b = { value: nf.value, times: [], words: ws, approx: nf.approx, text: nf.text, supports: [] }
           g.buckets.push(b)
         }
         if (!seenInArticle.has(b)) {
           b.supports.push(sup)
+          b.times.push(a.publishedAt)
           seenInArticle.add(b)
         }
       } else if (f.kind === 'quote') {
@@ -128,7 +157,11 @@ export function buildStory(articles: Article[], sources: Map<string, Source>): S
     const main = buckets[0]
     const mainKeys = distinctKeys(main.supports)
     // A conflict needs a different value from a *different* outlet, not one outlet citing two numbers.
-    const others = buckets.slice(1).filter((b) => distinctKeys(b.supports).some((k) => !mainKeys.includes(k)))
+    // Neither side may also report the other's number, and both must be from about the same time.
+    const others = !DISPUTABLE.has(g.unit) ? [] : buckets.slice(1).filter((b) => {
+      const keys = distinctKeys(b.supports)
+      return sameSentenceTopic(main.words, b.words, 0.6) && keys.length > 0 && !keys.some((k) => mainKeys.includes(k)) && mainKeys.length > 0 && b.times.some((t) => main.times.some((u) => Math.abs(t - u) <= DISPUTE_WINDOW_MS))
+    })
     const conflicting = others.length > 0
     const status = conflicting ? 'conflicting' : mainKeys.length >= 2 ? 'corroborated' : 'single-source'
     facts.push({

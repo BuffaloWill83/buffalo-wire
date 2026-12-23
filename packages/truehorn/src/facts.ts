@@ -54,6 +54,10 @@ export function extractNumbers(sentence: string): NumberFact[] {
     const tail = sentence.slice(end, end + 6)
     const before = sentence.slice(Math.max(0, start - 12), start)
     const numDigits = /^\d+$/.test(g.num)
+    // Scores and ranges (34-28), modifiers (22-yard, three-time) and page furniture (5 min read) aren't claims to check.
+    if (!g.cur && (/^\s?[-–]\s?[\w]/.test(tail) || /\d\s?[-–]\s?$/.test(before) || /^\s*min(ute)?s?\s+read/i.test(sentence.slice(end, end + 14)))) continue
+    // "one of the", "a day": counting words with nothing to check.
+    if (/^one$/i.test(g.num) && !g.mult && !g.pct) continue
     // Skip years, times, dates, ordinals, ages-in-names, phone-ish things.
     if (numDigits && !g.cur && !g.pct && !g.mult) {
       const n = Number(g.num)

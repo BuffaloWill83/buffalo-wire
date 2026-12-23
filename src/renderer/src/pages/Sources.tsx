@@ -76,12 +76,12 @@ export function Sources() {
       <p className="muted lead-text">
         Outlets with the same <b>owner</b> count as one voice when checking facts. Mark government and agency feeds as <b>official</b>.
         <b> Star</b> a source to rank it higher; <b>block</b> one to stop fetching and showing it.
-        Reddit and YouTube are <b>community</b> sources: they surface stories but never count as confirmation.
+        YouTube channels are <b>community</b> sources: they surface stories but never count as confirmation.
       </p>
       <form className="panel quick-add" onSubmit={quickAdd}>
         <div className="quick-add-title"><Icon name="plus" size={15} /> Add from a link</div>
         <div className="quick-add-row">
-          <input placeholder="Paste a site or feed link, r/subreddit, github.com/owner/repo, or a YouTube @handle" required value={quick.input} onChange={(e) => setQuick({ ...quick, input: e.target.value })} />
+          <input placeholder="Paste a site or feed link, github.com/owner/repo, or a YouTube @handle" required value={quick.input} onChange={(e) => setQuick({ ...quick, input: e.target.value })} />
           <input className="quick-add-cat" placeholder="Category (optional)" value={quick.category} onChange={(e) => setQuick({ ...quick, category: e.target.value })} />
           <button className="btn btn-accent" disabled={adding}>{adding ? 'Finding feed…' : 'Add'}</button>
         </div>

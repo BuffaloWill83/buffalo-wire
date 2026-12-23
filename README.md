@@ -7,7 +7,7 @@ quotes across independent outlets. Each story gets a **Corroborated**, **Single 
 **Conflicting** badge.
 
 Everything runs on your PC with plain code. No AI model and no paid API is needed. If
-[Ollama](https://ollama.com) happens to be running, Buffalo Wire can also write a short "why it
+[Ollama](https://ollama.com) is installed, Buffalo Wire starts it when needed and can also write a short "why it
 matters" note with a small local model (optional, off if Ollama isn't there).
 
 ## Run it on Windows

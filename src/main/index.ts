@@ -6,7 +6,7 @@ import { Db } from './db'
 import { Service, type AppAlert } from './service'
 import { DEMO_ITEMS, withDemoPhotos } from './demo'
 import { applyPendingRestore, backupFolder, backupNow, listBackups, maybeBackup, stageRestore } from './backup'
-import { setupLocalAi } from './aiSetup'
+import { ensureOllama, setupLocalAi, stopOllama } from './aiSetup'
 import { checkForUpdates, installUpdate, type UpdateState } from './updater'
 import { brandAssets, registerBrandScheme, serveBrand } from './brand'
 
@@ -281,6 +281,7 @@ let awayFrom: number | null = null
 let visitFrom = Date.now() - 12 * 3600_000
 
 app.on('before-quit', () => (quitting = true))
+app.on('will-quit', () => stopOllama())
 
 function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => R | Promise<R>): void {
   ipcMain.handle(channel, (_e, ...args) => fn(...(args as T)))
@@ -317,7 +318,7 @@ function startApp(): void {
   const dbFile = join(userData, 'buffalo-wire.db')
   const restored = applyPendingRestore(dbFile, userData)
   const db = new Db(dbFile)
-  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined)
+  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined, process.env.BW_DEMO ? undefined : ensureOllama)
   if (process.env.BW_DEMO && !db.getSettings().setupDone) db.saveSettings({ ...db.getSettings(), setupDone: !process.env.BW_WELCOME })
   serveBrand()
   {

@@ -290,8 +290,8 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       <div className="panel">
         <div className="panel-title"><Icon name="spark" size={16} /> Local AI <span className="tag">optional</span></div>
         <p className="muted panel-intro">
-          Everything works without this. If <a onClick={() => bw().openExternal('https://ollama.com/download')}>Ollama</a> is running on this PC, Buffalo
-          Wire can write short “why it matters” notes with a small local model. Nothing leaves your computer.
+          Everything works without this. If <a onClick={() => bw().openExternal('https://ollama.com/download')}>Ollama</a> is installed on this PC, Buffalo
+          Wire starts it for you and can write short “why it matters” notes with a small local model. Nothing leaves your computer.
         </p>
         <div className={'ai-status' + (ai?.activeModel ? ' ok' : ai?.available ? ' warn' : '')}>
           <span className={'status-dot' + (ai?.activeModel ? '' : ai?.available ? ' busy' : ' off')} />

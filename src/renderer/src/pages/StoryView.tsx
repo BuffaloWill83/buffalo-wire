@@ -189,7 +189,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
               <p className="muted">No numbers or attributed quotes found to check yet.</p>
             ) : (
               <>
-                {factBlock('Verified facts', 'verified', verified, 'same value from independent outlets')}
+                {factBlock('Matched facts', 'verified', verified, 'same number or quote from independent outlets')}
                 {factBlock('Disputed', 'disputed', disputed, 'outlets disagree')}
                 {factBlock('Reported claims', 'reported', reported, 'one outlet so far')}
               </>
@@ -206,7 +206,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
             ) : !note ? (
               <div className="unavailable">
                 Generated on request by {ai.activeModel} on this PC, from this story's text only.
-                <button className="btn btn-quiet" disabled={noteBusy} onClick={() => makeNote()}>{noteBusy ? 'Analyzing… (first run can take a minute)' : 'Generate analysis'}</button>
+                <button className="btn btn-quiet" disabled={noteBusy} onClick={() => makeNote()}>{noteBusy ? 'Analyzing… (the first one can take 2 minutes while the model loads)' : 'Generate analysis'}</button>
               </div>
             ) : (
               <>

@@ -50,7 +50,7 @@ console.log(stories[0].title, stories[0].badge, stories[0].summary)
 | Rumor tracking | `rumorEvidence`, `rumorStatus`, `RumorStatus` | Status is one of Unverified, Developing, Partially confirmed, Confirmed, Disputed, Debunked or Unresolved. |
 | Opportunities | `opportunityKinds`, `findDeadline` | Finds grants, contests, betas, free and open-source releases, deals, events, calls for submissions and their deadlines. |
 | Sports data | `LEAGUES`, `fetchScoreboard`, `fetchStandings`, `parseScoreboard`, `parseStandings` | Reads ESPN's public JSON, which is unofficial. Throws on format changes instead of guessing. |
-| Optional AI | `OllamaProvider` (`detect`, `impactNote`), `parseAnalysis` | Writes "why it matters" notes with a local model. Hosts must label the output as Analysis. |
+| Optional AI | `OllamaProvider` (`detect`, `warmUp`, `impactNote`, `askJson`), `parseAnalysis` | Writes "why it matters" notes with a local model. Hosts must label the output as Analysis. |
 
 ## Rules every host app must keep
 

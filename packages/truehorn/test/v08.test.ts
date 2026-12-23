@@ -92,19 +92,6 @@ describe('0.8.2 feed and WWE fixes', () => {
     const items = await parseFeed(xml, { id: 'ap', name: 'AP', feedUrl: 'https://news.google.com/rss/search?q=when:2d+site:apnews.com', owner: 'AP' })
     expect(items[0].title).toBe('Big storm hits coast')
   })
-  it('serializes Reddit fetches and pauses after a 429', async () => {
-    const { fetchReddit, resetRedditPause } = await import('../src/feeds')
-    resetRedditPause()
-    const calls: string[] = []
-    const fake = (async (u: string) => {
-      calls.push(String(u))
-      return calls.length === 1 ? new Response('', { status: 429, headers: { 'retry-after': '600' } }) : new Response('<rss/>', { status: 200 })
-    }) as unknown as typeof fetch
-    await expect(fetchReddit('https://www.reddit.com/r/a/top/.rss', fake, 0)).rejects.toThrow(/429/)
-    await expect(fetchReddit('https://www.reddit.com/r/b/top/.rss', fake, 0)).rejects.toThrow(/slow down/)
-    expect(calls).toHaveLength(1)
-    resetRedditPause()
-  })
   it('reads WWE events from infoboxes', async () => {
     const { parseWweInfoboxes } = await import('../src/wiki')
     const ev = parseWweInfoboxes([

@@ -2,8 +2,40 @@
 
 import type { Story } from '../types'
 import type { ModelProvider, ModelStatus } from './plugin'
+import { splitSentences } from '../text'
 
 export const DEFAULT_MODELS = ['qwen3:4b', 'phi4-mini']
+
+const NUM_CTX = 8192
+/** Keep the model loaded between stories; loading it is the slow part. */
+const KEEP_ALIVE = '30m'
+const LOAD_TIMEOUT_MS = 6 * 60_000
+/** Below this there is only a headline and teaser, and a model would have to make things up. */
+const MIN_SOURCE_CHARS = 400
+
+const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+
+/**
+ * Drop sentences that contain a number or a name the source text doesn't. This can't prove a
+ * sentence right, but it removes the most damaging mistakes a small model makes.
+ */
+export function keepGrounded(answer: string, source: string): string {
+  const src = source.toLowerCase().replace(/[’‘]/g, "'").replace(/(\d),(?=\d{3})/g, '$1')
+  const srcWords = new Set(src.match(/[\p{L}\d]+/gu) ?? [])
+  const srcNumbers = new Set(src.match(/\d+(?:\.\d+)?/g) ?? [])
+  const ok = (s: string): boolean => {
+    for (const n of s.replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []) {
+      if (!srcNumbers.has(n) && !(Number(n) <= 12 && srcWords.has(NUMBER_WORDS[Number(n)]))) return false
+    }
+    // Capitalized words after the first word of the sentence are names.
+    const names = s.replace(/[’‘]/g, "'").match(/(?<=[\p{L}\d,;:'")]\s+["'(]?)\p{Lu}[\p{L}]+/gu) ?? []
+    return names.every((w) => {
+      const l = w.toLowerCase()
+      return srcWords.has(l) || srcWords.has(l + 's') || (l.endsWith('s') && srcWords.has(l.slice(0, -1)))
+    })
+  }
+  return splitSentences(answer).filter(ok).join(' ').trim()
+}
 
 export interface OllamaOptions {
   baseUrl?: string
@@ -48,63 +80,97 @@ export class OllamaProvider implements ModelProvider {
     }
   }
 
-  /** Free-form question for optional extras (e.g. Deal Watch ideas). */
-  ask(prompt: string): Promise<string> {
-    return this.generate(prompt)
-  }
-
-  private async generate(prompt: string): Promise<string> {
-    if (!this.active) {
-      const st = await this.detect()
-      if (!st.activeModel) throw new Error(st.message)
-    }
+  /**
+   * Load the model into memory. From a hard drive this can take minutes, so it is separate from
+   * (and doesn't count against) the time allowed for an answer.
+   */
+  async warmUp(): Promise<void> {
+    await this.requireModel()
     const res = await fetch(`${this.baseUrl}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: this.active, prompt, stream: false, think: false, options: { temperature: 0.2, num_ctx: 8192 } }),
-      signal: AbortSignal.timeout(this.timeoutMs)
+      body: JSON.stringify({ model: this.active, stream: false, keep_alive: KEEP_ALIVE, options: { num_ctx: NUM_CTX } }),
+      signal: AbortSignal.timeout(LOAD_TIMEOUT_MS)
+    }).catch((e: Error) => {
+      throw new Error(e.name === 'TimeoutError' ? `${this.active} took more than ${LOAD_TIMEOUT_MS / 60_000} minutes to load. Close other programs using the graphics card and try again.` : `Lost contact with Ollama while loading ${this.active}.`)
     })
-    if (!res.ok) throw new Error(`Ollama error ${res.status}: ${await res.text()}`)
-    const data = (await res.json()) as { response?: string }
-    return (data.response ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim()
+    if (!res.ok) throw new Error(`Ollama couldn't load ${this.active}: ${(await res.text()).slice(0, 200)}`)
+  }
+
+  private async requireModel(): Promise<void> {
+    if (this.active) return
+    const st = await this.detect()
+    if (!st.activeModel) throw new Error(st.message)
+  }
+
+  /**
+   * Ask for an answer in a fixed JSON shape. Small "thinking" models (qwen3:4b among them) ignore
+   * think:false and write their reasoning into the answer; a schema leaves them no room to.
+   */
+  async askJson<T>(prompt: string, schema: object, maxTokens = 700): Promise<T> {
+    await this.warmUp()
+    const res = await fetch(`${this.baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: this.active,
+        messages: [{ role: 'user', content: prompt }],
+        stream: false,
+        think: false,
+        format: schema,
+        keep_alive: KEEP_ALIVE,
+        options: { temperature: 0.2, num_ctx: NUM_CTX, num_predict: maxTokens }
+      }),
+      signal: AbortSignal.timeout(this.timeoutMs)
+    }).catch((e: Error) => {
+      throw new Error(e.name === 'TimeoutError' ? `${this.active} took too long to answer. Try again.` : 'Lost contact with Ollama. Try again.')
+    })
+    if (!res.ok) throw new Error(`Ollama error ${res.status}: ${(await res.text()).slice(0, 200)}`)
+    const text = ((await res.json()) as { message?: { content?: string } }).message?.content ?? ''
+    try {
+      return JSON.parse(text) as T
+    } catch {
+      throw new Error(`${this.active} gave an incomplete answer. Try again.`)
+    }
   }
 
   async impactNote(story: Story, articleTexts: string[]): Promise<string> {
     const facts = story.facts
       .slice(0, 8)
-      .map((f) => `- [${f.status}] ${f.text}`)
+      .map((f) => `- ${f.text}`)
       .join('\n')
     const excerpt = articleTexts.map((t) => t.slice(0, 2500)).join('\n---\n').slice(0, 9000)
-    const prompt = `You are the analysis module of a news reader. Use ONLY the information below.
-Do not invent facts, numbers, names or quotes. If the text does not support a section, write "Not enough information."
-Keep each section to 1-3 plain sentences. Neutral tone, no opinions.
+    const source = [story.title, story.summary.join(' '), facts, excerpt].join('\n')
+    if (excerpt.trim().length < MIN_SOURCE_CHARS) throw new Error('Only a headline or short teaser is available for this story, which is too little to analyze.')
+    const prompt = `You explain news to a reader. Use ONLY the information below. Never add facts, numbers, names or quotes that are not in it.
+Do not repeat the headline. Plain, neutral sentences in your own words, no opinions. Write about the events; never mention "the text" or "the article". If the text does not say something, use an empty string.
 
 Headline: ${story.title}
-Summary:
-${story.summary.join(' ')}
-Facts checked across outlets:
+Facts:
 ${facts || '(none)'}
-Article excerpts:
+Article text:
 ${excerpt}
 
-Answer with exactly these four headings, each on its own line, followed by its text:
-WHY IT MATTERS:
-IMPACT:
-BACKGROUND:
-POSSIBLE OUTCOMES:`
-    return this.generate(prompt)
-  }
-
-  async embed(texts: string[]): Promise<number[][]> {
-    if (!this.active) await this.detect()
-    const res = await fetch(`${this.baseUrl}/api/embed`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: this.active, input: texts }),
-      signal: AbortSignal.timeout(this.timeoutMs)
+Fill in:
+why_it_matters: 1-2 sentences on who is affected and how.
+impact: 1-2 sentences on what has already changed or happened as a result.
+background: 1-2 sentences on what led to this, only if the text says so.
+possible_outcomes: 1-2 sentences on what is still ahead: dates, decisions or risks that are named. Nothing that has already happened.`
+    const field = { type: 'string' }
+    const a = await this.askJson<Record<'why_it_matters' | 'impact' | 'background' | 'possible_outcomes', string>>(prompt, {
+      type: 'object',
+      properties: { why_it_matters: field, impact: field, background: field, possible_outcomes: field },
+      required: ['why_it_matters', 'impact', 'background', 'possible_outcomes']
     })
-    if (!res.ok) throw new Error(`Ollama embed error ${res.status}`)
-    return ((await res.json()) as { embeddings: number[][] }).embeddings
+    const part = (v: unknown) => {
+      const t = splitSentences(keepGrounded(typeof v === 'string' ? v : '', source))
+        .filter((s) => !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b/i.test(s))
+        .join(' ')
+      return t || 'Not enough information.'
+    }
+    const parts = [part(a.why_it_matters), part(a.impact), part(a.background), part(a.possible_outcomes)]
+    if (parts.every((p) => p === 'Not enough information.')) throw new Error("The model's answer didn't match the story, so it was thrown away. Try again.")
+    return `WHY IT MATTERS: ${parts[0]}\nIMPACT: ${parts[1]}\nBACKGROUND: ${parts[2]}\nPOSSIBLE OUTCOMES: ${parts[3]}`
   }
 }
 

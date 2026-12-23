@@ -1,6 +1,6 @@
 // One-click local AI: install Ollama (winget, or the official installer) and pull the default model.
-import { spawn } from 'node:child_process'
-import { createWriteStream } from 'node:fs'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createWriteStream, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
@@ -38,13 +38,47 @@ async function waitFor(baseUrl: string, seconds: number): Promise<boolean> {
   return false
 }
 
+/** Where Ollama's own installer puts it, or null if it isn't there. */
+export function ollamaExe(env: NodeJS.ProcessEnv = process.env, exists: (f: string) => boolean = existsSync): string | null {
+  const dirs = [env.LOCALAPPDATA && join(env.LOCALAPPDATA, 'Programs', 'Ollama'), env.ProgramFiles && join(env.ProgramFiles, 'Ollama')].filter(Boolean) as string[]
+  return dirs.map((d) => join(d, 'ollama.exe')).find(exists) ?? null
+}
+
+const isLocal = (baseUrl: string) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(baseUrl)
+
+let started: ChildProcess | null = null
+let starting: Promise<boolean> | null = null
+
+/** Start an installed Ollama in the background if it isn't answering. False if it isn't installed or won't start. */
+export function ensureOllama(baseUrl: string, waitSeconds = 20): Promise<boolean> {
+  starting ??= (async () => {
+    if (await ollamaUp(baseUrl)) return true
+    const exe = isLocal(baseUrl) ? ollamaExe() : null
+    if (!exe) return false
+    if (!started) {
+      const p = spawn(exe, ['serve'], { windowsHide: true, stdio: 'ignore' })
+      started = p
+      p.on('error', () => (started = null))
+      p.on('exit', () => (started = null))
+    }
+    return waitFor(baseUrl, waitSeconds)
+  })().finally(() => (starting = null))
+  return starting
+}
+
+/** On quit, stop Ollama only if Buffalo Wire started it. */
+export function stopOllama(): void {
+  started?.kill()
+  started = null
+}
+
 /**
  * Installs Ollama if needed and pulls `model`. Reports progress; never throws.
  * `openFile` launches a downloaded installer (shell.openPath in Electron).
  */
 export async function setupLocalAi(baseUrl: string, model: string, report: (p: SetupProgress) => void, openFile: (f: string) => Promise<string>): Promise<boolean> {
   report({ step: 'check', message: 'Looking for Ollama on this PC…' })
-  if (!(await ollamaUp(baseUrl))) {
+  if (!(await ensureOllama(baseUrl))) {
     if (process.platform !== 'win32') {
       report({ step: 'error', message: 'Automatic setup is for Windows. Install Ollama from ollama.com, then try again.' })
       return false
@@ -67,12 +101,9 @@ export async function setupLocalAi(baseUrl: string, model: string, report: (p: S
       return false
     }
     report({ step: 'start', message: 'Starting Ollama…' })
-    if (!(await waitFor(baseUrl, 45))) {
-      await run('ollama', ['serve']).catch(() => -1)
-      if (!(await waitFor(baseUrl, 15))) {
-        report({ step: 'error', message: 'Ollama installed but is not running yet. Open Ollama from the Start menu, then try again.' })
-        return false
-      }
+    if (!(await waitFor(baseUrl, 20)) && !(await ensureOllama(baseUrl, 30))) {
+      report({ step: 'error', message: 'Ollama installed but is not running yet. Open Ollama from the Start menu, then try again.' })
+      return false
     }
   }
   report({ step: 'pull', message: `Downloading ${model} (about 2.5 GB, one time)…`, fraction: 0 })

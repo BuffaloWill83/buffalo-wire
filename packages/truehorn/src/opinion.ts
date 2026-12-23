@@ -8,21 +8,25 @@ import { words } from './text'
 const URL_CUES: [RegExp, number, string][] = [
   [/\/(opinion|opinions|commentisfree|op-?eds?|editorials?|commentary)(\/|$|-)/i, 0.95, 'URL is in an opinion section'],
   [/\/(columns?|columnists?|voices|perspectives?|letters(-to-the-editor)?|ideas|views)(\/|$)/i, 0.85, 'URL is in a column/letters section'],
-  [/\/(blogs?|the-conversation)(\/|$)/i, 0.6, 'URL is in a blog section'],
+  [/\/(blogs?|the-conversation)(\/|$)/i, 0.4, 'URL is in a blog section'],
+  [/-(opinion-review|column)(-|\/|$)/i, 0.85, 'URL marks it as a column or review'],
   [/\/(analysis|explainer|news-analysis)(\/|$|-)/i, 0.45, 'URL marks it as analysis'],
   [/\/(reviews?|recipes?|horoscopes?|advice|lifestyle|style|puzzles?|sponsored|partner-content)(\/|$)/i, 0.7, 'URL is in a non-news section']
 ]
 
 const TITLE_CUES: [RegExp, number, string][] = [
   [/^\s*(opinion|op-?ed|editorial|commentary|column|letters?|perspective|my view|our view|viewpoint)\s*[:|\-–—]/i, 0.95, 'Headline is labeled opinion'],
+  [/\bcolumn\s*:/i, 0.85, 'Headline is labeled a column'],
+  [/\bthings we (hated|loved)\b/i, 0.85, 'Headline is a review'],
   [/^\s*the [\w\s]+ view on\b/i, 0.95, 'Headline is a house editorial'],
   [/^\s*(analysis|explainer|fact check)\s*[:|\-–—]/i, 0.4, 'Headline is labeled analysis'],
   [/\b(why (we|you) should|here'?s why|it'?s time to|we must|i'?m tired of|in defen[cs]e of)\b/i, 0.55, 'Headline argues a position'],
   [/\?\s*$/, 0.2, 'Headline is a question']
 ]
 
-const SECTION_CUES = /\b(opinion|editorial|op-?ed|commentary|columns?|columnists?|letters|perspective|views?|comment is free|blog)\b/i
-const BYLINE_CUES = /\b(editorial board|columnist|contributor|guest (essay|writer)|opinion writer|the editors)\b/i
+// Matches a whole section or category name. Tags that only mention a section ("fox-news/opinion/media" on a TV story) don't count.
+const SECTION_CUES = /^\W*(opinions?|editorials?|op-?eds?|commentary|columnists?|letters( to the editor)?|perspectives?|views|comment is free|(opinion|commentary)\b.*|[\w-]+\/opinions?)\W*$/i
+const BYLINE_CUES = /\b(editorial board|columnist|guest (essay|writer)|opinion writer|the editors)\b/i
 
 // Subjective / evaluative words. Deliberately small and high precision.
 const SUBJECTIVE = new Set(
@@ -31,12 +35,16 @@ const SUBJECTIVE = new Set(
   )
 )
 const MODALS = new Set(['should', 'must', 'ought', 'needs', 'need'])
-const FIRST_PERSON = new Set(['i', 'me', 'my', 'mine', 'myself', "i'm", "i've", "i'd", "i'll"])
+const FIRST_PERSON = new Set(['i', 'me', 'my', 'myself', "i'm", "i've", "i'd", "i'll"])
 const SECOND_PERSON = new Set(['you', 'your', "you're", 'yourself'])
 
 /** Remove quoted speech so a reporter quoting someone's opinion is not counted as opinion. */
 export function stripQuotes(s: string): string {
-  return s.replace(/[“"][^”"]{0,400}[”"]/g, ' ')
+  return s
+    .replace(/\b(?:[A-Z]\.){2,}/g, ' ') // "A.I." is not "I"
+    .replace(/\bI-\d+/g, ' ') // the highway
+    .replace(/^\s*[“"][^”"\n]*$/gm, ' ') // a quoted paragraph that carries on into the next has no closing mark
+    .replace(/“[^”]{0,1200}”|"[^"\n]{0,800}"|(?<![A-Za-z])‘[^\n]{2,800}?’(?![A-Za-z])/g, ' ')
 }
 
 export function subjectivity(sentence: string): number {
@@ -92,18 +100,23 @@ export function classifyOpinion(a: OpinionInput): OpinionVerdict {
   }
   for (const [re, score, why] of URL_CUES) if (re.test(path)) bump(score, why)
   for (const [re, score, why] of TITLE_CUES) if (re.test(a.title)) bump(score, why)
-  const section = [a.section ?? '', ...(a.categories ?? [])].join(' | ')
-  if (section && SECTION_CUES.test(section)) bump(0.9, `Section/category: ${section.slice(0, 60)}`)
+  const section = [...(a.section ?? '').split(/,\s*/), ...(a.categories ?? [])].find((s) => s && SECTION_CUES.test(s))
+  if (section) bump(0.9, `Section/category: ${section.slice(0, 60)}`)
   if (a.byline && BYLINE_CUES.test(a.byline)) bump(0.85, `Byline: ${a.byline.slice(0, 60)}`)
 
   // Lexical signal over the body.
-  const sentences = a.text.split(/(?<=[.!?])\s+/).slice(0, 60)
+  // Quotes come out first: a quote can span several sentences, and the speaker's "I" isn't the writer's.
+  const own = stripQuotes(a.text)
+  const sentences = own.split(/(?<=[.!?])\s+/).filter((s) => /[a-z]{2}/i.test(s)).slice(0, 60)
   let lexical = 0
-  if (sentences.length >= 3) {
+  // Too little text (a headline and a teaser) can't be judged by its wording.
+  if (sentences.length >= 3 && own.length >= 250) {
     const subj = sentences.reduce((acc, s) => acc + subjectivity(s), 0) / sentences.length
-    const allWords = words(stripQuotes(a.text))
+    const allWords = words(own)
     const fp = allWords.filter((w) => FIRST_PERSON.has(w)).length / Math.max(1, allWords.length)
     lexical = Math.min(1, subj * 1.6 + fp * 25)
+    // "Coach says…", "'I can play free'": an interview, where the first person is the speaker.
+    if (/[“"‘]|(^|\s)'|\b(says?|said|explains?|comments?|transcript|insists|admits|recalls)\b/i.test(a.title)) lexical *= 0.6
     if (lexical > 0.45) reasons.push(`Subjective language (${Math.round(lexical * 100)}%)`)
   }
 

@@ -117,7 +117,8 @@ export function extractArticle(html: string, url: string): Extracted {
     byline: normalizeWhitespace(byline),
     section,
     publishedAt: Number.isFinite(t) ? t : null,
-    schemaOpinion: ld.types.some((x) => /Opinion|Review|Satir|BlogPosting/i.test(x)),
+    // BlogPosting and LiveBlogPosting describe the page format (live news coverage, agency posts), not opinion.
+    schemaOpinion: ld.types.some((x) => /Opinion|Review|Satir/i.test(x)),
     canonical,
     imageUrl
   }

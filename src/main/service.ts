@@ -450,6 +450,12 @@ function scoreAlert(g: Game, kind: ScoreKind): AppAlert {
   return { key: `score:${g.id}:${kind}:${g.home.score}-${g.away.score}`, kind: 'scores', title, body, route: { page: 'sports' } }
 }
 
+/** "Creality Ender-3 V3" is no alternative to "Creality Ender-3 V3 3D printer". */
+function sameProduct(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())
+  return x.includes(y) || y.includes(x)
+}
+
 export class Service {
   private running: Promise<unknown> | null = null
   private ai: OllamaProvider
@@ -459,7 +465,9 @@ export class Service {
     readonly db: Db,
     private emit: (channel: string, payload: unknown) => void = () => {},
     /** Offline demo feed items; when set, no network is used. */
-    private demoItems?: FeedItem[]
+    private demoItems?: FeedItem[],
+    /** Starts an installed Ollama that isn't running. */
+    private startAi: (baseUrl: string) => Promise<boolean> = async () => false
   ) {
     this.ai = this.makeProvider(db.getSettings())
   }
@@ -1675,12 +1683,15 @@ export class Service {
     const st = await this.aiStatus(true)
     if (!st.enabled || !st.activeModel) throw new Error('Local AI is off. Turn it on in Settings → AI (optional).')
     const specs = Object.entries(item.specs ?? {}).map(([k, v]) => `${k}: ${v}`).join('; ')
-    const text = await this.ai.ask(
+    const { products } = await this.ai.askJson<{ products: { name: string; reason: string }[] }>(
       `Someone is shopping for: "${item.title}"${item.brand ? ` by ${item.brand}` : ''}.${specs ? ` Details: ${specs}.` : ''}\n` +
         'Name up to 4 specific alternative products (brand and model) that are often considered better value or better quality in the same price range. ' +
-        'One per line, formatted "Product name - one short reason". Do not state prices. If unsure, say so instead of guessing.'
+        'Give each a short reason. Do not state prices. If you are not sure a product exists, leave it out; an empty list is fine.',
+      { type: 'object', properties: { products: { type: 'array', maxItems: 4, items: { type: 'object', properties: { name: { type: 'string' }, reason: { type: 'string' } }, required: ['name', 'reason'] } } }, required: ['products'] }
     )
-    return text.split('\n').map((l) => l.replace(/^[-*\d.)\s]+/, '').trim()).filter((l) => l.length > 3).slice(0, 4)
+    const ideas = products.filter((p) => p.name.trim().length > 2 && !/[$£€]\s?\d/.test(p.name + p.reason) && !sameProduct(p.name, item.title))
+    if (!ideas.length) throw new Error('The model had no suggestions it was sure about.')
+    return ideas.slice(0, 4).map((p) => `${p.name.trim()} - ${p.reason.trim()}`)
   }
 
   /** A price typed in by hand, for stores that block automated checks. */
@@ -1919,7 +1930,10 @@ export class Service {
   async aiStatus(force = false): Promise<ModelStatus & { enabled: boolean }> {
     const enabled = this.db.getSettings().ai.enabled
     if (!enabled) return { enabled, available: false, provider: 'Ollama', models: [], activeModel: null, message: 'AI notes are turned off in Settings.' }
-    if (!this.aiStatusCache || force) this.aiStatusCache = await this.ai.detect()
+    if (!this.aiStatusCache || force || !this.aiStatusCache.activeModel) {
+      await this.startAi(this.db.getSettings().ai.baseUrl)
+      this.aiStatusCache = await this.ai.detect()
+    }
     return { ...this.aiStatusCache, enabled }
   }
 

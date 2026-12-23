@@ -42,7 +42,7 @@ export function Badge({ kind, small }: { kind: StoryBadge | FactStatus; small?: 
 /** Evidence labels from the Buffalo Studios spec. Speculation is never styled like a fact. */
 export type EvidenceKind = 'verified' | 'reported' | 'disputed' | 'rumor' | 'analysis' | 'speculation'
 const EV: Record<EvidenceKind, [string, string, string]> = {
-  verified: ['Verified fact', 'check', 'Reported the same way by two or more independent outlets'],
+  verified: ['Matched', 'check', 'Two or more independent outlets report the same number or quote'],
   reported: ['Reported claim', 'claim', 'Attributed to a source, not independently confirmed yet'],
   disputed: ['Disputed', 'alert', 'Independent outlets report different values'],
   rumor: ['Rumor', 'rumor', 'Unconfirmed information being monitored'],
