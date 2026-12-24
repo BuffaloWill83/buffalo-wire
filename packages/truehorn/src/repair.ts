@@ -38,6 +38,15 @@ export function looksLikeFeed(text: string): boolean {
   return /<(item|entry)[\s>]/i.test(text)
 }
 
+/** Date of the newest item in a feed, or null when it gives no dates. */
+export function newestInFeed(text: string): number | null {
+  const at = [...text.matchAll(/<(?:pubDate|updated|published|dc:date)[^>]*>\s*(?:<!\[CDATA\[)?([^<\]]+)/gi)].map((m) => Date.parse(m[1].trim())).filter(Number.isFinite)
+  return at.length ? Math.max(...at) : null
+}
+
+/** A real feed that is still being added to. A site's old or side feeds can answer for years after anyone stops using them. */
+export const isLiveFeed = (text: string, now = Date.now(), days = 30): boolean => looksLikeFeed(text) && now - (newestInFeed(text) ?? now) < days * 86_400_000
+
 export interface RepairResult {
   found: string | null
   tried: string[]
@@ -45,7 +54,7 @@ export interface RepairResult {
 
 /**
  * Try the site's homepage links, then common feed paths. Stops at the first address
- * that returns a real feed with items. Tries at most `limit` addresses.
+ * that returns a real feed with recent items. Tries at most `limit` addresses.
  */
 export async function findWorkingFeed(feedUrl: string, getText: (url: string) => Promise<string>, limit = 8): Promise<RepairResult> {
   let home: string | undefined
@@ -58,7 +67,7 @@ export async function findWorkingFeed(feedUrl: string, getText: (url: string) =>
   for (const u of feedCandidates(feedUrl, home).slice(0, limit)) {
     tried.push(u)
     try {
-      if (looksLikeFeed(await getText(u))) return { found: u, tried }
+      if (isLiveFeed(await getText(u))) return { found: u, tried }
     } catch {
       /* next */
     }

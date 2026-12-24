@@ -46,6 +46,20 @@ export function ollamaExe(env: NodeJS.ProcessEnv = process.env, exists: (f: stri
 
 const isLocal = (baseUrl: string) => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(baseUrl)
 
+const readRegistry = (key: string, name: string): Promise<string | null> =>
+  new Promise((resolve) => execFile('reg', ['query', key, '/v', name], { windowsHide: true, timeout: 5000 }, (err, out) => resolve(err ? null : (out.match(/REG_(?:EXPAND_)?SZ\s+(.+?)\s*$/m)?.[1] ?? null))))
+
+/**
+ * Settings for the Ollama we start. If models are kept in another folder, Windows holds that in
+ * OLLAMA_MODELS, but an app launched by a program that was already open when it was set doesn't get it.
+ * Ollama would then look in the default folder and find no models.
+ */
+export async function ollamaEnv(env: NodeJS.ProcessEnv = process.env, read = readRegistry): Promise<NodeJS.ProcessEnv> {
+  if (env.OLLAMA_MODELS) return env
+  const dir = (await read('HKCU\\Environment', 'OLLAMA_MODELS')) ?? (await read('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'OLLAMA_MODELS'))
+  return dir ? { ...env, OLLAMA_MODELS: dir.replace(/%([^%]+)%/g, (m, k: string) => env[k] ?? m) } : env
+}
+
 let started: ChildProcess | null = null
 let starting: Promise<boolean> | null = null
 
@@ -55,8 +69,9 @@ export function ensureOllama(baseUrl: string, waitSeconds = 20): Promise<boolean
     if (await ollamaUp(baseUrl)) return true
     const exe = isLocal(baseUrl) ? ollamaExe() : null
     if (!exe) return false
+    const env = await ollamaEnv()
     if (!started) {
-      const p = spawn(exe, ['serve'], { windowsHide: true, stdio: 'ignore' })
+      const p = spawn(exe, ['serve'], { env, windowsHide: true, stdio: 'ignore' })
       started = p
       p.on('error', () => (started = null))
       p.on('exit', () => (started = null))

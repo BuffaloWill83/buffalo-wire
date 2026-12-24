@@ -137,3 +137,39 @@ describe('self-check', () => {
     expect(t.svc.lastSelfCheck()!.rows.length).toBeGreaterThan(5)
   })
 })
+
+describe('feed self-repair', () => {
+  const rss = (daysOld: number) => `<rss><channel><item><title>A</title><pubDate>${new Date(now - daysOld * 86_400_000).toUTCString()}</pubDate></item></channel></rss>`
+  const start = (fails: number, others = 0) => {
+    const db = new Db(':memory:')
+    for (const s of db.listSources()) db.upsertSource({ ...s, enabled: false })
+    for (let i = 0; i < 12; i++) db.upsertSource({ id: 's' + i, name: 'S' + i, feedUrl: `https://s${i}.test/old`, owner: 'S', category: 'World', enabled: true })
+    for (let i = 0; i <= others; i++) for (let n = 0; n < fails; n++) db.markSourceFetched('s' + i, 'HTTP 404')
+    return { db, svc: new Service(db), url: () => db.listSources().find((s) => s.id === 's0')!.feedUrl }
+  }
+  const pages = (m: Record<string, string>) => async (u: string) => m[u] ?? Promise.reject(new Error('HTTP 404'))
+
+  it('skips a dead side feed and takes one that is still updated', async () => {
+    const { svc, url } = start(3)
+    const old = `<rss><channel><item><title>A</title><pubDate>Tue, 01 Jan 2019 00:00:00 GMT</pubDate></item></channel></rss>`
+    const fresh = `<rss><channel><item><title>A</title><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`
+    await svc.repairFeeds(pages({ 'https://s0.test/feed/': old, 'https://s0.test/rss.xml': fresh }))
+    expect(url()).toBe('https://s0.test/rss.xml')
+  })
+  it('moves nothing when many feeds fail together', async () => {
+    const { svc, url } = start(3, 5)
+    await svc.repairFeeds(pages({ 'https://s0.test/feed/': rss(0) }), now)
+    expect(url()).toBe('https://s0.test/old')
+  })
+  it('goes back to the original address once it works again', async () => {
+    const { db, svc, url } = start(3)
+    db.upsertSource({ ...db.listSources().find((s) => s.id === 's0')!, feedUrl: 'https://s0.test/side' })
+    db.markSourceFetched('s0', null)
+    db.setMeta('feedRepairs', JSON.stringify([{ id: 's0', name: 'S0', from: 'https://s0.test/old', to: 'https://s0.test/side', at: 1 }]))
+    await svc.repairFeeds(pages({}), now)
+    expect(url()).toBe('https://s0.test/side')
+    await svc.repairFeeds(pages({ 'https://s0.test/old': rss(1) }), now + 90_000_000)
+    expect(url()).toBe('https://s0.test/old')
+    expect(svc.feedRepairs()).toEqual([])
+  })
+})

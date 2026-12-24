@@ -38,7 +38,7 @@ export function feedRows(health: SourceHealthRow[], names: Map<string, string>, 
       detail: !lastRefresh ? 'No refresh yet.' : `${checked - bad.length} of ${on.length} answered. Last refresh ${ago(lastRefresh, now)}${late ? `, though it is set to every ${refreshMinutes} minutes` : ''}.`
     },
     ...bad.map((h): CheckRow => ({ group, name: names.get(h.id) ?? h.id, state: h.health === 'failing' ? 'problem' : 'waiting', detail: h.health === 'failing' ? h.note : `Missed its last check (${h.note}). It is tried again at the next refresh.` })),
-    ...quiet.map((h): CheckRow => ({ group, name: names.get(h.id) ?? h.id, state: 'manual', detail: `Answers, but has ${h.note}. It may have moved.` }))
+    ...quiet.map((h): CheckRow => ({ group, name: names.get(h.id) ?? h.id, state: 'waiting', detail: `Answers, but has ${h.note}. It may just be quiet, or it may have moved.` }))
   ]
 }
 

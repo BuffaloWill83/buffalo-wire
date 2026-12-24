@@ -20,7 +20,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, isLiveFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
 import { statSync } from 'node:fs'
 import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
@@ -1351,11 +1351,12 @@ export class Service {
       probe('Fights', 'ESPN UFC cards', async () => `${(await fetchFightCard(FIGHT_ORGS.find((o) => o.id === 'ufc') ?? FIGHT_ORGS[0])).length} cards`),
       probe('Fights', 'ESPN boxing schedule', async () => `${(await fetchBoxingSchedule(USER_AGENT)).length} cards`),
       probe('Fights', 'wwe.com events', async () => `${(await fetchWweEvents(USER_AGENT)).length} upcoming events`),
-      probe('Fights', 'Wikipedia WWE results list', async () => `${(await fetchWwePastEvents()).length} events in the last 75 days`),
-      probe('Fights', 'Wikipedia WWE event articles', async () => {
-        const ev = await fetchWweWikiEvents()
+      // The app uses the list page and falls back to the event articles, so either one is enough.
+      probe('Fights', 'WWE results (Wikipedia)', async () => {
+        const list = (await fetchWwePastEvents().catch(() => [])).length
+        if (list) return `${list} events in the last 75 days`
         const now = Date.now()
-        return `${ev.filter((e) => e.day > now).length} upcoming, ${ev.filter((e) => e.day <= now && now - e.day < 75 * 86_400_000).length} in the last 75 days`
+        return `${(await fetchWweWikiEvents()).filter((e) => e.day <= now && now - e.day < 75 * 86_400_000).length} events in the last 75 days`
       }),
       probe('Fights', 'Wikipedia Power Slap events', async () => `${(await fetchPowerSlapEvents()).length} events`),
       probe('Racing', 'ESPN NASCAR', async () => `${(await fetchRaces(RACE_SERIES[0])).length} races`),
@@ -1505,7 +1506,8 @@ export class Service {
 
   /**
    * For feeds that failed 3+ times in a row, look for the site's current feed address and switch
-   * to it. Each feed is tried at most once a day.
+   * to it. Each feed is tried at most once a day. A feed that was moved goes back to its original
+   * address once that works again.
    */
   async repairFeeds(getText: (url: string) => Promise<string> = (u) => fetchText(u, 15000), now = Date.now()): Promise<FeedRepair[]> {
     if (this.demoItems) return []
@@ -1516,7 +1518,22 @@ export class Service {
     } catch {
       /* fresh */
     }
-    const failing = this.db.listSources().filter((s) => s.enabled && s.failCount >= 3 && now - (tries[s.id] ?? 0) > 86_400_000 && !/reddit\.com|youtube\.com|news\.google\.com/.test(s.feedUrl))
+    const enabled = this.db.listSources().filter((s) => s.enabled)
+    // Many feeds failing at once is a connection problem here, not sites moving their feeds.
+    if (enabled.filter((s) => s.failCount > 0).length > Math.max(3, enabled.length / 4)) return []
+    const back = new Set<string>()
+    for (const s of enabled) {
+      const moved = this.feedRepairs().filter((r) => r.id === s.id)
+      const original = moved.at(-1)?.from
+      if (!original || moved[0].to !== s.feedUrl || now - (tries['back:' + s.id] ?? 0) < 86_400_000) continue
+      tries['back:' + s.id] = now
+      if (!isLiveFeed(await getText(original).catch(() => ''), now)) continue
+      this.db.upsertSource({ ...s, feedUrl: original })
+      this.db.markSourceFetched(s.id, null)
+      back.add(s.id)
+    }
+    if (back.size) this.db.setMeta('feedRepairs', JSON.stringify(this.feedRepairs().filter((r) => !back.has(r.id))))
+    const failing = enabled.filter((s) => !back.has(s.id) && s.failCount >= 3 && now - (tries[s.id] ?? 0) > 86_400_000 && !/reddit\.com|youtube\.com|news\.google\.com/.test(s.feedUrl))
     for (const s of failing.slice(0, 6)) {
       tries[s.id] = now
       const r = await findWorkingFeed(s.feedUrl, getText).catch(() => ({ found: null, tried: [] as string[] }))
@@ -1688,7 +1705,8 @@ export class Service {
     const blocked = new Set(this.db.getSettings().blockedSources)
     return this.db.listSources().map((s) => {
       const n = newest.get(s.id) ?? null
-      const staleDays = s.community ? 14 : 7
+      // Software release feeds can go months between versions.
+      const staleDays = /releases\.atom$/.test(s.feedUrl) ? 120 : s.community ? 14 : 7
       let health: FeedHealth = 'ok'
       let note = n ? `newest item ${Math.round((now - n) / 3600_000)}h old` : 'no items yet'
       if (!s.enabled || blocked.has(s.id)) [health, note] = ['off', blocked.has(s.id) ? 'blocked' : 'turned off']
