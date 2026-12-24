@@ -53,6 +53,7 @@ const api = {
   center: (id: string) => invoke('center', id),
   scores: (force?: boolean, only?: string[], window?: string) => invoke('scores', force, only, window),
   races: (id: string, force?: boolean) => invoke('races', id, force),
+  liveGames: () => invoke('liveGames'),
   sportLogos: () => invoke('sportLogos'),
   teamInfo: (league: string, name: string, force?: boolean) => invoke('teamInfo', league, name, force),
   boxing: (force?: boolean) => invoke('boxing', force),

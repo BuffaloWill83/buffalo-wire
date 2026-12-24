@@ -9,6 +9,9 @@ import {
   resolveFeedInput,
   findDeadline,
   LEAGUES,
+  BACKUPS,
+  fetchFollowBoard,
+  fetchGame,
   fetchScoreboard,
   fetchStandings,
   type Game,
@@ -24,6 +27,10 @@ import {
 import { statSync } from 'node:fs'
 import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type StoredNote, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
+import { LiveGames, sideOf, type LiveGame } from './liveGames'
+
+export { sideOf } from './liveGames'
+export type { LiveGame } from './liveGames'
 
 export interface StoryCard extends Story {
   rank: number
@@ -425,7 +432,7 @@ function demoGames(league: string): Game[] {
     ? [
         {
           id: 'd1', league, state: 'in', detail: '3rd · 8:42', start: now - 2 * H, home: t('Riverton Rapids', 'RIV', '20', '9-4', false, ['7', '6', '7']), away: t('Lakeport Owls', 'LKP', '17', '7-6', false, ['3', '14', '0']), venue: 'Harbor Field', broadcast: 'Sample TV',
-          situation: { text: '2nd & 7 at LKP 34', possession: 'RIV', lastPlay: 'J. Mercer pass short right to D. Ames for 6 yards (illustrative).' },
+          situation: { text: '2nd & 7 at LKP 34', possession: 'RIV', homeWin: 0.61, lastPlay: 'J. Mercer pass short right to D. Ames for 6 yards (illustrative).' },
           leaders: [{ category: 'PASS', name: 'J. Mercer', value: '18/26, 214 YDS, 2 TD', teamAbbr: 'RIV' }, { category: 'RUSH', name: 'T. Okafor', value: '14 CAR, 71 YDS', teamAbbr: 'LKP' }, { category: 'REC', name: 'D. Ames', value: '6 REC, 88 YDS', teamAbbr: 'RIV' }],
           headline: null
         },
@@ -440,23 +447,13 @@ function demoGames(league: string): Game[] {
 
 const parseTeamsCount = (j: Record<string, any>): number => (j?.sports?.[0]?.leagues?.[0]?.teams ?? []).length // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-
-/** Which side of a game a followed team is on, matched by name, short name or nickname. */
-export function sideOf(g: Game, name: string): 'home' | 'away' | null {
-  const n = fold(name).replace(/\s*\(sample\)$/, '')
-  const is = (t: Game['home']) => {
-    const full = fold(t.name)
-    return full === n || full.endsWith(' ' + n) || n.endsWith(' ' + full) || (!!t.abbr && fold(t.abbr) === n)
-  }
-  return is(g.home) ? 'home' : is(g.away) ? 'away' : null
-}
-
-type ScoreKind = 'soon' | 'start' | 'score' | 'final'
+type ScoreKind = 'soon' | 'start' | 'score' | 'final' | 'off'
 
 /** What changed in a followed game since the last check, filtered by the team's alert choices. */
 export function scoreChanges(prev: { state: Game['state']; home: string | null; away: string | null; soon: boolean }, g: Game, soon: boolean, prefs: TeamAlertPrefs, closeOnly = false): ScoreKind[] {
   const out: ScoreKind[] = []
+  // A postponed game is filed as finished, but it has no result.
+  if (g.calledOff) return prev.state !== 'post' && (prefs.start || prefs.final) ? ['off'] : []
   if (prefs.start && soon && !prev.soon && prev.state === 'pre') out.push('soon')
   if (prefs.start && prev.state === 'pre' && g.state === 'in') out.push('start')
   if (prefs.scores && g.state === 'in' && prev.state === 'in' && (prev.home !== g.home.score || prev.away !== g.away.score)) {
@@ -468,13 +465,14 @@ export function scoreChanges(prev: { state: Game['state']; home: string | null; 
   return out
 }
 
-function scoreAlert(g: Game, kind: ScoreKind): AppAlert {
+function scoreAlert(g: Game, kind: ScoreKind, gameKey = g.id): AppAlert {
   const line = `${g.away.name} ${g.away.score ?? ''} at ${g.home.name} ${g.home.score ?? ''}`.replace(/\s+/g, ' ').trim()
   const tv = (g.tv ?? [g.broadcast]).filter(Boolean).slice(0, 2).join(', ')
   const time = new Date(g.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  const body = { soon: `Starts at ${time}${tv ? ' on ' + tv : ''}`, start: `Underway${tv ? ' on ' + tv : ''}`, score: `${line} · ${g.detail}`, final: `Final: ${line}` }[kind]
-  const title = { soon: `${g.away.name} at ${g.home.name} starts soon`, start: `${g.away.name} at ${g.home.name} has started`, score: `Score: ${g.away.abbr || g.away.name} ${g.away.score} – ${g.home.abbr || g.home.name} ${g.home.score}`, final: `Final: ${g.away.abbr || g.away.name} ${g.away.score ?? ''}, ${g.home.abbr || g.home.name} ${g.home.score ?? ''}` }[kind]
-  return { key: `score:${g.id}:${kind}:${g.home.score}-${g.away.score}`, kind: 'scores', title, body, route: { page: 'sports' } }
+  const body = { soon: `Starts at ${time}${tv ? ' on ' + tv : ''}`, start: `Underway${tv ? ' on ' + tv : ''}`, score: `${line} · ${g.detail}`, final: `Final: ${line}`, off: `${g.away.name} at ${g.home.name}` }[kind]
+  const title = { soon: `${g.away.name} at ${g.home.name} starts soon`, start: `${g.away.name} at ${g.home.name} has started`, score: `Score: ${g.away.abbr || g.away.name} ${g.away.score} – ${g.home.abbr || g.home.name} ${g.home.score}`, final: `Final: ${g.away.abbr || g.away.name} ${g.away.score ?? ''}, ${g.home.abbr || g.home.name} ${g.home.score ?? ''}`, off: `Game off: ${g.detail || 'postponed'}` }[kind]
+  // Home is where the live game card is.
+  return { key: `score:${gameKey}:${kind}${kind === 'score' ? `:${g.home.score}-${g.away.score}` : ''}`, kind: 'scores', title, body, route: { page: 'home' } }
 }
 
 /** "Creality Ender-3 V3" is no alternative to "Creality Ender-3 V3 3D printer". */
@@ -1255,7 +1253,7 @@ export class Service {
 
   /** ESPN paths for every sport on the Sports page (league logos and team lists). */
   private static ESPN_PATH: Record<string, string> = {
-    nfl: 'football/nfl', ncaaf: 'football/college-football', epl: 'soccer/eng.1', nba: 'basketball/nba', wnba: 'basketball/wnba', nhl: 'hockey/nhl', mlb: 'baseball/mlb', mls: 'soccer/usa.1',
+    ...Object.fromEntries(LEAGUES.map((l) => [l.id, l.path])),
     nascar: 'racing/nascar-premier', f1: 'racing/f1', indycar: 'racing/irl', ufc: 'mma/ufc'
   }
   /** Sports ESPN has no feed for: their logo comes from Wikipedia/Wikidata. */
@@ -1416,7 +1414,7 @@ export class Service {
     if (!l) return []
     const c = this.boardCache.get(leagueId)
     if (c && Date.now() - c.at < maxAge) return c.games
-    const games = await fetchScoreboard(l)
+    const games = await fetchFollowBoard(l)
     this.boardCache.set(leagueId, { at: Date.now(), games })
     return games
   }
@@ -1437,7 +1435,7 @@ export class Service {
     const cards = await Promise.all(follows.map(async (f): Promise<MyTeamCard | null> => {
       const info = await this.teamInfo(f.league, f.name, force).catch(() => null)
       if (!info) return null
-      const mine = (g: Game) => g.home.id === info.id || g.away.id === info.id
+      const mine = (g: Game) => (g.home.id || g.away.id ? g.home.id === info.id || g.away.id === info.id : !!sideOf(g, info.name))
       const today = (await this.board(f.league, force ? 0 : 60_000).catch(() => [] as Game[])).filter(mine)
       const sched = info.schedule
       const now = Date.now()
@@ -1450,43 +1448,58 @@ export class Service {
     return { illustrative: false, cards: cards.filter((c): c is MyTeamCard => !!c).sort((a, b) => rank(a) - rank(b)) }
   }
 
-  private scoreState = new Map<string, { state: Game['state']; home: string | null; away: string | null; soon: boolean }>()
-  private lastScoreCheck = 0
-  /**
-   * Called every minute. Checks followed teams' games every minute while one is live or about
-   * to start, otherwise every 10 minutes, and returns alerts for start, scores and finals.
-   */
-  async scoreAlerts(now = Date.now()): Promise<AppAlert[]> {
+  private live = new LiveGames({
+    follows: () => this.teamFollows(),
+    leagueName: (id) => LEAGUES.find((l) => l.id === id)?.name ?? id.toUpperCase(),
+    teams: (id) => this.teamList(id),
+    board: (id) => this.board(id, 20_000),
+    game: (id, g) => fetchGame(LEAGUES.find((l) => l.id === id)!, g)
+  })
+  private liveStarted = false
+  private alerted = new Set<string>()
+  private liveSeen = ''
+
+  /** Reads the followed teams' games that are due, and returns alerts for starts, scores and finals. */
+  async checkLive(now = Date.now()): Promise<AppAlert[]> {
     const s = this.db.getSettings()
-    if (!s.notify.scores || this.demoItems) return []
-    const follows = this.teamFollows(s)
-    if (!follows.length) return []
-    const busy = [...this.scoreState.values()].some((v) => v.state === 'in' || v.soon)
-    if (!busy && now - this.lastScoreCheck < 10 * 60_000) return []
-    this.lastScoreCheck = now
-    const alerts: AppAlert[] = []
-    const firstRun = this.scoreState.size === 0
-    for (const league of [...new Set(follows.map((f) => f.league))]) {
-      const games = await this.board(league, 50_000).catch(() => [] as Game[])
-      for (const f of follows.filter((x) => x.league === league)) {
-        const prefs = { ...DEFAULT_TEAM_ALERTS, ...(s.sports.alerts[league + ':' + f.name] ?? {}) }
-        for (const g of games) {
-          const side = sideOf(g, f.name)
-          if (!side) continue
-          const key = g.id
-          const prev = this.scoreState.get(key)
-          const soon = g.state === 'pre' && g.start - now < 30 * 60_000 && g.start > now
-          this.scoreState.set(key, { state: g.state, home: g.home.score, away: g.away.score, soon })
-          if (firstRun || !prev) {
-            if (!firstRun && soon && prefs.start) alerts.push(scoreAlert(g, 'soon'))
-            continue
-          }
-          for (const kind of scoreChanges(prev, g, soon, prefs, s.sports.closeOnly)) alerts.push(scoreAlert(g, kind))
-        }
+    if (this.demoItems || (!s.sports.liveCard && !s.notify.scores)) return []
+    const changes = await this.live.check(now)
+    const firstRun = !this.liveStarted
+    if (changes.length) this.liveStarted = true
+    const out: AppAlert[] = []
+    for (const c of changes) {
+      const g = c.game
+      if (g.state === 'in') {
+        const text = `Read ${g.away.name} ${g.away.score ?? ''}, ${g.home.name} ${g.home.score ?? ''} live from ${g.source ?? 'ESPN'}`
+        if (text !== this.liveSeen) markSeen(this.db, 'live', (this.liveSeen = text))
+      }
+      if (!s.notify.scores) continue
+      const prefs = { ...DEFAULT_TEAM_ALERTS, ...(s.sports.alerts[c.league + ':' + c.follow] ?? {}) }
+      const isSoon = (x: Game, at: number) => x.state === 'pre' && x.start > at && x.start - at < 30 * 60_000
+      const soon = isSoon(g, now)
+      const kinds: ScoreKind[] = c.prev
+        ? scoreChanges({ state: c.prev.state, home: c.prev.home.score, away: c.prev.away.score, soon: this.alerted.has(`score:${c.key}:soon`) }, g, soon, prefs, s.sports.closeOnly)
+        : !firstRun && soon && prefs.start ? ['soon'] : []
+      for (const kind of kinds) {
+        const a = scoreAlert(g, kind, c.key)
+        // Once each, even when two followed teams meet or a source repeats an older score.
+        if (this.alerted.has(a.key)) continue
+        this.alerted.add(a.key)
+        out.push(a)
       }
     }
-    const seen = new Set<string>()
-    return alerts.filter((a) => !seen.has(a.key) && seen.add(a.key))
+    return out
+  }
+
+  /** The followed teams' games that are on now, about to start, or just finished. */
+  liveGames(now = Date.now()): { games: LiveGame[]; illustrative: boolean } {
+    if (!this.db.getSettings().sports.liveCard) return { games: [], illustrative: false }
+    if (this.demoItems) return { illustrative: true, games: [{ key: 'd1', league: 'nfl', leagueName: 'Sample league', game: demoGames('nfl')[0], mine: ['away'], phase: 'live', checkedAt: now, stale: false }] }
+    return { games: this.live.view(now), illustrative: false }
+  }
+
+  liveWait(visible: boolean): number {
+    return this.live.wait(visible)
   }
 
   // ---------------- Diagnostics ----------------
@@ -1531,6 +1544,8 @@ export class Service {
           // No games is normal out of season.
           return `${j.events.length || 'no'} games listed today, league logo ${j.leagues?.[0]?.logos?.length ? 'yes' : 'missing'}`
         })),
+      ...Object.keys(BACKUPS).filter((id) => leagues.includes(id)).map((id) =>
+        probe('Scores', `${id.toUpperCase()} backup scores (${id === 'nhl' ? 'NHL.com' : 'MLB.com'})`, async () => `${(await BACKUPS[id](new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now()).replace(/-/g, ''), fetch)).length || 'no'} games listed today`)),
       probe('Scores', 'ESPN NFL teams list', async () => `${parseTeamsCount(await json('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=500'))} teams`),
       probe('Scores', 'ESPN NFL standings', async () => `${(await fetchStandings(LEAGUES.find((l) => l.id === 'nfl')!, fetch, 3)).length} groups`),
       probe('Images', 'ESPN team logo', () => image('https://a.espncdn.com/i/teamlogos/nfl/500/kc.png')),
@@ -1602,6 +1617,8 @@ export class Service {
 
     const anyAlert = Object.values(s.notify).some(Boolean)
     rows.push(traceRow('Alerts', 'Windows notifications', anyAlert, seen(this.db, 'alert'), 'None shown yet. Use "Send a test alert" to see one.', now))
+    const followsTeams = this.teamFollows(s).length > 0
+    rows.push(traceRow('Scores', 'Live game of a team you follow', s.sports.liveCard || s.notify.scores, seen(this.db, 'live'), !followsTeams ? 'You follow no teams. Pick one under Sports › Following.' : 'No game of theirs has been live while the app was running yet.', now))
     rows.push(traceRow('App', 'Updates', true, seen(this.db, 'update'), 'Not checked yet.', now))
     const lastBackup = Number(this.db.getMeta('lastBackup') ?? 0)
     rows.push(traceRow('App', 'Daily backup', s.backup.enabled, lastBackup ? { at: lastBackup, text: 'Backed up', ok: now - lastBackup < 3 * 86400_000 } : null, 'No backup yet.', now))
@@ -1749,9 +1766,15 @@ export class Service {
     }
     const path = Service.ESPN_PATH[leagueId]
     if (!path) return []
-    let list = this.teamLists.get(leagueId)
-    if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(leagueId, (list = { at: Date.now(), teams: await fetchTeams(path) }))
-    return list.teams.map((t) => ({ name: t.name, abbr: t.abbr, logo: t.logo })).sort((a, b) => a.name.localeCompare(b.name))
+    return (await this.teamList(leagueId)).map((t) => ({ name: t.name, abbr: t.abbr, logo: t.logo })).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  private async teamList(leagueId: string): Promise<TeamArt[]> {
+    const list = this.teamLists.get(leagueId)
+    if (list && Date.now() - list.at < 86_400_000) return list.teams
+    const teams = await fetchTeams(Service.ESPN_PATH[leagueId])
+    this.teamLists.set(leagueId, { at: Date.now(), teams })
+    return teams
   }
 
   private teamInfoCache = new Map<string, { at: number; info: TeamInfo }>()
@@ -1768,9 +1791,7 @@ export class Service {
         division: { name: 'Sample North', rows: [row('Riverton Rapids', 'RIV', '9-4', 'W2'), row('Lakeport Owls', 'LKP', '7-6', 'L1'), row('Granite City Forge', 'GCF', '5-8', 'W1')] },
         conference: { name: 'Sample Conference', rows: [row('Northshore Pilots', 'NSP', '10-3', 'W4'), row('Riverton Rapids', 'RIV', '9-4', 'W2'), row('Lakeport Owls', 'LKP', '7-6', 'L1'), row('Granite City Forge', 'GCF', '5-8', 'W1')] } }
     }
-    let list = this.teamLists.get(leagueId)
-    if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(leagueId, (list = { at: Date.now(), teams: await fetchTeams(path) }))
-    const t = matchTeam(list.teams, name)
+    const t = matchTeam(await this.teamList(leagueId), name)
     if (!t?.id) return null
     const key = leagueId + ':' + t.id
     const c = this.teamInfoCache.get(key)
@@ -1815,9 +1836,7 @@ export class Service {
       const path = Service.ESPN_PATH[sport]
       if (!path) return null
       return this.cachedArt(`team:${sport}:${n.toLowerCase()}`, async () => {
-        let list = this.teamLists.get(sport)
-        if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(sport, (list = { at: Date.now(), teams: await fetchTeams(path) }))
-        return matchTeam(list.teams, n)?.logo ?? null
+        return matchTeam(await this.teamList(sport), n)?.logo ?? null
       })
     }
     return this.cachedArt(`person:${sport}:${n.toLowerCase()}`, () => wikiPerson(n, sport))

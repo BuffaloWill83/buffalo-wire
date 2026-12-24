@@ -135,7 +135,7 @@ export interface Settings {
   /** Source ids that are never fetched or shown. */
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; /** Score alert choices per followed team, keyed "league:name". */ alerts: Record<string, TeamAlertPrefs>; /** Only alert scoring plays late in close games. */ closeOnly: boolean }
+  sports: { leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; /** Score alert choices per followed team, keyed "league:name". */ alerts: Record<string, TeamAlertPrefs>; /** Only alert scoring plays late in close games. */ closeOnly: boolean; /** Show followed teams' live games on Home and in the top bar. */ liveCard: boolean }
   /** No sound or pop-ups between these "HH:MM" times (alerts still collect in the app). */
   quietHours: { on: boolean; from: string; to: string }
   /** Desktop notifications, by kind. */
@@ -228,7 +228,7 @@ export const DEFAULT_SETTINGS: Settings = {
   preferredSources: [],
   blockedSources: [],
   customCategories: [],
-  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true, follows: [], alerts: {}, closeOnly: false },
+  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true, follows: [], alerts: {}, closeOnly: false, liveCard: true },
   quietHours: { on: false, from: '23:00', to: '07:00' },
   notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true, deals: true, scores: true },
   closeToTray: true,

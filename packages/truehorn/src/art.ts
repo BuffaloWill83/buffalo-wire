@@ -44,7 +44,7 @@ export function parseTeams(json: unknown): TeamArt[] {
 }
 
 export async function fetchTeams(path: string, fetchFn: typeof fetch = fetch): Promise<TeamArt[]> {
-  return parseTeams(await get(`${ESPN}/${path}/teams?limit=500`, fetchFn))
+  return parseTeams(await get(`${ESPN}/${path}/teams?limit=1000`, fetchFn))
 }
 
 /** "Colts", "Indianapolis Colts" and "IND" all find the Colts. */
@@ -75,8 +75,8 @@ export async function wikiLogo(title: string, fetchFn: typeof fetch = fetch): Pr
 
 /** Words that steer a Wikipedia search to the right person for each sport. */
 export const PERSON_CONTEXT: Record<string, string> = {
-  nfl: 'American football player', ncaaf: 'American football player', nba: 'basketball player', wnba: 'basketball player',
-  nhl: 'ice hockey player', mlb: 'baseball player', mls: 'soccer player', epl: 'footballer', nascar: 'NASCAR driver', f1: 'Formula One driver',
+  nfl: 'American football player', ncaaf: 'American football player', nba: 'basketball player', ncaam: 'basketball player', ncaaw: 'basketball player', ufl: 'American football player', wnba: 'basketball player',
+  nhl: 'ice hockey player', mlb: 'baseball player', mls: 'soccer player', epl: 'footballer', laliga: 'footballer', bundesliga: 'footballer', seriea: 'footballer', ligamx: 'footballer', nwsl: 'soccer player', nascar: 'NASCAR driver', f1: 'Formula One driver',
   indycar: 'IndyCar driver', ufc: 'mixed martial artist', boxing: 'boxer', wwe: 'professional wrestler', slap: 'Power Slap'
 }
 

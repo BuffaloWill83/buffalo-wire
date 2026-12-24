@@ -181,7 +181,6 @@ function startTicker(): void {
       }
     }
     if (n % 30 === 0) notify(await service.checkDeals().catch(() => []))
-    notify(await service.scoreAlerts().catch(() => []))
     if (n % 360 === 0) checkForUpdates(s.updateUrl, reportUpdate)
     // Every 6 hours, and again 10 minutes later so one failed request doesn't raise an alarm.
     if ((n % 360 === 20 || n % 360 === 30) && !quietNow()) notify(await service.watchSelf().catch(() => []))
@@ -197,6 +196,28 @@ function startTicker(): void {
       send('error', 'Backup failed: ' + String(e))
     }
   }, 60_000)
+}
+
+let liveTimer: NodeJS.Timeout | null = null
+let liveBusy = false
+/**
+ * Followed teams' games: read, sent to the window, alerts shown. Runs again after 15 seconds
+ * while a game is live, otherwise after up to a minute (which reads nothing unless a list is due).
+ */
+async function liveLoop(): Promise<void> {
+  if (liveBusy) return
+  liveBusy = true
+  if (liveTimer) clearTimeout(liveTimer)
+  try {
+    notify(await service.checkLive())
+  } catch (e) {
+    console.error('live scores', e)
+  } finally {
+    liveBusy = false
+    const visible = !!win?.isVisible() && !win.isMinimized()
+    send('live', service.liveGames())
+    liveTimer = setTimeout(() => void liveLoop(), service.liveWait(visible))
+  }
 }
 
 function createTray(): void {
@@ -373,6 +394,7 @@ function startApp(): void {
     const before = service.db.getSettings()
     const out = service.saveSettings(s as never)
     schedule()
+    void liveLoop() // a team just followed shows its game right away
     if (before.startWithWindows !== out.startWithWindows) applyLoginItem(out.startWithWindows)
     if (!before.setupDone && out.setupDone) void refreshAndAlert()
     return out
@@ -410,6 +432,7 @@ function startApp(): void {
   handle('center', (id: string) => service.center(id as never))
   handle('scores', (force?: boolean, only?: string[], window?: 'upcoming' | 'results') => service.scores(!!force, only, window))
   handle('races', (id: string, force?: boolean) => service.races(id, !!force))
+  handle('liveGames', () => service.liveGames())
   handle('sportLogos', () => service.sportLogos())
   handle('teamInfo', (league: string, name: string, force?: boolean) => service.teamInfo(String(league), String(name), !!force))
   handle('boxing', (force?: boolean) => service.boxing(!!force))
@@ -520,6 +543,7 @@ function startApp(): void {
   createTray()
   schedule()
   startTicker()
+  void liveLoop()
   applyLoginItem(db.getSettings().startWithWindows)
   setTimeout(() => checkForUpdates(db.getSettings().updateUrl, reportUpdate), 20_000)
   // Dev aid: BW_SCREENSHOT=file.png captures the window after startup and quits.
@@ -554,6 +578,7 @@ function startApp(): void {
   if (db.getSettings().setupDone) setTimeout(() => void refreshAndAlert(), 1500)
   // After the PC wakes from sleep, catch up right away instead of waiting for the next timer tick.
   powerMonitor.on('resume', () => {
+    setTimeout(() => void liveLoop(), 5000)
     const last = service.lastRefresh() ?? 0
     if (db.getSettings().setupDone && Date.now() - last > 10 * 60_000) setTimeout(() => void refreshAndAlert(), 5000)
   })

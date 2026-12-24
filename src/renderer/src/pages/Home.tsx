@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import { ago, bw, HOME_SECTIONS, todayLabel, type CatchUp, type FollowedRow, type HomeData, type HomeSection, type Settings, type StoryCard, type WeatherData } from '../api'
+import { ago, bw, HOME_SECTIONS, todayLabel, type CatchUp, type FollowedRow, type HomeData, type HomeSection, type Settings, type StoryCard, type WeatherData, type LiveGames } from '../api'
 import type { Go } from '../nav'
 import { StoryBadge } from '../components/Badge'
 import { AvatarStack, CoverageBar, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, StoryMeta, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
 import { MyTeams } from '../components/MyTeams'
+import { LiveGameCards } from '../components/LiveGames'
 
 type Tab = 'foryou' | 'local' | 'us' | 'world' | 'following'
 
 /** Home: the lead story, then the sections the person chose, in their order. */
-export function Home({ data, go, refreshing, lastRefresh, weather }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null; weather?: WeatherData | null }) {
+export function Home({ data, go, refreshing, lastRefresh, weather, live }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null; weather?: WeatherData | null; live?: LiveGames }) {
   const open = (s: StoryCard) => go({ page: 'home', storyId: s.id })
   const [settings, setSettings] = useState<Settings | null>(null)
   const [today, setToday] = useState<CatchUp | null>(null)
@@ -213,7 +214,8 @@ export function Home({ data, go, refreshing, lastRefresh, weather }: { data: Hom
         </div>
       )}
       <Masthead data={data} lastRefresh={lastRefresh} />
-      {!hidden.has('myteams') && <MyTeams go={go} version={version} />}
+      {live && <LiveGameCards data={live} go={go} />}
+      {!hidden.has('myteams') && <MyTeams go={go} version={version} playing={live?.games.filter((g) => g.phase === 'live').map((g) => g.key)} />}
 
       {/* Lead story */}
       <article className={'lead' + (cover ? ' cover' : ' no-photo')} onClick={() => open(lead)}>
