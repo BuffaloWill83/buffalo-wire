@@ -52,7 +52,7 @@ const ARTICLE_KINDS = {
 const REFERS_BACK = /^(this|these|those|that|they|it|its|he|she|his|her|their|such|some)\b/i
 const REPORTING = new Set(['news_report', 'interview_or_quotes', 'explainer'])
 
-const PARTS = ['why_it_matters', 'impact', 'background', 'possible_outcomes'] as const
+const PARTS = ['why_it_matters', 'impact', 'background'] as const
 
 const wordsOf = (s: string): string[] => s.toLowerCase().match(/[\p{L}\d]+/gu) ?? []
 
@@ -76,6 +76,65 @@ export function supported(claim: string, quote: string, verdict: string, article
   // Only a quote that really is from the article shows that; the model sometimes quotes the note instead.
   if (GUESS.test(claim) && !AHEAD.test(quote) && copied(quote, article) >= 0.6) return false
   return verdict === 'true'
+}
+
+const CONTESTED = /\b(claim(s|ed|ing)?|alleg(e|es|ed|ing|edly)|accus(e|es|ed|ing)|insist(s|ed)?|argu(e|es|ed|ing)|contend(s|ed)?|critici[sz](e|es|ed|ing)|blam(e|es|ed|ing)|denounc(e|es|ed|ing))\b/i
+const CREDITS = /\b(sa(y|ys|id|ying)|according to|told|statement|announced|reported(ly)?|stat(es|ed|ing)|warn(s|ed|ing)?|den(y|ies|ied)|call(s|ed)|describ(es|ed)|believ(es|ed)|suspected|testified)\b/i
+
+/**
+ * Is this somebody's claim, repeated as if it were established? True when its numbers or wording
+ * are only found inside a quotation, or in a sentence where someone claims, alleges or accuses,
+ * and it doesn't say whose words they are.
+ */
+export function claimAsFact(claim: string, article: string): boolean {
+  if (CONTESTED.test(claim) || CREDITS.test(claim)) return false
+  const own = stripQuotes(article)
+  // "2 million children", not just "2", which turns up everywhere.
+  const phrases = wordsOf(claim).flatMap((w, i, all) => (/^\d/.test(w) && all[i + 1] ? [`${w} ${all[i + 1]}`] : []))
+  const flat = (t: string) => ` ${wordsOf(t).join(' ')} `
+  const [all, unquoted] = [flat(article), flat(own)]
+  if (phrases.some((p) => all.includes(` ${p} `) && !unquoted.includes(` ${p} `))) return true
+  if (copied(claim, article) >= 0.4 && copied(claim, own) < copied(claim, article) / 2) return true
+  const said = new Set(wordsOf(claim).filter((w) => w.length > 3))
+  let best = { share: 0, contested: false }
+  for (const s of splitSentences(article)) {
+    const have = new Set(wordsOf(s))
+    const share = [...said].filter((w) => have.has(w)).length / Math.max(1, said.size)
+    // The same thing reported plainly elsewhere settles it.
+    if (share > best.share || (share === best.share && best.contested)) best = { share, contested: CONTESTED.test(s) }
+  }
+  return best.share >= 0.6 && best.contested
+}
+
+const COMING = /\b(will|(is|are) (now |also |still )?(set|expected|scheduled|due|planning|poised|slated) (to|for|on|in|next|this)|(plans|vows|vowed|has until|have until) to)\b/i
+const NOT_COMING = /\b(would|could|couldn't|may|might|previously|originally|earlier|had|sign up|subscribe|newsletter|click|watch|read more|updated|you|your|I|we|our|hopes?|hoping|hopeful|convince|likely|tend|looks like|suggests?|intended|prefer|trailer)\b|\bif\b.*\bwill\b|\b(is|are|was|were) (generally|usually|typically)\b|[“”"?…]/i
+const COMMON = new Set('after about again against ahead also amid another been before being could days down during ever first from have here into just last like made make more most much near next over said says since some soon still than that their them then there these they this those three time today under until week were what when where which while will with would year years your'.split(' '))
+const stem = (w: string) => w.replace(/(ings?|ers?|ed|es|s|e)$/, '')
+const gist = (t: string) => wordsOf(t.replace(/['’]s\b/g, '')).filter((w) => w.length > 3 && !COMMON.has(w)).map(stem)
+
+/**
+ * "Possible outcomes": the article's own sentences about a next step in this story, at most two.
+ * Plain rules, no model: qwen3:4b can't tell what is still ahead from what is over, and its own
+ * guesses about the future were where most mistakes were.
+ */
+export function aheadSentences(title: string, articles: string[], max = 2): string[] {
+  const about = new Set(gist(title))
+  const found: { s: string; score: number }[] = []
+  for (const text of articles) {
+    const own = stripQuotes(text)
+    for (const s of splitSentences(text)) {
+      const n = wordsOf(s).length
+      if (n < 9 || n > 40 || !/[.]$/.test(s) || NOT_COMING.test(s) || REFERS_BACK.test(s) || /^(but|and|so|however|still|in the|for now)\b/i.test(s)) continue
+      const cue = COMING.exec(s)
+      if (!cue || copied(s, own) < 0.95) continue
+      // "Jordan will soon execute three men" is old news under "Jordan executes three men".
+      if (gist(s.slice(cue.index + cue[0].length)).slice(0, 1).some((w) => about.has(w))) continue
+      const score = new Set(gist(s).filter((w) => about.has(w))).size
+      if (score < 2 || found.some((o) => copied(s, o.s) > 0.4 || copied(o.s, s) > 0.4)) continue
+      found.push({ s, score })
+    }
+  }
+  return found.sort((x, y) => y.score - x.score).slice(0, max).map((f) => f.s)
 }
 
 export interface OllamaOptions {
@@ -207,7 +266,7 @@ ${text.replace(/\n{2,}/g, '\n').slice(0, 1000)}`
     // The instructions are prose on purpose: given a form ("impact: what has changed?"), qwen3:4b copies the form back.
     const instructions = `You explain news to a reader. Use ONLY the information below. Never add facts, numbers, names or quotes that are not in it, and do not guess what may happen.
 Write plain, neutral sentences in your own words about the events. Do not repeat the headline, give opinions, or mention "the text" or "the article".`
-    const task = `Now write the explanation for the reader, with one or two full sentences in each part. Begin with why it matters, naming the people or groups affected. Then give the impact so far, meaning what has already changed. Then the background that led to it. For the possible outcomes, copy word for word one or two sentences from the article that say what is still ahead, such as a date, a decision or a risk. Leave a part empty when nothing above covers it.`
+    const task = `Now write the explanation for the reader, with one or two full sentences in each part. Begin with why it matters, naming the people or groups affected. Then give the impact so far, meaning what has already changed. Then the background that led to it.  Leave a part empty when nothing above covers it.`
     const prompt = `${instructions}
 
 Headline: ${story.title}
@@ -228,8 +287,7 @@ ${task}`
         (s) =>
           wordsOf(s).length >= 5 &&
           !/…|\.\.\./.test(s) && // scraps cut and pasted from the page
-          // Most mistakes were about what comes next, so that part has to be the article's own words, and not somebody's quote.
-          (k !== 'possible_outcomes' || (AHEAD.test(s) && !REFERS_BACK.test(s) && copied(s, stripQuotes(excerpt)) >= 0.9)) &&
+          !claimAsFact(s, excerpt) &&
           copied(s, instructions + task) < 0.5 &&
           copied(s, story.title) < 0.8 &&
           !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b|\b(this|the) field\b|\b(does|do|did) not specify\b/i.test(s)
@@ -239,12 +297,13 @@ ${task}`
     const good = claims.length ? await this.checkClaims(claims, `${story.title}\n${excerpt}`) : []
     if (!good.some(Boolean)) throw new Error("The model's answer didn't match the story, so it was thrown away. Try again.")
     let i = 0
-    const [why, impact, background, outcomes] = parts.map((p) => {
+    const [why, impact, background] = parts.map((p) => {
       let prev = true
       // "They also…" makes no sense, or means someone else, once the sentence before it is gone.
       const kept = p.filter((s) => (prev = good[i++] && (prev || !REFERS_BACK.test(s))))
       return kept.join(' ') || 'Not enough information.'
     })
+    const outcomes = aheadSentences(story.title, articleTexts).join(' ') || 'Not enough information.'
     return `WHY IT MATTERS: ${why}\nIMPACT: ${impact}\nBACKGROUND: ${background}\nPOSSIBLE OUTCOMES: ${outcomes}`
   }
 

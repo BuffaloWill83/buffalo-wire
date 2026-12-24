@@ -12,6 +12,19 @@ function features(a: Article): string[] {
   return [...title, ...title, ...contentTokens(lead)]
 }
 
+const NOT_A_NAME = /^((Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|January|February|March|April|May|June|July|August|September|October|November|December|Christmas|Police|State|County|City|Department|Office|Officer|Force|Fire|Court|Highway|Interstate|Hospital|University|School|National|Center|News|Images|Photo|Read|Reads|Popular|Stories|Associated|Press|Reuters|Getty)$/
+
+/** Capitalized words in mid-sentence: people, places, companies. Not abbreviations: every DUI story says DUI. */
+function namesIn(a: Article): Set<string> {
+  const out = new Set<string>()
+  for (const m of a.text.slice(0, 4000).matchAll(/(?<=[a-z0-9,;)] )[A-Z][\p{L}'’-]{2,}(?: [A-Z][\p{L}'’-]{2,})*/gu))
+    for (const w of m[0].split(' ')) {
+      const n = w.replace(/['’]s$/, '')
+      if (n.length > 2 && !NOT_A_NAME.test(n) && n !== n.toUpperCase()) for (const t of contentTokens(n)) out.add(t)
+    }
+  return out
+}
+
 export interface ClusterOptions {
   threshold?: number
   /** Max hours between an article and the cluster's newest article. */
@@ -60,6 +73,22 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
     for (const t of titleToks[i]) if ((c.titleWords.get(t) ?? 0) >= need) n++
     return n
   }
+  // Three drunk-driving crashes in three states read alike but name nobody in common. Two full
+  // articles that share no particular name are different events, unless their headlines settle it.
+  const names = sorted.map(namesIn)
+  const nameDf = new Map<string, number>()
+  for (const s of names) for (const w of s) nameDf.set(w, (nameDf.get(w) ?? 0) + 1)
+  const rare = names.map((s) => [...s].filter((w) => nameDf.get(w)! <= Math.max(5, N * 0.02)))
+  const sameEvent = (c: C, i: number) => {
+    if (rare[i].length < 4) return true
+    const full = c.members.filter((m) => rare[m].length >= 4)
+    if (full.length < c.members.length) return true
+    return full.some((m) => {
+      if (rare[i].some((w) => names[m].has(w))) return true
+      const both = [...titleToks[i]].filter((t) => titleToks[m].has(t))
+      return both.length >= 4 || both.some((t) => names[i].has(t) || names[m].has(t))
+    })
+  }
   const clusters: C[] = []
   sorted.forEach((a, i) => {
     // syndicated copies go with what they copy
@@ -77,7 +106,7 @@ export function clusterArticles(articles: Article[], opts: ClusterOptions = {}):
       if (a.publishedAt - c.oldest > spanMs) continue
       if (sharedTitle(c, i) < 2) continue
       const s = cosine(vecs[i], c.centroid)
-      if (s > bestSim) {
+      if (s > bestSim && sameEvent(c, i)) {
         bestSim = s
         best = c
       }

@@ -61,15 +61,59 @@ export function storeName(url: string): string {
   }
 }
 
-function products(node: unknown, out: J[] = []): J[] {
-  if (Array.isArray(node)) node.forEach((n) => products(n, out))
+function products(node: unknown, url: string, out: J[] = []): J[] {
+  if (Array.isArray(node)) node.forEach((n) => products(n, url, out))
   else if (node && typeof node === 'object') {
     const n = node as J
     const t = n['@type']
     if (t === 'Product' || (Array.isArray(t) && t.includes('Product'))) out.push(n)
-    if (n['@graph']) products(n['@graph'], out)
+    // One page, several versions (size, color, bundle): the one the link names, else the first the store lists.
+    else if (t === 'ProductGroup' && Array.isArray(n.hasVariant) && n.hasVariant.length) {
+      const picked = new URL(url).searchParams
+      const id = picked.get('variant') ?? picked.get('id') ?? picked.get('sku')
+      const v: J = (id && n.hasVariant.find((x: J) => x?.sku === id || String(x?.offers?.url ?? x?.offers?.[0]?.url ?? '').includes(id))) || n.hasVariant[0]
+      out.push({ ...v, name: n.name ?? v.name, brand: v.brand ?? n.brand, aggregateRating: v.aggregateRating ?? n.aggregateRating })
+    }
+    if (n['@graph']) products(n['@graph'], url, out)
   }
   return out
+}
+
+type Partly = Partial<Omit<PriceRead, 'store' | 'specs' | 'currency'>>
+
+/** Amazon publishes no product data, but its buy box carries the price of a new one. */
+function readAmazon(document: Document): Partly {
+  const text = (sel: string) => document.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim() || null
+  const price = num(document.querySelector('#twister-plus-price-data-price')?.getAttribute('value')) ?? num(text('#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen')) ?? num(text('#corePrice_feature_div .a-offscreen'))
+  const basis = document.querySelector('.basisPrice')
+  const stars = document.querySelector('#acrPopover')?.getAttribute('title')?.match(/^([\d.]+) out of 5/)
+  const avail = text('#availability')
+  return {
+    title: text('#productTitle') ?? undefined,
+    price,
+    listPrice: /list price|was|typical/i.test(basis?.textContent ?? '') ? num(basis?.querySelector('.a-offscreen')?.textContent) : null,
+    image: document.querySelector('#landingImage')?.getAttribute('src') ?? null,
+    inStock: avail ? /in stock|left in stock|usually ships/i.test(avail) && !/unavailable/i.test(avail) : null,
+    rating: stars ? Number(stars[1]) : null,
+    reviews: num(text('#acrCustomerReviewText'))
+  }
+}
+
+/** Walmart keeps the product in the page's own data. Other prices on the page belong to other items. */
+function readWalmart(document: Document): Partly {
+  let p: J | undefined
+  try { p = JSON.parse(document.querySelector('#__NEXT_DATA__')?.textContent ?? '')?.props?.pageProps?.initialData?.data?.product } catch { /* layout changed */ }
+  if (!p) return {}
+  return {
+    title: typeof p.name === 'string' ? p.name : undefined,
+    price: num(p.priceInfo?.currentPrice?.price),
+    listPrice: num(p.priceInfo?.wasPrice?.price),
+    image: p.imageInfo?.thumbnailUrl ?? null,
+    inStock: typeof p.availabilityStatus === 'string' ? p.availabilityStatus === 'IN_STOCK' : null,
+    brand: typeof p.brand === 'string' ? p.brand : null,
+    rating: num(p.averageRating),
+    reviews: num(p.numberOfReviews)
+  }
 }
 
 /** Read the price the page itself publishes: schema.org Product data first, then price meta tags. */
@@ -96,7 +140,7 @@ export function parseProductPage(html: string, url: string): PriceRead {
   for (const s of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
     let data: unknown
     try { data = JSON.parse(s.textContent ?? '') } catch { continue }
-    for (const p of products(data)) {
+    for (const p of products(data, url)) {
       title ||= String(p.name ?? '')
       brand ||= typeof p.brand === 'string' ? p.brand : p.brand?.name ? String(p.brand.name) : null
       const ar = p.aggregateRating
@@ -131,6 +175,18 @@ export function parseProductPage(html: string, url: string): PriceRead {
     }
   }
   if (price == null) {
+    const store = storeName(url)
+    const own: Partly = store === 'Amazon' ? readAmazon(document) : store === 'Walmart' ? readWalmart(document) : {}
+    price = own.price ?? null
+    listPrice = own.listPrice ?? listPrice
+    title = own.title ?? title
+    image = own.image ?? image
+    inStock = own.inStock ?? inStock
+    brand = own.brand ?? brand
+    rating = own.rating ?? rating
+    reviews = own.reviews ?? reviews
+  }
+  if (price == null) {
     price = num(meta('product:price:amount', 'og:price:amount', 'price'))
     currency ||= meta('product:price:currency', 'og:price:currency', 'priceCurrency') ?? ''
   }
@@ -150,7 +206,7 @@ export async function readProduct(url: string, userAgent: string, fetchFn: typeo
     redirect: 'follow',
     signal: AbortSignal.timeout(20000)
   })
-  if (!r.ok) throw new Error(`The store returned HTTP ${r.status}${r.status === 403 || r.status === 503 ? ' (it may block automated price checks)' : ''}`)
+  if (!r.ok) throw new Error(`The store returned HTTP ${r.status}${r.status === 403 || r.status === 503 ? ' (it turns away automated price checks, so type its price in yourself)' : ''}`)
   return parseProductPage(await r.text(), url)
 }
 

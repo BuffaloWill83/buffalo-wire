@@ -145,6 +145,25 @@ const stat = (stats: J[], ...names: string[]): string | null => {
   return null
 }
 
+/** Best team first: the league's own rank, else games behind, then points, winning share and seed. */
+function inOrder(entries: J[]): J[] {
+  const n = (e: J, name: string): number | null => {
+    const v = stat(e.stats ?? [], name)
+    if (v === '-') return 0
+    const x = parseFloat(v ?? '')
+    return Number.isFinite(x) ? x : null
+  }
+  const by: [string, 1 | -1][] = [['rank', 1], ['gamesBehind', 1], ['winPercent', -1], ['points', -1], ['playoffSeed', 1]]
+  const usable = by.filter(([k]) => entries.every((e) => n(e, k) != null))
+  return [...entries].sort((a, b) => {
+    for (const [k, dir] of usable) {
+      const d = (n(a, k)! - n(b, k)!) * dir
+      if (d) return d
+    }
+    return 0
+  })
+}
+
 export function parseStandings(json: unknown): StandingGroup[] {
   const out: StandingGroup[] = []
   const walk = (node: J) => {
@@ -152,17 +171,20 @@ export function parseStandings(json: unknown): StandingGroup[] {
     if (Array.isArray(entries) && entries.length) {
       out.push({
         name: String(node.name ?? node.abbreviation ?? ''),
-        rows: entries.map((en: J) => {
+        // ESPN doesn't always list a division in order.
+        rows: inOrder(entries).map((en: J) => {
           const s: J[] = en.stats ?? []
           const w = stat(s, 'wins') ?? '0'
           const l = stat(s, 'losses') ?? '0'
           const t = stat(s, 'ties', 'otLosses', 'OTLosses')
+          // ESPN's own summary is right where the separate counts are not (college football lists no losses).
+          const overall = stat(s, 'overall')?.split(',')[0].trim() ?? ''
           return {
             team: String(en.team?.displayName ?? en.team?.name ?? ''),
             abbr: String(en.team?.abbreviation ?? ''),
             logo: en.team?.logos?.[0]?.href ?? en.team?.logo ?? null,
             id: en.team?.id != null ? String(en.team.id) : undefined,
-            record: t && t !== '0' ? `${w}-${l}-${t}` : `${w}-${l}`,
+            record: /^\d+-\d+(-\d+)?$/.test(overall) ? overall : t && t !== '0' ? `${w}-${l}-${t}` : `${w}-${l}`,
             pct: stat(s, 'winPercent', 'points'),
             extra: stat(s, 'gamesBehind', 'streak')
           }
@@ -178,28 +200,55 @@ export function parseStandings(json: unknown): StandingGroup[] {
 
 const base = 'https://site.api.espn.com/apis'
 
-const ymd = (t: number) => { const d = new Date(t); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}` }
+const DAY = 86_400_000
+/** The date in New York, which is how ESPN files games. */
+const ymd = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t).replace(/-/g, '')
+
+/** Finished days don't change, so they are read once. */
+const doneDays = new Map<string, Game[]>()
 
 /**
  * Games for a league. With no window: ESPN's default board (today, or the current week for
  * football, which ESPN keeps on the finished week until midweek). With a window: the next
- * 10 days (upcoming) or the last 8 days (results), merged with the default board for live games.
+ * 7 days (upcoming) or the last 8 days (results), merged with the default board for live games.
+ * ESPN stopped answering date ranges for team sports in 2026, so each day is asked for on its own.
  */
 export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fetch, window?: 'upcoming' | 'results', now = Date.now()): Promise<Game[]> {
-  const get = async (q: string) => {
+  const load = async (q: string): Promise<{ json: J; games: Game[] }> => {
     const r = await fetchFn(`${base}/site/v2/sports/${league.path}/scoreboard${q}`, { signal: AbortSignal.timeout(15000) })
     if (!r.ok) throw new Error(`Scores unavailable (HTTP ${r.status})`)
-    const games = parseScoreboard(await r.json(), league.id)
+    const json = (await r.json()) as J
+    const games = parseScoreboard(json, league.id)
     for (const g of games) for (const side of [g.home, g.away]) side.logo ??= espnTeamLogo(league.id, side.abbr, side.id)
-    return games
+    return { json, games }
   }
-  if (!window) return get('')
-  const D = 86_400_000
-  const range = window === 'upcoming' ? `${ymd(now)}-${ymd(now + 7 * D)}` : `${ymd(now - 8 * D)}-${ymd(now)}`
-  const [ranged, plain] = await Promise.allSettled([get(`?dates=${range}&limit=300`), get('')])
+  const plain = await load('').catch((e: Error) => e)
+  if (!window) {
+    if (plain instanceof Error) throw plain
+    return plain.games
+  }
+  let days = Array.from({ length: window === 'upcoming' ? 8 : 9 }, (_, i) => ymd(window === 'upcoming' ? now + i * DAY : now - i * DAY))
+  // Most leagues list the days they play; skip the others.
+  const cal: J | undefined = plain instanceof Error ? undefined : plain.json.leagues?.[0]
+  if (cal?.calendarType === 'day' && cal.calendarIsWhitelist && Array.isArray(cal.calendar)) {
+    const play = new Set(cal.calendar.map((d: unknown) => String(d).slice(0, 10).replace(/-/g, '')))
+    days = days.filter((d) => play.has(d))
+  }
+  const byDay = await Promise.allSettled(days.map(async (d) => {
+    const key = `${league.id}:${d}`
+    const hit = doneDays.get(key)
+    if (hit) return hit
+    const { games } = await load(`?dates=${d}&limit=300`)
+    if (d < ymd(now - DAY) && games.every((g) => g.state === 'post')) doneDays.set(key, games)
+    return games
+  }))
+  const failed = byDay.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+  // Say so when the days can't be read, instead of showing an empty list as if nothing was played.
+  if (failed.length && failed.length === byDay.length) throw failed[0].reason
+  if (!days.length && plain instanceof Error) throw plain
   const seen = new Map<string, Game>()
-  for (const r of [plain, ranged]) if (r.status === 'fulfilled') for (const g of r.value) seen.set(g.id, g)
-  if (!seen.size && ranged.status === 'rejected' && plain.status === 'rejected') throw ranged.reason
+  for (const g of plain instanceof Error ? [] : plain.games) seen.set(g.id, g)
+  for (const r of byDay) if (r.status === 'fulfilled') for (const g of r.value) seen.set(g.id, g)
   return [...seen.values()]
 }
 

@@ -153,3 +153,24 @@ describe('parseRaceBoard', () => {
     expect(ev[1].results).toEqual([])
   })
 })
+
+describe('stores that keep the price in their own markup', () => {
+  it('reads the Amazon buy box, not the prices of other items on the page', () => {
+    const r = parseProductPage(`<title>Amazon.com: Fryer</title><div><span class="a-price"><span class="a-offscreen">$239.95</span></span></div>
+      <span id="productTitle"> Test Fryer </span><i id="acrPopover" title="4.7 out of 5 stars"></i><span id="acrCustomerReviewText">(59,603)</span>
+      <input type="hidden" id="twister-plus-price-data-price" value="89.99"><span class="basisPrice">List Price: <span class="a-price"><span class="a-offscreen">$119.99</span></span></span>
+      <div id="availability"><span> In Stock </span></div>`, 'https://www.amazon.com/dp/B0')
+    expect(r).toMatchObject({ title: 'Test Fryer', price: 89.99, listPrice: 119.99, rating: 4.7, reviews: 59603, inStock: true })
+  })
+  it('reads the Walmart product, not a recommended one', () => {
+    const product = { name: 'Test Fryer', brand: 'Acme', availabilityStatus: 'IN_STOCK', priceInfo: { currentPrice: { price: 85.66 }, wasPrice: { price: 99.99 } } }
+    const r = parseProductPage(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ ads: { currentPrice: { price: 139.95 } }, props: { pageProps: { initialData: { data: { product } } } } })}</script>`, 'https://www.walmart.com/ip/1')
+    expect(r).toMatchObject({ title: 'Test Fryer', price: 85.66, listPrice: 99.99, inStock: true })
+  })
+  it('takes the version the link names from a product group', () => {
+    const v = (sku: string, price: number) => ({ '@type': 'Product', sku, name: 'P ' + sku, offers: { '@type': 'Offer', price, priceCurrency: 'USD', url: 'https://s.example/p?id=' + sku } })
+    const html = `<script type="application/ld+json">${JSON.stringify({ '@type': 'ProductGroup', name: 'Printer', hasVariant: [v('a', 219), v('b', 199)] })}</script>`
+    expect(parseProductPage(html, 'https://s.example/p').price).toBe(219)
+    expect(parseProductPage(html, 'https://s.example/p?id=b').price).toBe(199)
+  })
+})

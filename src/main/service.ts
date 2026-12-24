@@ -1820,7 +1820,10 @@ export class Service {
       this.markNotified(kind, fresh.map((a) => a.key))
       if (primed && settings.notify[kind]) out.push(...fresh)
     }
-    take('breaking', cards.filter((c) => c.breaking && !(c.rumor && c.rumor.status !== 'confirmed')).map((c) => ({
+    // Polls, signings and previews spread as fast as real news, so sports only interrupts for teams and people you follow.
+    const mine = [...settings.sports.follows.map((f) => f.name), ...settings.sports.teams]
+    const sporty = (c: StoryCard) => c.category === 'Sports' || c.category === 'Fight Sports'
+    take('breaking', cards.filter((c) => c.breaking && !(c.rumor && c.rumor.status !== 'confirmed') && (!sporty(c) || this.matchKeywords(this.haystack(c), mine).length > 0)).map((c) => ({
       key: c.id, kind: 'breaking', title: 'Breaking: ' + c.title, body: `${c.independentOutlets} independent outlets · ${c.summary[0] ?? ''}`.slice(0, 220), route: { page: 'breaking', storyId: c.id }
     })))
     take('radar', this.radar(cards).map((h) => ({
@@ -1866,7 +1869,9 @@ export class Service {
       take('weather', wx)
     }
     this.db.setMeta('alertsPrimed', '1')
-    return out
+    // Only the first few pop up on their own, so a storm warning must not end up behind "13 more updates".
+    const order: AppAlert['kind'][] = ['weather', 'breaking', 'scores', 'deals', 'followed', 'watches', 'radar', 'feeds']
+    return out.sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind))
   }
 
   /** Text for a scheduled briefing notification. */
