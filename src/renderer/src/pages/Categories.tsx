@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { bw, type CategoryPref, type CustomCategory, type Settings, type StoryCard } from '../api'
 import type { Go } from '../nav'
+import { useLayout } from '../layout'
 import { Empty, SectionHead } from '../components/Bits'
 import { Icon } from '../components/Icon'
 import { Tile } from './Home'
 
 export function Categories({ go, category, version }: { go: Go; category?: string; version: number }) {
+  const { sportsOn } = useLayout()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [stories, setStories] = useState<StoryCard[]>([])
   useEffect(() => {
@@ -46,7 +48,7 @@ export function Categories({ go, category, version }: { go: Go; category?: strin
       </header>
       <SectionHead title="Category centers" note="Special layouts" />
       <div className="center-links">
-        {([['tech', 'Technology', 'tech', 'Announcements, research, tools'], ['sports', 'Sports', 'sports', 'Scores, schedules, standings'], ['gaming', 'Gaming', 'gaming', 'Releases, reviews, dev news'], ['printing', '3D Printing', 'printer', 'Printers, firmware, materials']] as const).map(([id, name, icon, sub]) => (
+        {([['tech', 'Technology', 'tech', 'Announcements, research, tools'], ['sports', 'Sports', 'sports', 'Scores, schedules, standings'], ['gaming', 'Gaming', 'gaming', 'Releases, reviews, dev news'], ['printing', '3D Printing', 'printer', 'Printers, firmware, materials']] as const).filter(([id]) => sportsOn || id !== 'sports').map(([id, name, icon, sub]) => (
           <button key={id} className="center-link" onClick={() => go({ page: 'center', center: id })}>
             <Icon name={icon} size={20} /><span><b>{name}</b><span className="meta-text">{sub}</span></span>
           </button>
@@ -56,7 +58,7 @@ export function Categories({ go, category, version }: { go: Go; category?: strin
       <CustomCats list={settings.customCategories} onSave={saveCustom} go={go} />
       <SectionHead title="All categories" note={`${settings.categories.filter((c) => c.followed).length} followed`} />
       <div className="panel flush">
-        {settings.categories.map((c, i) => (
+        {settings.categories.map((c, i) => !sportsOn && /^(Fight )?Sports$/.test(c.name) ? null : (
           <div key={c.name} className={'cat-row' + (c.hidden ? ' dim' : '')}>
             <button className="cat-name" onClick={() => go({ page: 'categories', category: c.name })}>{c.name}</button>
             <span className="grow" />

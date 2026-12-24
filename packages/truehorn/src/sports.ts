@@ -1,5 +1,6 @@
 import { channelsOf, oddsOf } from './art'
 import { athletePhoto } from './fights'
+import { BACKUPS } from './scoreBackups'
 // Scores, schedules and standings from ESPN's public JSON endpoints (unofficial, no key).
 // Parsing is defensive: if the format changes the UI shows "unavailable" instead of guessing.
 
@@ -8,6 +9,13 @@ export interface League {
   name: string
   sport: string
   path: string
+  /**
+   * College only: ESPN's plain board lists just the ranked teams in season, so ask for these
+   * groups by number (the first is the top division, the rest are added for followed teams).
+   */
+  groups?: string[]
+  /** Other competitions a club from this league also plays in, checked for followed clubs. */
+  cups?: string[]
 }
 
 export const LEAGUES: League[] = [
@@ -15,10 +23,18 @@ export const LEAGUES: League[] = [
   { id: 'nhl', name: 'NHL', sport: 'hockey', path: 'hockey/nhl' },
   { id: 'nba', name: 'NBA', sport: 'basketball', path: 'basketball/nba' },
   { id: 'mlb', name: 'MLB', sport: 'baseball', path: 'baseball/mlb' },
-  { id: 'ncaaf', name: 'College Football', sport: 'football', path: 'football/college-football' },
-  { id: 'mls', name: 'MLS', sport: 'soccer', path: 'soccer/usa.1' },
+  { id: 'ncaaf', name: 'College Football', sport: 'football', path: 'football/college-football', groups: ['80', '81'] },
+  { id: 'ncaam', name: "Men's College Basketball", sport: 'basketball', path: 'basketball/mens-college-basketball', groups: ['50'] },
+  { id: 'ncaaw', name: "Women's College Basketball", sport: 'basketball', path: 'basketball/womens-college-basketball', groups: ['50'] },
+  { id: 'mls', name: 'MLS', sport: 'soccer', path: 'soccer/usa.1', cups: ['concacaf.leagues.cup', 'usa.open', 'concacaf.champions'] },
   { id: 'wnba', name: 'WNBA', sport: 'basketball', path: 'basketball/wnba' },
-  { id: 'epl', name: 'Premier League', sport: 'soccer', path: 'soccer/eng.1' }
+  { id: 'epl', name: 'Premier League', sport: 'soccer', path: 'soccer/eng.1', cups: ['uefa.champions', 'uefa.europa', 'eng.fa', 'eng.league_cup'] },
+  { id: 'laliga', name: 'La Liga', sport: 'soccer', path: 'soccer/esp.1', cups: ['uefa.champions', 'uefa.europa'] },
+  { id: 'bundesliga', name: 'Bundesliga', sport: 'soccer', path: 'soccer/ger.1', cups: ['uefa.champions', 'uefa.europa'] },
+  { id: 'seriea', name: 'Serie A', sport: 'soccer', path: 'soccer/ita.1', cups: ['uefa.champions', 'uefa.europa'] },
+  { id: 'ligamx', name: 'Liga MX', sport: 'soccer', path: 'soccer/mex.1', cups: ['concacaf.leagues.cup', 'concacaf.champions'] },
+  { id: 'nwsl', name: 'NWSL', sport: 'soccer', path: 'soccer/usa.nwsl' },
+  { id: 'ufl', name: 'UFL', sport: 'football', path: 'football/ufl' }
 ]
 
 export interface TeamLine {
@@ -46,6 +62,17 @@ export interface GameLeader {
   teamAbbr: string | null
 }
 
+export interface Situation {
+  text: string
+  possession: string | null
+  lastPlay: string | null
+  redZone?: boolean
+  /** Baseball: runners on first, second and third. */
+  bases?: [boolean, boolean, boolean]
+  /** ESPN's estimate of the home team's chance to win, 0 to 1. */
+  homeWin?: number | null
+}
+
 export interface Game {
   id: string
   league: string
@@ -60,8 +87,16 @@ export interface Game {
   tv?: string[]
   /** Betting line, when ESPN lists one. */
   odds?: string | null
-  /** Football: "2nd & 7 at KC 34" and which team has the ball. */
-  situation?: { text: string; possession: string | null; lastPlay: string | null } | null
+  /** What is happening right now: "2nd & 7 at KC 34" or "2 outs · 1-2 count", who has the ball, the last play. */
+  situation?: Situation | null
+  /** Postponed, canceled or suspended: ESPN files these as finished, but there is no result. */
+  calledOff?: boolean
+  /** Where the score came from, when it isn't ESPN. */
+  source?: string
+  /** Name of that other competition, e.g. "UEFA Champions League". */
+  competition?: string
+  /** ESPN path when the game is in another competition than the league it is listed under (a cup). */
+  path?: string
   leaders?: GameLeader[]
   /** Short recap or preview line from the feed. */
   headline?: string | null
@@ -70,6 +105,21 @@ export interface Game {
 type J = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const hex = (v: unknown): string | null => (typeof v === 'string' && /^[0-9a-f]{6}$/i.test(v) ? '#' + v.toLowerCase() : null)
+
+function situationOf(sit: J | undefined, abbrOf: (id: unknown) => string | null): Situation | null {
+  if (!sit) return null
+  const lastPlay = typeof sit.lastPlay?.text === 'string' && sit.lastPlay.text.trim() ? sit.lastPlay.text.trim().replace(/^\(\d{1,2}:\d\d\)\s*/, '').replace(/\s*\(\)$/, '') : null
+  const chance = sit.lastPlay?.probability?.homeWinPercentage
+  const homeWin = typeof chance === 'number' && chance >= 0 && chance <= 1 ? chance : null
+  let text = String(sit.downDistanceText ?? sit.shortDownDistanceText ?? '')
+  let bases: Situation['bases']
+  if (typeof sit.outs === 'number') {
+    text = `${sit.outs} ${sit.outs === 1 ? 'out' : 'outs'}` + (typeof sit.balls === 'number' && typeof sit.strikes === 'number' ? ` · ${sit.balls}-${sit.strikes} count` : '')
+    bases = [!!sit.onFirst, !!sit.onSecond, !!sit.onThird]
+  }
+  if (!text && !lastPlay && homeWin == null) return null
+  return { text, possession: abbrOf(sit.possession), lastPlay, redZone: sit.isRedZone === true, bases, homeWin }
+}
 
 const team = (c: J | undefined): TeamLine => ({
   id: c?.team?.id != null ? String(c.team.id) : undefined,
@@ -107,7 +157,8 @@ export function parseScoreboard(json: unknown, league: string): Game[] {
       id: String(e.id),
       league,
       state,
-      situation: sit && (sit.downDistanceText || sit.shortDownDistanceText) ? { text: String(sit.downDistanceText ?? sit.shortDownDistanceText), possession: abbrOf(sit.possession), lastPlay: sit.lastPlay?.text ?? null } : null,
+      situation: state === 'in' ? situationOf(sit, abbrOf) : null,
+      calledOff: /POSTPONED|CANCELED|CANCELLED|SUSPENDED|ABANDONED/.test(String(st.name ?? '')),
       leaders,
       headline: comp.headlines?.[0]?.shortLinkText ?? comp.headlines?.[0]?.description ?? null,
       detail: String(st.shortDetail ?? st.detail ?? ''),
@@ -215,12 +266,19 @@ const doneDays = new Map<string, Game[]>()
  */
 export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fetch, window?: 'upcoming' | 'results', now = Date.now()): Promise<Game[]> {
   const load = async (q: string): Promise<{ json: J; games: Game[] }> => {
-    const r = await fetchFn(`${base}/site/v2/sports/${league.path}/scoreboard${q}`, { signal: AbortSignal.timeout(15000) })
-    if (!r.ok) throw new Error(`Scores unavailable (HTTP ${r.status})`)
-    const json = (await r.json()) as J
-    const games = parseScoreboard(json, league.id)
-    for (const g of games) for (const side of [g.home, g.away]) side.logo ??= espnTeamLogo(league.id, side.abbr, side.id)
-    return { json, games }
+    try {
+      const r = await fetchFn(`${base}/site/v2/sports/${league.path}/scoreboard${q}`, { signal: AbortSignal.timeout(15000) })
+      if (!r.ok) throw new Error(`Scores unavailable (HTTP ${r.status})`)
+      const json = (await r.json()) as J
+      return { json, games: withLogos(parseScoreboard(json, league.id), league.id) }
+    } catch (e) {
+      // The league's own feed stands in when ESPN can't be read.
+      const backup = BACKUPS[league.id]
+      if (!backup) throw e
+      const games = await backup(q.match(/dates=(\d{8})/)?.[1] ?? ymd(now), fetchFn).catch(() => null)
+      if (!games) throw e
+      return { json: {}, games }
+    }
   }
   const plain = await load('').catch((e: Error) => e)
   if (!window) {
@@ -238,7 +296,7 @@ export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fe
     const key = `${league.id}:${d}`
     const hit = doneDays.get(key)
     if (hit) return hit
-    const { games } = await load(`?dates=${d}&limit=300`)
+    const { games } = await load(`?dates=${d}&limit=300${league.groups ? `&groups=${league.groups[0]}` : ''}`)
     if (d < ymd(now - DAY) && games.every((g) => g.state === 'post')) doneDays.set(key, games)
     return games
   }))
@@ -252,6 +310,45 @@ export async function fetchScoreboard(league: League, fetchFn: typeof fetch = fe
   return [...seen.values()]
 }
 
+const withLogos = (games: Game[], leagueId: string): Game[] => {
+  for (const g of games) for (const side of [g.home, g.away]) side.logo ??= espnTeamLogo(leagueId, side.abbr, side.id)
+  return games
+}
+
+/**
+ * Every game on today's (football: this week's) board that a followed team could be in: the plain
+ * board, plus the college divisions ESPN leaves off it and the cups a club also plays in.
+ */
+export async function fetchFollowBoard(league: League, fetchFn: typeof fetch = fetch): Promise<Game[]> {
+  const extra = [
+    ...(league.groups ?? []).map((g) => ({ path: league.path, q: `?groups=${g}&limit=300` })),
+    ...(league.cups ?? []).map((c) => ({ path: `soccer/${c}`, q: '' }))
+  ]
+  const [plain, ...more] = await Promise.allSettled([
+    fetchScoreboard(league, fetchFn),
+    ...extra.map(async (x) => {
+      const r = await fetchFn(`${base}/site/v2/sports/${x.path}/scoreboard${x.q}`, { signal: AbortSignal.timeout(15000) })
+      if (!r.ok) throw new Error(`Scores unavailable (HTTP ${r.status})`)
+      const json = (await r.json()) as J
+      const competition = typeof json.leagues?.[0]?.name === 'string' ? json.leagues[0].name : undefined
+      return withLogos(parseScoreboard(json, league.id), league.id).map((g): Game => (x.path === league.path ? g : { ...g, path: x.path, competition }))
+    })
+  ])
+  if (plain.status === 'rejected' && more.every((m) => m.status === 'rejected')) throw plain.reason
+  const seen = new Map<string, Game>()
+  for (const p of [plain, ...more]) if (p.status === 'fulfilled') for (const g of p.value) if (!seen.has(g.id)) seen.set(g.id, g)
+  return [...seen.values()]
+}
+
+/** One game, fresh. A small request, so a live game can be asked for every few seconds. */
+export async function fetchGame(league: League, game: Pick<Game, 'id' | 'path'>, fetchFn: typeof fetch = fetch): Promise<Game> {
+  const r = await fetchFn(`${base}/site/v2/sports/${game.path ?? league.path}/scoreboard/${encodeURIComponent(game.id)}`, { signal: AbortSignal.timeout(10000) })
+  if (!r.ok) throw new Error(`Score unavailable (HTTP ${r.status})`)
+  const g = withLogos(parseScoreboard({ events: [await r.json()] }, league.id), league.id)[0]
+  if (g.id !== game.id || !g.home.name || g.home.name === 'TBD') throw new Error('Unexpected score format')
+  return game.path ? { ...g, path: game.path } : g
+}
+
 /**
  * ESPN's logo address for a team, the same pattern the Marquee app uses: pro leagues by
  * abbreviation (nfl/500/ind.png), college and soccer by team id.
@@ -260,8 +357,8 @@ export function espnTeamLogo(leagueId: string, abbr: string, id?: string): strin
   const pro: Record<string, string> = { nfl: 'nfl', nba: 'nba', mlb: 'mlb', nhl: 'nhl', wnba: 'wnba' }
   if (pro[leagueId] && abbr) return `https://a.espncdn.com/i/teamlogos/${pro[leagueId]}/500/${abbr.toLowerCase()}.png`
   if (!id) return null
-  if (leagueId === 'ncaaf') return `https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png`
-  if (leagueId === 'mls' || leagueId === 'epl') return `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`
+  if (/^ncaa[fmw]$/.test(leagueId)) return `https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png`
+  if (LEAGUES.find((l) => l.id === leagueId)?.sport === 'soccer') return `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`
   return null
 }
 

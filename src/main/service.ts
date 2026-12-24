@@ -9,6 +9,9 @@ import {
   resolveFeedInput,
   findDeadline,
   LEAGUES,
+  BACKUPS,
+  fetchFollowBoard,
+  fetchGame,
   fetchScoreboard,
   fetchStandings,
   type Game,
@@ -20,10 +23,14 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, CHECK_MODEL, enoughToAnalyze, findProof, mixedUp, splitSentences, type Proof, learnFrom, withLearned, askTerms, findPassages, checkAnswer, type Passage, type AnswerLine, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, isLiveFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, CHECK_MODEL, enoughToAnalyze, findProof, mixedUp, splitSentences, type Proof, learnFrom, withLearned, askTerms, findPassages, checkAnswer, type Passage, type AnswerLine, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, isSportsStory, SPORTS_CATEGORIES, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, isLiveFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
 import { statSync } from 'node:fs'
 import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type StoredNote, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
+import { LiveGames, sideOf, type LiveGame } from './liveGames'
+
+export { sideOf } from './liveGames'
+export type { LiveGame } from './liveGames'
 
 export interface StoryCard extends Story {
   rank: number
@@ -425,7 +432,7 @@ function demoGames(league: string): Game[] {
     ? [
         {
           id: 'd1', league, state: 'in', detail: '3rd · 8:42', start: now - 2 * H, home: t('Riverton Rapids', 'RIV', '20', '9-4', false, ['7', '6', '7']), away: t('Lakeport Owls', 'LKP', '17', '7-6', false, ['3', '14', '0']), venue: 'Harbor Field', broadcast: 'Sample TV',
-          situation: { text: '2nd & 7 at LKP 34', possession: 'RIV', lastPlay: 'J. Mercer pass short right to D. Ames for 6 yards (illustrative).' },
+          situation: { text: '2nd & 7 at LKP 34', possession: 'RIV', homeWin: 0.61, lastPlay: 'J. Mercer pass short right to D. Ames for 6 yards (illustrative).' },
           leaders: [{ category: 'PASS', name: 'J. Mercer', value: '18/26, 214 YDS, 2 TD', teamAbbr: 'RIV' }, { category: 'RUSH', name: 'T. Okafor', value: '14 CAR, 71 YDS', teamAbbr: 'LKP' }, { category: 'REC', name: 'D. Ames', value: '6 REC, 88 YDS', teamAbbr: 'RIV' }],
           headline: null
         },
@@ -440,23 +447,13 @@ function demoGames(league: string): Game[] {
 
 const parseTeamsCount = (j: Record<string, any>): number => (j?.sports?.[0]?.leagues?.[0]?.teams ?? []).length // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-
-/** Which side of a game a followed team is on, matched by name, short name or nickname. */
-export function sideOf(g: Game, name: string): 'home' | 'away' | null {
-  const n = fold(name).replace(/\s*\(sample\)$/, '')
-  const is = (t: Game['home']) => {
-    const full = fold(t.name)
-    return full === n || full.endsWith(' ' + n) || n.endsWith(' ' + full) || (!!t.abbr && fold(t.abbr) === n)
-  }
-  return is(g.home) ? 'home' : is(g.away) ? 'away' : null
-}
-
-type ScoreKind = 'soon' | 'start' | 'score' | 'final'
+type ScoreKind = 'soon' | 'start' | 'score' | 'final' | 'off'
 
 /** What changed in a followed game since the last check, filtered by the team's alert choices. */
 export function scoreChanges(prev: { state: Game['state']; home: string | null; away: string | null; soon: boolean }, g: Game, soon: boolean, prefs: TeamAlertPrefs, closeOnly = false): ScoreKind[] {
   const out: ScoreKind[] = []
+  // A postponed game is filed as finished, but it has no result.
+  if (g.calledOff) return prev.state !== 'post' && (prefs.start || prefs.final) ? ['off'] : []
   if (prefs.start && soon && !prev.soon && prev.state === 'pre') out.push('soon')
   if (prefs.start && prev.state === 'pre' && g.state === 'in') out.push('start')
   if (prefs.scores && g.state === 'in' && prev.state === 'in' && (prev.home !== g.home.score || prev.away !== g.away.score)) {
@@ -468,13 +465,14 @@ export function scoreChanges(prev: { state: Game['state']; home: string | null; 
   return out
 }
 
-function scoreAlert(g: Game, kind: ScoreKind): AppAlert {
+function scoreAlert(g: Game, kind: ScoreKind, gameKey = g.id): AppAlert {
   const line = `${g.away.name} ${g.away.score ?? ''} at ${g.home.name} ${g.home.score ?? ''}`.replace(/\s+/g, ' ').trim()
   const tv = (g.tv ?? [g.broadcast]).filter(Boolean).slice(0, 2).join(', ')
   const time = new Date(g.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  const body = { soon: `Starts at ${time}${tv ? ' on ' + tv : ''}`, start: `Underway${tv ? ' on ' + tv : ''}`, score: `${line} · ${g.detail}`, final: `Final: ${line}` }[kind]
-  const title = { soon: `${g.away.name} at ${g.home.name} starts soon`, start: `${g.away.name} at ${g.home.name} has started`, score: `Score: ${g.away.abbr || g.away.name} ${g.away.score} – ${g.home.abbr || g.home.name} ${g.home.score}`, final: `Final: ${g.away.abbr || g.away.name} ${g.away.score ?? ''}, ${g.home.abbr || g.home.name} ${g.home.score ?? ''}` }[kind]
-  return { key: `score:${g.id}:${kind}:${g.home.score}-${g.away.score}`, kind: 'scores', title, body, route: { page: 'sports' } }
+  const body = { soon: `Starts at ${time}${tv ? ' on ' + tv : ''}`, start: `Underway${tv ? ' on ' + tv : ''}`, score: `${line} · ${g.detail}`, final: `Final: ${line}`, off: `${g.away.name} at ${g.home.name}` }[kind]
+  const title = { soon: `${g.away.name} at ${g.home.name} starts soon`, start: `${g.away.name} at ${g.home.name} has started`, score: `Score: ${g.away.abbr || g.away.name} ${g.away.score} – ${g.home.abbr || g.home.name} ${g.home.score}`, final: `Final: ${g.away.abbr || g.away.name} ${g.away.score ?? ''}, ${g.home.abbr || g.home.name} ${g.home.score ?? ''}`, off: `Game off: ${g.detail || 'postponed'}` }[kind]
+  // Home is where the live game card is.
+  return { key: `score:${gameKey}:${kind}${kind === 'score' ? `:${g.home.score}-${g.away.score}` : ''}`, kind: 'scores', title, body, route: { page: 'home' } }
 }
 
 /** "Creality Ender-3 V3" is no alternative to "Creality Ender-3 V3 3D printer". */
@@ -487,6 +485,8 @@ export class Service {
   private running: Promise<unknown> | null = null
   private ai: OllamaProvider
   private aiStatusCache: ModelStatus | null = null
+  /** How sports pages are read. The app hands in Chromium's fetch, which holds up better on a crowded network. */
+  sportsFetch: typeof fetch = (u, o) => fetch(u, o)
 
   constructor(
     readonly db: Db,
@@ -812,6 +812,22 @@ export class Service {
     return !!this.demoItems
   }
 
+  private categoryOf(sourceIds: string[], sources: Map<string, Source>): string {
+    const counts = new Map<string, number>()
+    for (const id of sourceIds) {
+      const c = sources.get(id)?.category
+      if (c) counts.set(c, (counts.get(c) ?? 0) + (GENERAL_CATEGORIES.has(c) ? 0.5 : 1))
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'World'
+  }
+
+  /** Finds sports stories, wherever they were published, for when sports are switched off. */
+  private sportsTest(): (s: Pick<Story, 'title' | 'sourceIds' | 'articleIds'>) => boolean {
+    const sources = new Map<string, Source>(this.db.listSources().map((s) => [s.id, s]))
+    const urls = this.db.articleUrls(Date.now() - 7 * 86400_000)
+    return (s) => isSportsStory(s.title, this.categoryOf(s.sourceIds, sources), s.articleIds.map((id) => urls.get(id)).filter((u): u is string => !!u))
+  }
+
   stories(q: StoryQuery = {}): StoryCard[] {
     const interests = this.db.listInterests()
     const feedback = this.db.feedbackMap()
@@ -828,24 +844,18 @@ export class Service {
     const mute = settings.muteWords.map((w) => w.trim()).filter(Boolean)
     const noted = this.db.noteIds()
     const now = Date.now()
-    const categoryOf = (s: Story): string => {
-      const counts = new Map<string, number>()
-      for (const id of s.sourceIds) {
-        const c = sources.get(id)?.category
-        if (c) counts.set(c, (counts.get(c) ?? 0) + (GENERAL_CATEGORIES.has(c) ? 0.5 : 1))
-      }
-      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'World'
-    }
+    const sporty = settings.sports.on ? null : this.sportsTest()
     return this.db
       .listStories()
       .filter((s) => !s.sourceIds.every((id) => blocked.has(id)))
       .filter((s) => !mute.length || this.matchKeywords(this.haystack(s), mute).length === 0)
       .filter((s) => !(q.hideOpinion && s.opinionShare >= 0.999))
       .filter((s) => !settings.hideLowValue || !lowValueReason(s.title))
+      .filter((s) => !sporty?.(s))
       .filter((s) => !q.onlyCorroborated || s.badge === 'corroborated')
       .map((s) => {
         const fb = feedback.get(s.id) ?? 0
-        const category = categoryOf(s)
+        const category = this.categoryOf(s.sourceIds, sources)
         const rumor = rumorOf.get(s.id)
         const unconfirmed = !!rumor && rumor.status !== 'confirmed'
         const matched = interestMatch(s, interests).matched
@@ -906,7 +916,7 @@ export class Service {
         const c = this.fightCache.get(org.id)
         if (c && !force && Date.now() - c.at < 30 * 60_000) { events.push(...c.events); continue }
         try {
-          const ev = await fetchFightCard(org)
+          const ev = await fetchFightCard(org, this.sportsFetch)
           this.fightCache.set(org.id, { at: Date.now(), events: ev })
           events.push(...ev)
         } catch (e) {
@@ -955,7 +965,7 @@ export class Service {
       newCount: fresh.length,
       updatedCount: cards.filter((c) => c.firstSeen <= since && c.lastUpdated > since).length,
       newlyVerified: cards.filter((c) => c.badge === 'corroborated' && c.lastUpdated > since && !(c.rumor && c.rumor.status !== 'confirmed')).length,
-      rumorChanges: this.db.listRumors().filter((r) => r.changedAt > since).slice(0, 5).map((r) => ({ title: r.title, status: r.status })),
+      rumorChanges: this.shownRumors().filter((r) => r.changedAt > since).slice(0, 5).map((r) => ({ title: r.title, status: r.status })),
       radarCount: this.radar(cards).filter((h) => h.story.firstSeen > since).length
     }
   }
@@ -1154,10 +1164,15 @@ export class Service {
     }
   }
 
+  private shownRumors(): Rumor[] {
+    const sporty = this.db.getSettings().sports.on ? null : this.sportsTest()
+    return this.db.listRumors().filter((r) => !sporty?.({ title: r.title, sourceIds: r.sourceIds, articleIds: [] }))
+  }
+
   rumors(): (Rumor & { live: boolean; sourceNames: string[] })[] {
     const sources = new Map(this.db.listSources().map((s) => [s.id, s.name]))
     const live = new Set(this.db.listStories().map((s) => s.id))
-    return this.db.listRumors().map((r) => ({ ...r, live: live.has(r.storyId), sourceNames: r.sourceIds.map((id) => sources.get(id) ?? id) }))
+    return this.shownRumors().map((r) => ({ ...r, live: live.has(r.storyId), sourceNames: r.sourceIds.map((id) => sources.get(id) ?? id) }))
   }
 
   // ---------------- Opportunities ----------------
@@ -1257,7 +1272,7 @@ export class Service {
 
   /** ESPN paths for every sport on the Sports page (league logos and team lists). */
   private static ESPN_PATH: Record<string, string> = {
-    nfl: 'football/nfl', ncaaf: 'football/college-football', epl: 'soccer/eng.1', nba: 'basketball/nba', wnba: 'basketball/wnba', nhl: 'hockey/nhl', mlb: 'baseball/mlb', mls: 'soccer/usa.1',
+    ...Object.fromEntries(LEAGUES.map((l) => [l.id, l.path])),
     nascar: 'racing/nascar-premier', f1: 'racing/f1', indycar: 'racing/irl', ufc: 'mma/ufc'
   }
   /** Sports ESPN has no feed for: their logo comes from Wikipedia/Wikidata. */
@@ -1407,6 +1422,7 @@ export class Service {
   /** Followed teams in leagues that have team schedules. */
   private teamFollows(s = this.db.getSettings()): { league: string; name: string }[] {
     const team = new Set(LEAGUES.map((l) => l.id))
+    if (!s.sports.on) return []
     return s.sports.follows.filter((f) => team.has(f.sport) && Service.ESPN_PATH[f.sport]).map((f) => ({ league: f.sport, name: f.name }))
   }
 
@@ -1418,13 +1434,14 @@ export class Service {
     if (!l) return []
     const c = this.boardCache.get(leagueId)
     if (c && Date.now() - c.at < maxAge) return c.games
-    const games = await fetchScoreboard(l)
+    const games = await fetchFollowBoard(l, this.sportsFetch)
     this.boardCache.set(leagueId, { at: Date.now(), games })
     return games
   }
 
   /** One card per followed team: live game, else next game, plus the last result. */
   async myTeams(force = false): Promise<{ cards: MyTeamCard[]; illustrative: boolean }> {
+    if (!this.db.getSettings().sports.on) return { cards: [], illustrative: false }
     if (this.demoItems) {
       const nfl = demoGames('nfl'), nhl = demoGames('nhl')
       const mk = (league: string, name: string, abbr: string, color: string, live: Game | null, next: Game | null, last: Game | null): MyTeamCard =>
@@ -1439,7 +1456,7 @@ export class Service {
     const cards = await Promise.all(follows.map(async (f): Promise<MyTeamCard | null> => {
       const info = await this.teamInfo(f.league, f.name, force).catch(() => null)
       if (!info) return null
-      const mine = (g: Game) => g.home.id === info.id || g.away.id === info.id
+      const mine = (g: Game) => (g.home.id || g.away.id ? g.home.id === info.id || g.away.id === info.id : !!sideOf(g, info.name))
       const today = (await this.board(f.league, force ? 0 : 60_000).catch(() => [] as Game[])).filter(mine)
       const sched = info.schedule
       const now = Date.now()
@@ -1452,43 +1469,59 @@ export class Service {
     return { illustrative: false, cards: cards.filter((c): c is MyTeamCard => !!c).sort((a, b) => rank(a) - rank(b)) }
   }
 
-  private scoreState = new Map<string, { state: Game['state']; home: string | null; away: string | null; soon: boolean }>()
-  private lastScoreCheck = 0
-  /**
-   * Called every minute. Checks followed teams' games every minute while one is live or about
-   * to start, otherwise every 10 minutes, and returns alerts for start, scores and finals.
-   */
-  async scoreAlerts(now = Date.now()): Promise<AppAlert[]> {
+  private live = new LiveGames({
+    follows: () => this.teamFollows(),
+    leagueName: (id) => LEAGUES.find((l) => l.id === id)?.name ?? id.toUpperCase(),
+    teams: (id) => this.teamList(id),
+    board: (id) => this.board(id, 20_000),
+    game: (id, g) => fetchGame(LEAGUES.find((l) => l.id === id)!, g, this.sportsFetch)
+  })
+  private liveStarted = false
+  private alerted = new Set<string>()
+  private liveSeen = ''
+
+  /** Reads the followed teams' games that are due, and returns alerts for starts, scores and finals. */
+  async checkLive(now = Date.now()): Promise<AppAlert[]> {
     const s = this.db.getSettings()
-    if (!s.notify.scores || this.demoItems) return []
-    const follows = this.teamFollows(s)
-    if (!follows.length) return []
-    const busy = [...this.scoreState.values()].some((v) => v.state === 'in' || v.soon)
-    if (!busy && now - this.lastScoreCheck < 10 * 60_000) return []
-    this.lastScoreCheck = now
-    const alerts: AppAlert[] = []
-    const firstRun = this.scoreState.size === 0
-    for (const league of [...new Set(follows.map((f) => f.league))]) {
-      const games = await this.board(league, 50_000).catch(() => [] as Game[])
-      for (const f of follows.filter((x) => x.league === league)) {
-        const prefs = { ...DEFAULT_TEAM_ALERTS, ...(s.sports.alerts[league + ':' + f.name] ?? {}) }
-        for (const g of games) {
-          const side = sideOf(g, f.name)
-          if (!side) continue
-          const key = g.id
-          const prev = this.scoreState.get(key)
-          const soon = g.state === 'pre' && g.start - now < 30 * 60_000 && g.start > now
-          this.scoreState.set(key, { state: g.state, home: g.home.score, away: g.away.score, soon })
-          if (firstRun || !prev) {
-            if (!firstRun && soon && prefs.start) alerts.push(scoreAlert(g, 'soon'))
-            continue
-          }
-          for (const kind of scoreChanges(prev, g, soon, prefs, s.sports.closeOnly)) alerts.push(scoreAlert(g, kind))
-        }
+    if (this.demoItems || !s.sports.on || (!s.sports.liveCard && !s.notify.scores)) return []
+    const changes = await this.live.check(now)
+    const firstRun = !this.liveStarted
+    if (changes.length) this.liveStarted = true
+    const out: AppAlert[] = []
+    for (const c of changes) {
+      const g = c.game
+      if (g.state === 'in') {
+        const text = `Read ${g.away.name} ${g.away.score ?? ''}, ${g.home.name} ${g.home.score ?? ''} live from ${g.source ?? 'ESPN'}`
+        if (text !== this.liveSeen) markSeen(this.db, 'live', (this.liveSeen = text))
+      }
+      if (!s.notify.scores) continue
+      const prefs = { ...DEFAULT_TEAM_ALERTS, ...(s.sports.alerts[c.league + ':' + c.follow] ?? {}) }
+      const isSoon = (x: Game, at: number) => x.state === 'pre' && x.start > at && x.start - at < 30 * 60_000
+      const soon = isSoon(g, now)
+      const kinds: ScoreKind[] = c.prev
+        ? scoreChanges({ state: c.prev.state, home: c.prev.home.score, away: c.prev.away.score, soon: this.alerted.has(`score:${c.key}:soon`) }, g, soon, prefs, s.sports.closeOnly)
+        : !firstRun && soon && prefs.start ? ['soon'] : []
+      for (const kind of kinds) {
+        const a = scoreAlert(g, kind, c.key)
+        // Once each, even when two followed teams meet or a source repeats an older score.
+        if (this.alerted.has(a.key)) continue
+        this.alerted.add(a.key)
+        out.push(a)
       }
     }
-    const seen = new Set<string>()
-    return alerts.filter((a) => !seen.has(a.key) && seen.add(a.key))
+    return out
+  }
+
+  /** The followed teams' games that are on now, about to start, or just finished. */
+  liveGames(now = Date.now()): { games: LiveGame[]; illustrative: boolean } {
+    const { on, liveCard } = this.db.getSettings().sports
+    if (!on || !liveCard) return { games: [], illustrative: false }
+    if (this.demoItems) return { illustrative: true, games: [{ key: 'd1', league: 'nfl', leagueName: 'Sample league', game: demoGames('nfl')[0], mine: ['away'], phase: 'live', checkedAt: now, stale: false }] }
+    return { games: this.live.view(now), illustrative: false }
+  }
+
+  liveWait(visible: boolean): number {
+    return this.live.wait(visible)
   }
 
   // ---------------- Diagnostics ----------------
@@ -1501,9 +1534,10 @@ export class Service {
   }
 
   /** Probe every outside source the app depends on and say which work from this PC. */
-  async liveCheck(leagues = Object.keys(Service.ESPN_PATH)): Promise<LiveCheck[]> {
+  async liveCheck(leagues = Object.keys(Service.ESPN_PATH), sports = true): Promise<LiveCheck[]> {
     const t = (ms: number) => AbortSignal.timeout(ms)
-    const probe = async (group: string, name: string, fn: () => Promise<string>): Promise<LiveCheck> => {
+    const probe = async (group: string, name: string, fn: () => Promise<string>): Promise<LiveCheck | null> => {
+      if (!sports && group !== 'Weather') return null // everything else here is for the Sports page
       const start = Date.now()
       try {
         const detail = await fn()
@@ -1525,7 +1559,7 @@ export class Service {
       if (!type.startsWith('image/')) throw new Error(`not an image (${type || 'no type'})`)
       return `${type}, ${(await r.arrayBuffer()).byteLength} bytes`
     }
-    const checks: Promise<LiveCheck>[] = [
+    const checks: Promise<LiveCheck | null>[] = [
       ...Object.entries(Service.ESPN_PATH).filter(([id]) => leagues.includes(id)).map(([id, path]) =>
         probe('Scores', `ESPN ${id.toUpperCase()} scoreboard`, async () => {
           const j = await json(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`)
@@ -1533,14 +1567,16 @@ export class Service {
           // No games is normal out of season.
           return `${j.events.length || 'no'} games listed today, league logo ${j.leagues?.[0]?.logos?.length ? 'yes' : 'missing'}`
         })),
+      ...Object.keys(BACKUPS).filter((id) => leagues.includes(id)).map((id) =>
+        probe('Scores', `${id.toUpperCase()} backup scores (${id === 'nhl' ? 'NHL.com' : 'MLB.com'})`, async () => `${(await BACKUPS[id](new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now()).replace(/-/g, ''), fetch)).length || 'no'} games listed today`)),
       probe('Scores', 'ESPN NFL teams list', async () => `${parseTeamsCount(await json('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=500'))} teams`),
-      probe('Scores', 'ESPN NFL standings', async () => `${(await fetchStandings(LEAGUES.find((l) => l.id === 'nfl')!, fetch, 3)).length} groups`),
+      probe('Scores', 'ESPN NFL standings', async () => `${(await fetchStandings(LEAGUES.find((l) => l.id === 'nfl')!, this.sportsFetch, 3)).length} groups`),
       probe('Images', 'ESPN team logo', () => image('https://a.espncdn.com/i/teamlogos/nfl/500/kc.png')),
       probe('Images', 'ESPN player headshot', () => image('https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png')),
       probe('Images', 'Wikipedia person photo lookup', async () => (await wikiPerson('Jon Jones', 'ufc')) ?? Promise.reject(new Error('no photo found'))),
       probe('Images', 'Wikidata logo lookup', async () => (await wikiLogo('WWE')) ?? Promise.reject(new Error('no logo found'))),
       probe('Images', 'Google site icon', () => image(siteIcon('netflix.com', 64))),
-      probe('Fights', 'ESPN UFC cards', async () => `${(await fetchFightCard(FIGHT_ORGS.find((o) => o.id === 'ufc') ?? FIGHT_ORGS[0])).length} cards`),
+      probe('Fights', 'ESPN UFC cards', async () => `${(await fetchFightCard(FIGHT_ORGS.find((o) => o.id === 'ufc') ?? FIGHT_ORGS[0], this.sportsFetch)).length} cards`),
       probe('Fights', 'ESPN boxing schedule', async () => `${(await fetchBoxingSchedule(USER_AGENT)).length} cards`),
       probe('Fights', 'wwe.com events', async () => `${(await fetchWweEvents(USER_AGENT)).length} upcoming events`),
       // The app uses the list page and falls back to the event articles, so either one is enough.
@@ -1551,7 +1587,7 @@ export class Service {
         return `${(await fetchWweWikiEvents()).filter((e) => e.day <= now && now - e.day < 75 * 86_400_000).length} events in the last 75 days`
       }),
       probe('Fights', 'Wikipedia Power Slap events', async () => `${(await fetchPowerSlapEvents()).length} events`),
-      probe('Racing', 'ESPN NASCAR', async () => `${(await fetchRaces(RACE_SERIES[0])).length} races`),
+      probe('Racing', 'ESPN NASCAR', async () => `${(await fetchRaces(RACE_SERIES[0], this.sportsFetch)).length} races`),
       probe('Weather', 'National Weather Service', async () => {
         const w = this.db.getSettings().weather
         const j = await json(`https://api.weather.gov/points/${w.lat.toFixed(4)},${w.lon.toFixed(4)}`)
@@ -1559,7 +1595,7 @@ export class Service {
       }),
       probe('Weather', 'Radar image', () => image('https://radar.weather.gov/ridge/standard/CONUS_0.gif'))
     ]
-    return Promise.all(checks)
+    return (await Promise.all(checks)).filter((c): c is LiveCheck => !!c)
   }
 
   /**
@@ -1604,13 +1640,15 @@ export class Service {
 
     const anyAlert = Object.values(s.notify).some(Boolean)
     rows.push(traceRow('Alerts', 'Windows notifications', anyAlert, seen(this.db, 'alert'), 'None shown yet. Use "Send a test alert" to see one.', now))
+    const followsTeams = this.teamFollows(s).length > 0
+    rows.push(traceRow('Scores', 'Live game of a team you follow', s.sports.on && (s.sports.liveCard || s.notify.scores), seen(this.db, 'live'), !followsTeams ? 'You follow no teams. Pick one under Sports › Following.' : 'No game of theirs has been live while the app was running yet.', now))
     rows.push(traceRow('App', 'Updates', true, seen(this.db, 'update'), 'Not checked yet.', now))
     const lastBackup = Number(this.db.getMeta('lastBackup') ?? 0)
     rows.push(traceRow('App', 'Daily backup', s.backup.enabled, lastBackup ? { at: lastBackup, text: 'Backed up', ok: now - lastBackup < 3 * 86400_000 } : null, 'No backup yet.', now))
 
     if (!this.demoItems) {
       const follows = s.sports.follows.map((f) => f.sport)
-      rows.push(...liveRows(await this.liveCheck([...new Set([...s.sports.leagues, ...follows])])))
+      rows.push(...liveRows(await this.liveCheck([...new Set([...s.sports.leagues, ...follows])], s.sports.on)))
     }
     const out = { at: Date.now(), rows }
     this.db.setMeta('selfCheck', JSON.stringify(out))
@@ -1751,9 +1789,15 @@ export class Service {
     }
     const path = Service.ESPN_PATH[leagueId]
     if (!path) return []
-    let list = this.teamLists.get(leagueId)
-    if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(leagueId, (list = { at: Date.now(), teams: await fetchTeams(path) }))
-    return list.teams.map((t) => ({ name: t.name, abbr: t.abbr, logo: t.logo })).sort((a, b) => a.name.localeCompare(b.name))
+    return (await this.teamList(leagueId)).map((t) => ({ name: t.name, abbr: t.abbr, logo: t.logo })).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  private async teamList(leagueId: string): Promise<TeamArt[]> {
+    const list = this.teamLists.get(leagueId)
+    if (list && Date.now() - list.at < 86_400_000) return list.teams
+    const teams = await fetchTeams(Service.ESPN_PATH[leagueId], this.sportsFetch)
+    this.teamLists.set(leagueId, { at: Date.now(), teams })
+    return teams
   }
 
   private teamInfoCache = new Map<string, { at: number; info: TeamInfo }>()
@@ -1770,14 +1814,12 @@ export class Service {
         division: { name: 'Sample North', rows: [row('Riverton Rapids', 'RIV', '9-4', 'W2'), row('Lakeport Owls', 'LKP', '7-6', 'L1'), row('Granite City Forge', 'GCF', '5-8', 'W1')] },
         conference: { name: 'Sample Conference', rows: [row('Northshore Pilots', 'NSP', '10-3', 'W4'), row('Riverton Rapids', 'RIV', '9-4', 'W2'), row('Lakeport Owls', 'LKP', '7-6', 'L1'), row('Granite City Forge', 'GCF', '5-8', 'W1')] } }
     }
-    let list = this.teamLists.get(leagueId)
-    if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(leagueId, (list = { at: Date.now(), teams: await fetchTeams(path) }))
-    const t = matchTeam(list.teams, name)
+    const t = matchTeam(await this.teamList(leagueId), name)
     if (!t?.id) return null
     const key = leagueId + ':' + t.id
     const c = this.teamInfoCache.get(key)
     if (c && !force && Date.now() - c.at < 5 * 60_000) return c.info
-    const info = await fetchTeamInfo(l, t.id)
+    const info = await fetchTeamInfo(l, t.id, this.sportsFetch)
     this.teamInfoCache.set(key, { at: Date.now(), info })
     return info
   }
@@ -1789,7 +1831,7 @@ export class Service {
     await Promise.all([
       ...Object.entries(Service.ESPN_PATH).map(async ([id, path]) => {
         const logo = await this.cachedArt('league:' + id, async () => {
-          const l = await fetchLeagueLogo(path)
+          const l = await fetchLeagueLogo(path, this.sportsFetch)
           return l.logo || l.dark ? JSON.stringify(l) : null
         })
         if (logo) out[id] = JSON.parse(logo) as LeagueLogo
@@ -1817,9 +1859,7 @@ export class Service {
       const path = Service.ESPN_PATH[sport]
       if (!path) return null
       return this.cachedArt(`team:${sport}:${n.toLowerCase()}`, async () => {
-        let list = this.teamLists.get(sport)
-        if (!list || Date.now() - list.at > 86_400_000) this.teamLists.set(sport, (list = { at: Date.now(), teams: await fetchTeams(path) }))
-        return matchTeam(list.teams, n)?.logo ?? null
+        return matchTeam(await this.teamList(sport), n)?.logo ?? null
       })
     }
     return this.cachedArt(`person:${sport}:${n.toLowerCase()}`, () => wikiPerson(n, sport))
@@ -1833,7 +1873,7 @@ export class Service {
     const c = this.raceCache.get(s.id)
     if (c && !force && Date.now() - c.at < 10 * 60_000) return { events: c.events, error: null, illustrative: false }
     try {
-      const events = await fetchRaces(s)
+      const events = await fetchRaces(s, this.sportsFetch)
       this.raceCache.set(s.id, { at: Date.now(), events })
       return { events, error: null, illustrative: false }
     } catch (e) {
@@ -1853,7 +1893,7 @@ export class Service {
         const c = this.scoreCache.get(key)
         if (c && !force && Date.now() - c.at < (window === 'upcoming' ? 10 : 2) * 60_000) return c.board
         try {
-          const games = await fetchScoreboard(l, fetch, window)
+          const games = await fetchScoreboard(l, this.sportsFetch, window)
           const board = { league: l.id, name: l.name, games, error: null, illustrative: false }
           this.scoreCache.set(key, { at: Date.now(), board })
           return board
@@ -1872,7 +1912,7 @@ export class Service {
     const l = LEAGUES.find((x) => x.id === leagueId)
     if (!l) throw new Error('Unknown league')
     if (this.demoItems) return { groups: [], illustrative: true }
-    const groups = await fetchStandings(l, fetch, 3).catch(() => fetchStandings(l))
+    const groups = await fetchStandings(l, this.sportsFetch, 3).catch(() => fetchStandings(l, this.sportsFetch))
     return { groups, illustrative: false }
   }
 
@@ -2198,7 +2238,8 @@ export class Service {
       if (cur.id !== f.storyId) this.db.unfollow(f.storyId)
     }
     take('followed', followedAlerts)
-    take('feeds', this.sourceHealth().filter((h) => h.health === 'failing').map((h) => {
+    const categories = new Map(this.db.listSources().map((x) => [x.id, x.category]))
+    take('feeds', this.sourceHealth().filter((h) => h.health === 'failing' && (settings.sports.on || !SPORTS_CATEGORIES.has(categories.get(h.id) ?? ''))).map((h) => {
       const src = this.db.listSources().find((s) => s.id === h.id)
       return { key: h.id + ':' + (src?.lastOk ?? 0), kind: 'feeds', title: `${src?.name ?? h.id} stopped working`, body: h.note, route: { page: 'sources' } }
     }))
@@ -2253,8 +2294,10 @@ export class Service {
     const sources = new Map(this.db.listSources().map((s) => [s.id, s]))
     const storyOf = new Map<string, string>()
     for (const st of this.db.listStories()) for (const a of st.articleIds) storyOf.set(a, st.id)
+    const sportsOff = !this.db.getSettings().sports.on
     return this.db
       .recentArticles(Date.now() - 48 * 3600_000)
+      .filter((a) => !sportsOff || !isSportsStory(a.title, sources.get(a.sourceId)?.category ?? 'World', [a.url]))
       .filter((a) => !this.db.getSettings().hideLowValue || !lowValueReason(a.title, a.url))
       .sort((a, b) => b.publishedAt - a.publishedAt)
       .slice(0, limit)

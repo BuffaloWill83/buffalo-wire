@@ -5,8 +5,8 @@ import { BrandMark, splashBg } from '../components/BrandMark'
 import { AiSetupButton, PlaceSearch, Switch } from '../components/SetupBits'
 import { SportMark, useSportLogos } from '../components/SportArt'
 
-const STEPS = ['Your town', 'Teams', 'Topics', 'Look and alerts'] as const
-const LEAGUE_CHIPS: [string, string][] = [['nfl', 'NFL'], ['nba', 'NBA'], ['ncaaf', 'College football'], ['mlb', 'MLB'], ['nhl', 'NHL'], ['wnba', 'WNBA'], ['mls', 'MLS'], ['epl', 'Premier League']]
+const STEPS = ['Your town', 'Sports', 'Topics', 'Look and alerts'] as const
+const LEAGUE_CHIPS: [string, string][] = [['nfl', 'NFL'], ['nba', 'NBA'], ['ncaaf', 'College football'], ['mlb', 'MLB'], ['nhl', 'NHL'], ['wnba', 'WNBA'], ['mls', 'MLS'], ['epl', 'Premier League'], ['ncaam', "Men's college basketball"], ['ncaaw', "Women's college basketball"], ['laliga', 'La Liga'], ['bundesliga', 'Bundesliga'], ['seriea', 'Serie A'], ['ligamx', 'Liga MX'], ['nwsl', 'NWSL'], ['ufl', 'UFL']]
 
 /** First-run setup, one step at a time. Everything here can be changed later in Settings. */
 export function Welcome({ onDone }: { onDone: () => void }) {
@@ -73,7 +73,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
             <section className="welcome-sec">
               <h2>Topics you follow</h2>
               <div className="chips">
-                {s.categories.map((c) => (
+                {s.categories.filter((c) => s.sports.on || !/^(Fight )?Sports$/.test(c.name)).map((c) => (
                   <button key={c.name} className={'chip' + (c.followed ? ' on' : '')} onClick={() => setS({ ...s, categories: s.categories.map((x) => (x.name === c.name ? { ...x, followed: !x.followed, hidden: false } : x)) })}>
                     {c.followed && <Icon name="check" size={12} />} {c.name}
                   </button>
@@ -110,7 +110,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
             </section>
             <section className="welcome-sec">
               <h2>Alerts</h2>
-              <label className="toggle"><Switch checked={allAlerts} onChange={(v) => setS({ ...s, notify: Object.fromEntries(Object.keys(s.notify).map((k) => [k, v])) as Settings['notify'] })} /> Windows notifications for breaking news, your teams' games, your projects, followed stories and weather warnings</label>
+              <label className="toggle"><Switch checked={allAlerts} onChange={(v) => setS({ ...s, notify: Object.fromEntries(Object.keys(s.notify).map((k) => [k, v])) as Settings['notify'] })} /> Windows notifications for breaking news,{s.sports.on ? " your teams' games," : ''} your projects, followed stories and weather warnings</label>
               <label className="toggle"><Switch checked={s.startWithWindows} onChange={(v) => setS({ ...s, startWithWindows: v })} /> Start with Windows (quietly, in the tray)</label>
             </section>
             <section className="welcome-sec">
@@ -160,6 +160,9 @@ function TeamsStep({ s, setS }: { s: Settings; setS: (s: Settings) => void }) {
   const picked = follows.filter((f) => LEAGUE_CHIPS.some(([id]) => id === f.sport))
   return (
     <section className="welcome-sec">
+      <label className="toggle"><Switch checked={!s.sports.on} onChange={(v) => setS({ ...s, sports: { ...s.sports, on: !v } })} /> I don't follow sports</label>
+      {!s.sports.on && <p className="meta-text">Then you won't see any: no Sports page, stories, scores or alerts. You can turn it back on under Customize.</p>}
+      {s.sports.on && <>
       <h2>Who do you root for?</h2>
       <p className="meta-text">Your teams show up on Home, in Sports › Following and in score alerts. Drivers and fighters can be followed on the Sports page.</p>
       <div className="chips">
@@ -180,6 +183,7 @@ function TeamsStep({ s, setS }: { s: Settings; setS: (s: Settings) => void }) {
         ))}
       </div>
       {picked.length > 0 && <p className="meta-text">Picked: {picked.map((f) => f.name).join(', ')}</p>}
+      </>}
     </section>
   )
 }

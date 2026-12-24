@@ -63,6 +63,9 @@ export function Splash({ onDone, onLeave }: { onDone: () => void; onLeave?: () =
   const [info, setInfo] = useState<BrandInfo | null>(null)
   const [leaving, setLeaving] = useState(false)
   const rain = useCodeRainActive()
+  // The app redraws many times while the first refresh runs. The timer must not start over each time.
+  const calls = useRef({ onDone, onLeave })
+  calls.current = { onDone, onLeave }
   useEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     void brandInfo().then(setInfo)
@@ -72,13 +75,13 @@ export function Splash({ onDone, onLeave }: { onDone: () => void; onLeave?: () =
       if (done) return
       done = true
       setLeaving(true)
-      onLeave?.()
-      setTimeout(onDone, reduce ? 0 : 650)
+      calls.current.onLeave?.()
+      setTimeout(() => calls.current.onDone(), reduce ? 0 : 650)
     }
     const t = setTimeout(finish, reduce ? 300 : 2600)
     const max = setTimeout(finish, 4000)
     return () => (clearTimeout(t), clearTimeout(max))
-  }, [onDone, onLeave])
+  }, [])
   return (
     <div className={'splash' + (leaving ? ' leaving' : '')} aria-hidden style={{ backgroundImage: `url(${splashBg})` }}>
       {rain && <div className="splash-rain"><CodeRain strength="splash" /></div>}

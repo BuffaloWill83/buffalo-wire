@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { bw, type Place, type Settings, type StoryCard, type WeatherData } from '../api'
 import type { Go } from '../nav'
+import { useLayout } from '../layout'
 import { Empty } from '../components/Bits'
 import { Icon } from '../components/Icon'
 import { PlacesPanel } from '../components/Places'
@@ -26,13 +27,15 @@ const NOTE: Record<LocalTab, string> = {
 }
 
 export function Local({ go, version, weather }: { go: Go; version: number; weather: WeatherData | null }) {
+  const { sportsOn } = useLayout()
   const [places, setPlaces] = useState<{ place: Place; stories: StoryCard[] }[] | null>(null)
   const [placeId, setPlaceId] = useState<string | null>(localStorage.getItem('bw.localPlace'))
   const [manage, setManage] = useState(false)
   const [settings, setSettings] = useState<Settings | null>(null)
   useEffect(() => void bw().settings().then(setSettings), [])
   const changed = (n: Settings) => (setSettings(n), void bw().local().then(setPlaces))
-  const [tab, setTab] = useState<LocalTab>((localStorage.getItem('bw.localTab') as LocalTab) || 'news')
+  const [picked, setTab] = useState<LocalTab>((localStorage.getItem('bw.localTab') as LocalTab) || 'news')
+  const tab = !sportsOn && picked === 'sports' ? 'news' : picked
   useEffect(() => void bw().local().then(setPlaces, () => setPlaces([])), [version])
   const pickTab = (t: LocalTab) => (setTab(t), localStorage.setItem('bw.localTab', t))
   const pickPlace = (id: string) => (setPlaceId(id), localStorage.setItem('bw.localPlace', id))
@@ -42,7 +45,7 @@ export function Local({ go, version, weather }: { go: Go; version: number; weath
     return (
       <div className="page">
         <header className="masthead"><h1 className="page-title">Local</h1></header>
-        <Empty icon="pin" title="No places yet">Add your town and its local news, schools, sports and roads show up here.</Empty>
+        <Empty icon="pin" title="No places yet">Add your town and its local news, schools{sportsOn ? ', sports' : ''} and roads show up here.</Empty>
         {settings && <PlacesPanel s={settings} setS={changed} />}
       </div>
     )
@@ -66,7 +69,7 @@ export function Local({ go, version, weather }: { go: Go; version: number; weath
       </header>
       {manage && settings && <div className="local-manage"><PlacesPanel s={settings} setS={changed} /></div>}
       <div className="tab-row" role="tablist">
-        {(Object.keys(LABEL) as LocalTab[]).map((t) => (
+        {(Object.keys(LABEL) as LocalTab[]).filter((t) => sportsOn || t !== 'sports').map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} className={'tab-btn' + (tab === t ? ' on' : '')} onClick={() => pickTab(t)}>
             {LABEL[t]} {t !== 'weather' && <span className="tab-count">{byTab(t).length}</span>}
             {t === 'weather' && (weather?.alerts.length ?? 0) > 0 && <span className="tab-count alert">{weather!.alerts.length} alert</span>}

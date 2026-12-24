@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ago, bw, type SearchHit, type Settings } from '../api'
 import { Icon } from './Icon'
+import { useLayout } from '../layout'
 import { ALL_PAGES, isQuestion, routeOf, type Route } from '../nav'
 import { SportMark, useSportLogos } from './SportArt'
 
@@ -15,13 +16,13 @@ interface Item {
   run: () => void
 }
 
-const LEAGUE_NAMES: Record<string, string> = { nfl: 'NFL', ncaaf: 'College football', nba: 'NBA', wnba: 'WNBA', nhl: 'NHL', mlb: 'MLB', mls: 'MLS', epl: 'Premier League', nascar: 'NASCAR', f1: 'Formula 1', indycar: 'IndyCar', ufc: 'UFC', boxing: 'Boxing', wwe: 'WWE', slap: 'Power Slap' }
+const LEAGUE_NAMES: Record<string, string> = { nfl: 'NFL', ncaaf: 'College football', nba: 'NBA', wnba: 'WNBA', nhl: 'NHL', mlb: 'MLB', mls: 'MLS', epl: 'Premier League', ncaam: "Men's college basketball", ncaaw: "Women's college basketball", laliga: 'La Liga', bundesliga: 'Bundesliga', seriea: 'Serie A', ligamx: 'Liga MX', nwsl: 'NWSL', ufl: 'UFL', nascar: 'NASCAR', f1: 'Formula 1', indycar: 'IndyCar', ufc: 'UFC', boxing: 'Boxing', wwe: 'WWE', slap: 'Power Slap' }
 
 /**
  * Ctrl+K: one box that finds pages, followed teams and stories, and runs actions.
  * Type ">" first to see actions only.
  */
-export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open: boolean; onClose: () => void; go: (r: Route) => void; refresh: () => void; toggleSidebar: () => void }) {
+export function CommandBar({ open, onClose, go, refresh, toggleSidebar, customize }: { open: boolean; onClose: () => void; go: (r: Route) => void; refresh: () => void; toggleSidebar: () => void; customize: () => void }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const [hits, setHits] = useState<SearchHit[]>([])
@@ -29,6 +30,7 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const logos = useSportLogos()
+  const { sportsOn } = useLayout()
 
   useEffect(() => {
     if (!open) return
@@ -64,14 +66,15 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
       }) },
       { id: 'a:sidebar', group: 'Actions', label: 'Collapse or expand the sidebar', icon: 'panel', run: close(toggleSidebar) },
       { id: 'a:diag', group: 'Actions', label: 'Send diagnostics', hint: 'Settings › Diagnostics', icon: 'alert', run: close(() => go({ page: 'settings', query: 'diagnostics' })) },
-      { id: 'a:alerts', group: 'Actions', label: 'Score alerts', hint: 'Settings › Alerts', icon: 'bell', run: close(() => go({ page: 'settings', query: 'alerts' })) }
+      { id: 'a:customize', group: 'Actions', label: 'Customize the menu and Home', hint: 'Rearrange, hide', icon: 'pencil', run: close(customize) },
+      ...(sportsOn ? [{ id: 'a:alerts', group: 'Actions', label: 'Score alerts', hint: 'Settings › Alerts', icon: 'bell', run: close(() => go({ page: 'settings', query: 'alerts' })) } as Item] : [])
     ]
     if (term && !actionsOnly)
       actions.unshift({ id: 'a:follow', group: 'Actions', label: `Follow "${term}" as a topic`, icon: 'plus', run: close(() => void bw().setInterest(term, 1)) },
         { id: 'a:ask', group: 'Actions', label: `Ask your news: "${term}"`, icon: 'ask', run: close(() => go({ page: 'ask', query: term })) },
         { id: 'a:search', group: 'Actions', label: `Search all stories for "${term}"`, icon: 'search', run: close(() => go({ page: 'search', query: term })) })
     if (!actionsOnly) {
-      for (const f of s?.sports.follows ?? [])
+      for (const f of sportsOn ? s?.sports.follows ?? [] : [])
         if (match(f.name, LEAGUE_NAMES[f.sport]))
           out.push({ id: `t:${f.sport}:${f.name}`, group: 'Teams', label: f.name, hint: LEAGUE_NAMES[f.sport] ?? f.sport.toUpperCase(), sport: f.sport, run: close(() => {
             localStorage.setItem('bw.sport', f.sport)
@@ -80,7 +83,7 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
           }) })
       for (const h of hits) out.push({ id: 's:' + h.id, group: 'Stories', label: h.title, hint: ago(h.publishedAt), icon: 'book', run: close(() => go({ page: 'search', query: term, storyId: h.storyId })) })
       for (const [key, label, icon] of [...ALL_PAGES, ['search', 'Search', 'search'] as (typeof ALL_PAGES)[number]])
-        if (match(label, key)) out.push({ id: 'p:' + key, group: 'Pages', label, icon, run: close(() => go(routeOf(key))) })
+        if ((sportsOn || key !== 'center:sports') && match(label, key)) out.push({ id: 'p:' + key, group: 'Pages', label, icon, run: close(() => go(routeOf(key))) })
     }
     out.push(...actions.filter((a) => a.id === 'a:follow' || a.id === 'a:ask' || a.id === 'a:search' || match(a.label, a.hint)))
     // A question goes to "Ask your news" first.
@@ -88,7 +91,7 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
     const order = { Teams: 0, Stories: 1, Pages: 2, Actions: 3 }
     const place = (i: Item) => (asking && i.id === 'a:ask' ? -1 : order[i.group])
     return out.sort((a, b) => place(a) - place(b)).slice(0, 18)
-  }, [term, actionsOnly, hits, s, go, onClose, refresh, toggleSidebar])
+  }, [term, actionsOnly, hits, s, go, onClose, refresh, toggleSidebar, customize, sportsOn])
 
   useEffect(() => {
     setSel(0)
