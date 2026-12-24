@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { askTerms, checkAnswer, findPassages, findProof, learnFrom, mixedUp, processItem, withLearned, type AskArticle, type OpinionVerdict } from 'truehorn'
+import { askTerms, checkAnswer, findPassages, findProof, learnFrom, madeUpTime, mixedUp, processItem, withLearned, type AskArticle, type OpinionVerdict } from 'truehorn'
 import { ALL_PAGES, isQuestion, keyOf, NAV, routeOf } from '../renderer/src/nav'
 import { Db } from './db'
 import { Service } from './service'
@@ -24,6 +24,13 @@ describe('who did what', () => {
   })
 })
 
+it('catches a time the article never gives', () => {
+  const game = 'Green Bay blew out Chicago in Week 5 by a score of 31-7.'
+  expect(madeUpTime('The Packers beat the Bears 31-7 in Week 5 last season.', game)).toBe(true)
+  expect(madeUpTime('The Packers beat the Bears 31-7 in Week 5.', game)).toBe(false)
+  expect(madeUpTime('A vote is due next week.', 'The council votes next week.')).toBe(false)
+})
+
 describe('proof for each line', () => {
   const src = [{ id: 'a1', sourceName: 'AP', url: 'https://ap.example/1', text: `${LEBANON} The army arrested 14 people near the airport road.` }]
   it('finds the sentence behind a line', () => {
@@ -44,6 +51,10 @@ describe('learning from corrected labels', () => {
     expect(learnFrom({ ...like, sourceId: 'y' }, [mark])).toBeNull()
     // "/sports/" and "/news/" hold everything, so they prove nothing.
     expect(learnFrom({ ...like, byline: 'Staff', url: 'https://x.example/sports/c' }, [{ ...mark, url: 'https://x.example/sports/d', byline: 'Staff' }])).toBeNull()
+  })
+  it('does not take a byline that only names the outlet for a writer', () => {
+    for (const [sourceId, byline] of [['fox', 'Fox News'], ['france24', 'FRANCE 24'], ['aljazeera', 'Al Jazeera'], ['cbc', 'The Canadian Press'], ['pbs', 'By —'], ['guardian', 'Guardian staff reporter']])
+      expect(learnFrom({ ...like, sourceId, byline }, [{ ...mark, source: sourceId, byline }]), byline).toBeNull()
   })
   it('one correction settles only borderline articles, two settle the rest, and disagreement settles nothing', () => {
     const one = learnFrom(like, [mark])
