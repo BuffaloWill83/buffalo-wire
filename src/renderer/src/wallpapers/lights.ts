@@ -57,7 +57,7 @@ export function lights(canvas: HTMLCanvasElement, first: Opts, pics: Record<stri
         else if (o.pattern === 'chase') l = (i + Math.floor(T * 2.4)) % 3 === 0 ? 1.1 : 0.06
         else if (o.pattern === 'breathe') l = 0.12 + 0.95 * (0.5 + 0.5 * Math.sin(T * 1.3 + row * 0.9))
         else if (o.pattern === 'waves') l = 0.06 + Math.pow(0.5 + 0.5 * Math.sin(T * 1.8 - x * 12 + row * 0.8), 2)
-        else if (o.pattern !== 'steady') l = clamp(0.72 + 0.62 * Math.sin(T * 1.7 + ph * 5) * Math.sin(T * 0.9 + ph), 0.05, 1.15)
+        else if (o.pattern !== 'steady') l = clamp(0.8 + 0.7 * Math.sin(T * 1.7 + ph * 5) * Math.sin(T * 0.9 + ph), 0.05, 1.15)
         // Filaments warm up and cool down, they don't snap
         lit[i] += (l - lit[i]) * Math.min(1, dt * 14)
       })

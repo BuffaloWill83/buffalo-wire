@@ -18,13 +18,17 @@ vec3 fire(vec2 u){
   float up = clamp((base-u.y)/base, 0., 1.);
   vec2 v = vec2(.5+(u.x-.5)*mix(1.,.94,up), base+(u.y-base)/(u.y<base ? high : 1.));
   v.x += (noise(vec2(u.x*5., u.y*4.+burn*2.6))-.5)*.10*up + (noise(vec2(u.x*13., u.y*9.+burn*4.4))-.5)*.035*up;
+  // A dying flame breaks into wisps from the outside in, turning orange and red as it cools
+  float wisp = .6*noise(vec2(u.x*15., u.y*8.+burn*5.))+.4*noise(vec2(u.x*34., u.y*17.+burn*8.));
   vec3 c = vec3(0.);
   for(int j=0;j<3;j++){
     float k = burn*1.15+float(j)/3., f = fract(k), n = floor(k);
-    float w = sin(3.14159*f); w *= w*.6667;
+    float w = sin(3.14159*f); 
     // each picture climbs while it is on show
     vec2 q = v; q.y += (f-.5)*.20*smoothstep(.02,.5,up);
-    c += w*frame(n*3.+float(j)*5.+floor(h1(vec2(n,float(j)))*2.), q);
+    vec3 g = frame(n*3.+float(j)*5.+floor(h1(vec2(n,float(j)))*2.), q);
+    w = smoothstep(0., .45, w*1.55-wisp*.75-.4*(1.-smoothstep(.2,.9,lum(g))));
+    c = max(c, g*pow(vec3(w), vec3(.7,1.3,2.2)));
   }
   return c;
 }
@@ -52,7 +56,7 @@ vec3 look(vec2 s, vec2 p){
   vec2 u = (p-box.xy)/box.zw;
   if(u.x>0. && u.x<1. && u.y>0. && u.y<1.){
     vec2 e = smoothstep(vec2(0.),vec2(.05),u)*smoothstep(vec2(0.),vec2(.05),1.-u);
-    vec3 f = fire(u)*e.x*e.y*(.8+.2*flick)*1.2;
+    vec3 f = fire(u)*e.x*e.y*(.8+.2*flick)*vec3(1.08,.98,.84);
     c = max(c, f)+min(c, f)*.35;
   }
   // Sparks carried up the chimney

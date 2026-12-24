@@ -19,16 +19,19 @@ const PUFFS = 14
 
 const LOOK = `
 uniform float shore, shoreS; uniform vec4 puffs[${PUFFS}];
-// Four samples of a small copy, so the glow stays round
+// Nine samples of a small copy, so the glow stays round
 vec3 halo(vec2 u, float l){
-  vec2 e = exp2(l)*.8/vec2(textureSize(sheet,0));
-  return .25*(textureLod(sheet,u+e,l).rgb+textureLod(sheet,u-e,l).rgb+textureLod(sheet,u+vec2(e.x,-e.y),l).rgb+textureLod(sheet,u+vec2(-e.x,e.y),l).rgb);
+  vec2 e = exp2(l)/vec2(textureSize(sheet,0)); vec3 c = textureLod(sheet,u,l).rgb*2.;
+  for(int i=0;i<8;i++){ float a = float(i)*.7854; c += textureLod(sheet,u+e*vec2(cos(a),sin(a))*(i%2==0?.75:1.25),l).rgb; }
+  return c*.1;
 }
 vec3 sparks(vec2 u, float soft){
   // The small step down hides trails that have all but faded
   vec3 c = max(vec3(0.), textureLod(sheet,u,soft).rgb-.03)*1.5 + textureLod(sheet,u,1.6+soft).rgb*.5;
   float top = max(c.r,max(c.g,c.b)); c *= 1./(1.+max(0.,top-.85)*.7);   // crowded cores keep their colour
-  return c + halo(u,3.).rgb*.4 + halo(u,4.3).rgb*.6 + halo(u,5.5).rgb*.9;
+  c += halo(u,2.6)*.35 + halo(u,3.8)*.5 + halo(u,5.)*.8;
+  top = max(c.r,max(c.g,c.b));
+  return c*(1.-exp(-top*1.25))/max(top,.001)*1.12;   // even a burst's first flash keeps its shape and colour
 }
 vec3 look(vec2 s, vec2 p){
   vec3 far = textureLod(sheet, vec2(s.x,.5), 7.).rgb;     // light of the whole sky
@@ -50,7 +53,8 @@ vec3 look(vec2 s, vec2 p){
   vec3 c = texture(photo, p+vec2(a*.012+b*.006, b*.012)*(.15+d)).rgb;
   float y = 1.-(s.y-shoreS)/(1.-shoreS)*.9;
   vec3 r = vec3(0.);
-  for(int i=0;i<5;i++){ float k = float(i)-2.; r += sparks(vec2(s.x+(a+b*.6)*(.01+.05*d)+k*b*.004, y+(k*.022+b*.06)*(.4+d*1.3)), 2.6); }
+  for(int i=0;i<5;i++){ float k = float(i)-2.; r += textureLod(sheet, vec2(s.x+(a+b*.6)*(.01+.05*d)+k*b*.004, y+(k*.022+b*.06)*(.4+d*1.3)), 2.6).rgb*1.9; }
+  r += halo(vec2(s.x+(a+b)*.03, y), 4.5)*5.;
   c += r/5.*(.85-.3*d)*(.8+.7*a) + far*.25*(.6+a);
   return c;
 }`
@@ -152,7 +156,7 @@ export function fireworks(canvas: HTMLCanvasElement, first: Opts, pics: Record<s
         // White-hot at first, then its colour, then an ember
         const col = k > 0.86 ? mix(p.col, '#ffffff', (k - 0.86) * 3.5) : k < 0.3 ? mix('#7a2a10', p.col, k / 0.3) : p.col
         s.strokeStyle = col
-        s.globalAlpha = p.crackle && k < 0.55 ? (R() < 0.35 ? 1 : 0.08) : clamp(k * 1.6) * clamp(0.12 + (1 - k) * 7)
+        s.globalAlpha = p.crackle && k < 0.55 ? (R() < 0.35 ? 1 : 0.08) : clamp(k * 1.6) * clamp(0.05 + (1 - k) * 4.5)
         s.lineWidth = p.w * (0.5 + k * 0.6)
         s.beginPath()
         s.moveTo(x, y)
