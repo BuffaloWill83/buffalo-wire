@@ -165,6 +165,9 @@ describe('asking', () => {
     const t = 'Flooding in Ecuador has killed several people in San Vicente.'
     expect(findPassages('Ecuador flooding', [art('old', 'Ecuador flooding', t + ' Old count.', 6), art('new', 'Ecuador flooding', t + ' New count.')])[0].articleId).toBe('new')
   })
+  it('looks past the asking words', () => {
+    expect(askTerms('What did Bambu Lab announce?')).toEqual(['bambu', 'lab'])
+  })
   it('ties a line to the passage that says it', () => {
     const p = findPassages('Ecuador flooding', [art('a', 'Ecuador flooding', 'Flooding in Ecuador has killed 19 people.'), art('b', 'Ecuador flooding aid', 'The European Union pledged $1.3 million after the flooding in Ecuador.')])
     const [l] = checkAnswer(['The European Union pledged $1.3 million. [2]'], p)

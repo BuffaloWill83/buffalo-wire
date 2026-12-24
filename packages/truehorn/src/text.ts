@@ -72,7 +72,7 @@ export function contentTokens(text: string): string[] {
 }
 
 const ABBREV = new Set(
-  'mr mrs ms dr prof sr jr st gen col lt sgt capt gov sen rep rev inc ltd corp co jan feb mar apr jun jul aug sep sept oct nov dec no vs etc u.s u.k e.g i.e a.m p.m'.split(' ')
+  'mr mrs ms dr prof sr jr st gen col lt sgt capt gov govs sen sens rep reps rev inc ltd corp co jan feb mar apr jun jul aug sep sept oct nov dec no vs etc u.s u.k e.g i.e a.m p.m'.split(' ')
 )
 
 /** Split text into sentences, respecting common abbreviations, initials and decimals. */

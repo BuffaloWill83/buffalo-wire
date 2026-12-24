@@ -38,6 +38,8 @@ it('removes only what the model rejects, and throws an analysis away when nothin
   t.ai.sameRoles.mockResolvedValue(false)
   expect(await t.svc.checkNotes()).toEqual({ checked: 1, removed: 1, stopped: 'done' })
   expect(t.db.getNote(t.id)).toBeNull()
+  // The Self-check page shows what was taken out, so it can be judged.
+  expect((await t.svc.selfCheck()).rows.find((r) => r.name === 'Who-did-what check')?.detail).toContain(GOOD)
   expect(t.svc.aiState(t.id).state).toBe('unclear')
 })
 
