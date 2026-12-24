@@ -39,6 +39,15 @@ describe('analysis ahead of time', () => {
     expect(await t.svc.analyzeAhead()).toEqual({ written: 1, stopped: 'busy' })
     expect(t.ai.unload).toHaveBeenCalledTimes(1)
   })
+  it('looks again by itself once the graphics card is free', async () => {
+    let free = false
+    const t = setup(async () => free)
+    await t.svc.backgroundAi(20)
+    expect((await t.svc.selfCheck()).rows.find((r) => r.name === 'Top stories ahead of time')).toMatchObject({ state: 'waiting' })
+    expect(t.ai.impactNote).not.toHaveBeenCalled()
+    free = true
+    await vi.waitFor(() => expect(t.ai.impactNote).toHaveBeenCalledTimes(3), 2000)
+  })
   it('does not retry a story that has too little text, and can be switched off', async () => {
     const t = setup()
     t.ai.impactNote.mockRejectedValue(new Error('too little to analyze'))

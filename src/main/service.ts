@@ -513,7 +513,7 @@ export class Service {
       this.db.setMeta('lastRefresh', String(Date.now()))
       this.lastErrors = errs.size
       this.emit('refreshed', { newArticles: res.newArticles, stories: res.stories, errors: errs.size })
-      if (!this.demoItems) void this.reviewOpinions().catch(() => {}).then(() => this.analyzeAhead()).catch(() => {})
+      if (!this.demoItems) void this.backgroundAi()
       return { newArticles: res.newArticles, stories: res.stories, errors: errs.size }
     } finally {
       this.running = null
@@ -522,6 +522,18 @@ export class Service {
 
   private reviewing = false
   private lastErrors = 0
+  private aiRetry: ReturnType<typeof setTimeout> | null = null
+
+  /** The AI work done after a refresh. While something else has the graphics card, it looks again every few minutes. */
+  async backgroundAi(retryMs = 5 * 60_000): Promise<void> {
+    if (this.aiRetry) clearTimeout(this.aiRetry)
+    this.aiRetry = null
+    await this.reviewOpinions().catch(() => {})
+    const r = await this.analyzeAhead().catch(() => null)
+    if (r?.stopped !== 'busy' || this.aiRetry) return
+    this.aiRetry = setTimeout(() => void this.backgroundAi(retryMs), retryMs)
+    this.aiRetry.unref()
+  }
 
   /**
    * Ask the local model about recent articles the opinion rules were unsure of, newest first, then
@@ -1398,7 +1410,8 @@ export class Service {
         }
       }
       rows.push(traceRow(AI, 'Story analysis', true, seen(this.db, 'analysis'), 'None written yet. Open a story and choose Generate analysis.', now))
-      rows.push(traceRow(AI, 'Top stories ahead of time', s.ai.ahead, seen(this.db, 'ahead'), 'None yet. It runs after a refresh when the graphics card is free.', now))
+      if (s.ai.ahead && this.aiRetry) rows.push({ group: AI, name: 'Top stories ahead of time', state: 'waiting', detail: 'Waiting while another program uses the graphics card. It looks again every 5 minutes.' })
+      else rows.push(traceRow(AI, 'Top stories ahead of time', s.ai.ahead, seen(this.db, 'ahead'), 'None yet. It runs after a refresh when the graphics card is free.', now))
       rows.push(traceRow(AI, 'Second look at opinion', true, seen(this.db, 'opinion'), 'Has not run yet.', now))
     }
     const marks = this.db.listOpinionMarks()
