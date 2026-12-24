@@ -28,7 +28,7 @@ export interface AnswerLine {
   quote: string
 }
 
-const FILLER = new Set('a about an and any are article articles as at be been by can could did do does ever explain find for from get give going had happen happened happening happens has have how i in is it its know last latest many me most much my new news now of on or our please recent say saying show so story stories summarize tell that the their them there these they this to today up update updates us was we week were what whats when where which who whos whose why will with would you your'.split(' '))
+const FILLER = new Set('a about an and announce announced announcement announcements announces any are article articles as at be been by can could did do does ever explain find for from get give going had happen happened happening happens has have how i in is it its know last latest many me most much my new news now of on or our please recent say saying show so story stories summarize tell that the their them there these they this to today up update updates us was we week were what whats when where which who whos whose why will with would you your'.split(' '))
 
 /** The words in a question worth searching for. */
 export function askTerms(q: string): string[] {

@@ -645,6 +645,7 @@ export class Service {
   async checkNotes(limit = 12): Promise<{ checked: number; removed: number; stopped: 'done' | 'busy' | 'off' }> {
     const ai = this.db.getSettings().ai
     const out = { checked: 0, removed: 0 }
+    let last = ''
     if (!ai.enabled || !ai.ahead || this.analyzing || this.reviewing || this.demoItems) return { ...out, stopped: 'off' }
     const todo = this.db.uncheckedNotes(limit)
     if (!todo.length) return { ...out, stopped: 'done' }
@@ -667,6 +668,7 @@ export class Service {
         this.db.saveCheckedNote(id, note, CHECK_MODEL)
         out.checked++
         out.removed += wrong.length
+        last = wrong.at(-1) ?? last
         if (wrong.length) {
           const left = Object.values(this.viewNote(id, { ...before, note }).proofs).length
           if (!left) {
@@ -679,7 +681,7 @@ export class Service {
       return { ...out, stopped: 'done' }
     } finally {
       this.analyzing = false
-      if (out.checked) markSeen(this.db, 'whoDidWhat', `${CHECK_MODEL} went over ${out.checked} ${out.checked === 1 ? 'analysis' : 'analyses'} and took out ${out.removed} ${out.removed === 1 ? 'line' : 'lines'}`)
+      if (out.checked) markSeen(this.db, 'whoDidWhat', `${CHECK_MODEL} went over ${out.checked} ${out.checked === 1 ? 'analysis' : 'analyses'} and took out ${out.removed} ${out.removed === 1 ? 'line' : 'lines'}${last && `, such as “${last}”`}`)
       if (asked) await this.ai.unload?.(CHECK_MODEL)
     }
   }
