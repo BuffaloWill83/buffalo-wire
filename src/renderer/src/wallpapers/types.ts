@@ -1,5 +1,7 @@
-// Animated wallpapers: shared types. Every scene is original art drawn by code; no image files are shipped
-// except the small picker thumbnails, which are frames of these same scenes.
+import type { Picture } from './stage'
+
+// Animated wallpapers: shared types. The still pictures in art/ were made for this app with an openly
+// licensed image model (FLUX.2 klein 4B, Apache 2.0); all movement is drawn by code.
 
 export type OptValue = number | boolean | string
 export type Opts = Record<string, OptValue>
@@ -27,10 +29,10 @@ export interface SceneDef {
   group: 'everyday' | 'holiday'
   /** Canvas pixels per CSS pixel, before any automatic slow-down. */
   scale: number
-  /** Pixel art: scale up with hard edges. */
-  pixelated?: boolean
   controls: Control[]
-  create(canvas: HTMLCanvasElement, o: Opts): Scene
+  /** Pictures the scene needs before it can start. */
+  load?(o: Opts): Promise<Record<string, Picture>>
+  create(canvas: HTMLCanvasElement, o: Opts, pics: Record<string, Picture>): Scene
 }
 
 /** Saved with the other settings. */

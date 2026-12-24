@@ -1,5 +1,6 @@
-import { paintBackdrop } from './backdrops'
+import { art, type ArtName } from './art'
 import { loadPhoto } from './photo'
+import type { Picture } from './stage'
 import type { Opts, Scene } from './types'
 import { clamp, lerp, num, rng, surface } from './util'
 
@@ -33,18 +34,18 @@ void main(){
 
 const GLASS_F = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
-uniform sampler2D drops, soft, sharp; uniform vec2 view, cover, shift; uniform float bend, zoom, flash, time; uniform vec4 cars[6]; uniform vec3 carCol[6]; uniform float carsOn;
-vec2 bg(vec2 u){ return (u-.5)*cover*zoom+.5+shift; }
-vec3 glow(vec2 u, float w){ vec3 s = vec3(0.); if(carsOn<.5) return s; float asp = view.x/view.y;
-  for(int i=0;i<6;i++){ vec2 d = u-cars[i].xy; d.x*=asp; float r=cars[i].z*w; float l=length(d);
-    s += carCol[i]*cars[i].w*(smoothstep(r*1.15,r*.45,l)*.55 + exp(-l*l/(r*r*5.))*.28);
-    // its light on the wet road
-    vec2 e=d; e.y += .11; s += carCol[i]*cars[i].w*.24*exp(-e.x*e.x/(r*r*1.4)-e.y*e.y/.008); }
-  return s; }
+uniform sampler2D drops, soft, sharp; uniform vec2 view, cover, shift; uniform float bend, zoom, flash, time; uniform vec2 water;
+float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+vec2 bg(vec2 u){ vec2 b = (u-.5)*cover*zoom+.5+shift;
+  // Lakes, harbours and wet roads: whatever they reflect sways a little
+  float d = (water.x-b.y)/max(water.x,.01);
+  if(d>0.) b.x += (n2(vec2(b.x*14., log(d+.04)*13.+time*.7))-.5)*.035*water.y*(.15+d);
+  return b; }
 void main(){
   vec4 d = texture(drops, uv);
   vec2 b = bg(uv);
-  vec3 col = texture(soft, b).rgb + glow(uv,1.);
+  vec3 col = texture(soft, b).rgb;
   // A thin mist on the glass between drops
   col = mix(col, vec3(dot(col,vec3(.3,.55,.15)))*.9+vec3(.012,.016,.028), .08);
   float sh = texture(drops, uv+vec2(0.,5./view.y)).a;
@@ -54,7 +55,7 @@ void main(){
     vec2 n = d.rg/max(d.a,.001)*2.-1.; n.y = -n.y;
     float edge = length(n);
     vec2 look = uv - n*vec2(view.y/view.x,1.)*bend;   // a drop shows the street upside down
-    vec3 r = texture(sharp, bg(look)).rgb*1.12 + glow(look,.55);
+    vec3 r = texture(sharp, bg(look)).rgb*1.12;
     r *= mix(1.08,.3,smoothstep(.45,1.,edge));
     r += vec3(.85,.92,1.)*.5*smoothstep(.2,.0,length(n-vec2(-.34,.5)));
     r += vec3(.5,.6,.75)*.14*smoothstep(.6,.95,edge)*max(0.,-n.y);
@@ -72,11 +73,20 @@ interface Drop { x: number; y: number; r: number; sx: number; sy: number; seed: 
 const MAX = 4200
 const VIEW_H = 900
 
-export function rain(canvas: HTMLCanvasElement, first: Opts): Scene {
+/** Pictures that come with the app: how far up from the bottom their water reaches, and how much it moves. */
+const PLACES: Record<string, [number, number]> = { street: [0.32, 0.35], cafe: [0, 0], harbor: [0.46, 0.7], lake: [0.45, 0.3], woods: [0, 0] }
+
+/** The picture behind the glass: one of ours, or your own. */
+export async function backdrop(o: Opts): Promise<Picture> {
+  const id = String(o.picture ?? 'street')
+  return (id.startsWith('own') && (await loadPhoto())) || art((id in PLACES ? id : 'street') as ArtName)
+}
+
+export function rain(canvas: HTMLCanvasElement, first: Opts, pics: Record<string, Picture>): Scene {
   let o = first
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' })
-  let backdropId = ''
-  let picture: HTMLCanvasElement | ImageBitmap = paintBackdrop('street')
+  let backdropId = String(first.picture ?? 'street')
+  let picture = pics.backdrop
   let dead = false
 
   if (!gl) {
@@ -168,9 +178,12 @@ export function rain(canvas: HTMLCanvasElement, first: Opts): Scene {
     const id = String(o.picture ?? 'street')
     if (id === backdropId) return
     backdropId = id
-    const stampNo = id
-    if (id.startsWith('own')) void loadPhoto().then((b) => b && !dead && backdropId === stampNo && ((picture = b), loadPicture()))
-    else picture = paintBackdrop(id)
+    void backdrop(o).then((b) => {
+      if (dead || backdropId !== id) return
+      picture = b
+      loadPicture()
+      canvas.dispatchEvent(new Event('wall-redraw'))
+    })
   }
 
   // ---- drops ----
@@ -248,11 +261,6 @@ export function rain(canvas: HTMLCanvasElement, first: Opts): Scene {
     if (drops.length > MAX) drops.splice(0, drops.length - MAX)
   }
 
-  // ---- slow traffic down the painted street ----
-  const cars = Array.from({ length: 6 }, (_, i) => ({ at: i / 6 + R() * 0.1, away: i % 2 === 0, v: 0.03 + R() * 0.03 }))
-  const carPos = new Float32Array(24)
-  const carCol = new Float32Array(18)
-
   let mx = 0
   let my = 0
   let sx = 0
@@ -273,7 +281,6 @@ export function rain(canvas: HTMLCanvasElement, first: Opts): Scene {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dropsT, 0)
       if (!started) {
         started = true
-        choose()
         loadPicture()
         fill()
       } else for (const d of drops) d.x *= vw / old
@@ -282,9 +289,8 @@ export function rain(canvas: HTMLCanvasElement, first: Opts): Scene {
       const before = o
       o = n
       if (!started) return
-      const was = backdropId
       choose()
-      if (backdropId !== was || num(o, 'blur') !== blurDone) loadPicture()
+      if (num(o, 'blur') !== blurDone) loadPicture()
       if (before.size !== n.size) fill()
       else if (drops.length > target()) drops = drops.filter((d) => d.run || R() < target() / drops.length)
     },
@@ -324,20 +330,6 @@ export function rain(canvas: HTMLCanvasElement, first: Opts): Scene {
       const asp = vw / VIEW_H
       const cover = asp > picAspect ? [1, picAspect / asp] : [asp / picAspect, 1]
       const zoom = lerp(0.92, 0.55, num(o, 'zoom'))
-      const onStreet = backdropId === 'street'
-      if (onStreet)
-        cars.forEach((c, i) => {
-          c.at += dt * c.v * (c.away ? -1 : 1)
-          if (c.at > 1) c.at -= 1
-          if (c.at < 0) c.at += 1
-          const near = c.at * c.at
-          // Same cropping as the picture, so cars stay on its road
-          const px = 0.5 + (c.away ? 1 : -1) * (0.012 + near * 0.3)
-          const py = 0.46 - near * 0.22
-          carPos.set([(px - 0.5 - pan - sx) / (cover[0] * zoom) + 0.5, (py - 0.5 - sy) / (cover[1] * zoom) + 0.5, 0.008 + near * 0.034, Math.min(1, c.at * 6) * Math.min(1, (1 - c.at) * 8) * 0.85], i * 4)
-          carCol.set(c.away ? [1, 0.22, 0.12] : [1, 0.82, 0.5], i * 3)
-        })
-
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.disable(gl.BLEND)
@@ -353,10 +345,8 @@ export function rain(canvas: HTMLCanvasElement, first: Opts): Scene {
       gl.uniform1f(glassP.u('bend'), lerp(0.05, 0.5, num(o, 'bend')))
       gl.uniform1f(glassP.u('zoom'), zoom)
       gl.uniform1f(glassP.u('flash'), f)
-      gl.uniform1f(glassP.u('time'), t % 10)
-      gl.uniform1f(glassP.u('carsOn'), onStreet ? 1 : 0)
-      gl.uniform4fv(glassP.u('cars'), carPos)
-      gl.uniform3fv(glassP.u('carCol'), carCol)
+      gl.uniform1f(glassP.u('time'), t % 600)
+      gl.uniform2fv(glassP.u('water'), PLACES[backdropId] ?? [0, 0])
       gl.bindVertexArray(vaoQ)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     },
