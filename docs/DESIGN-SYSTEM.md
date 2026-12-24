@@ -59,7 +59,7 @@ Headlines are always serif and UI is always sans. Body copy in article summaries
 ## 4. Layout and navigation
 
 - **Top bar** (48px): logo and wordmark, universal search, breaking pill (only when real stories qualify), Project Radar alerts, Truehorn status (live refresh progress), profile. The Windows caption buttons are drawn by the system on the right.
-- **Sidebar** (216px, collapses to 60px, remembered): Home, My Briefing, Breaking News, Discover, Project Radar, Opportunities, Rumor Watch, Live Monitor, Categories (with indented centers: Technology, Sports, Gaming, 3D Printing), Saved Articles, Reading History, Truehorn Intelligence, Settings. Refresh sits at the bottom.
+- **Sidebar** (216px, collapses to 60px, remembered): Home, My Briefing, Breaking News, Discover, Project Radar, Opportunities, Rumor Watch, Live Monitor, Categories (with indented centers: Technology, Sports, Gaming, 3D Printing), Saved Articles, Reading History, Self-check, Settings. Refresh sits at the bottom.
 - **Intelligence panel** (312px, collapsible, remembered): live developments, Project Radar, emerging topics, in development, Rumor Watch. It appears on Home, Briefing, Discover, Breaking and Live Monitor.
 - **Content**: max width 1180px. Pages start with a masthead (eyebrow, serif title, one-line description).
 - **Article screen**: headline, byline and evidence badge, a Rumor Watch banner when relevant, then the summary. Facts are grouped by evidence label, followed by timeline, coverage comparison and analysis. An "at a glance" rail sits on the right.
@@ -105,7 +105,7 @@ Headlines are always serif and UI is always sans. Body copy in article summaries
 | Error (screen) | `ErrorBoundary`: "This screen hit a problem", the message, Try again or Go to Home. Other screens keep working. |
 | Error (section) | `InlineError`: red-tinted row with detail and Retry (for example, scores unavailable). |
 | Offline | Amber banner at the top of content: "You're offline. Showing stories saved on this PC." |
-| Unreachable feeds | Truehorn status in the top bar shows "N feeds unreachable". Details are under Truehorn Intelligence and Sources. |
+| Unreachable feeds | Truehorn status in the top bar shows "N feeds unreachable". Details are under Self-check and Sources. |
 | Demo | Amber banner: "Demo mode: these are made-up sample stories… illustrative, not real news." |
 | Planned features | Labeled "Planned" in plain text. Never mocked up with sample data. |
 

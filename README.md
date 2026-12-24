@@ -168,7 +168,7 @@ Home (lead story, developing strip, briefing, trending topics, project matches, 
 Opportunities, category sections, releases/reviews/development, discoveries), My Briefing, Breaking
 News, Discover, Project Radar, **Opportunities**, **Rumor Watch**, Live Monitor, Categories
 (follow/hide/reorder, plus your own keyword categories), the **Technology, Sports, Gaming and 3D
-Printing centers**, Saved Articles, Reading History, Truehorn Intelligence, universal Search and
+Printing centers**, Saved Articles, Reading History, Self-check, universal Search and
 Settings.
 
 - **Article screen** separates Verified facts, Reported claims, Disputed items, Analysis (optional local
