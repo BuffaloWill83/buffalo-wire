@@ -2,6 +2,7 @@ import { RAIN_COLORS } from '../components/CodeRain'
 import { useEffect, useState } from 'react'
 import { bw, type AiStatus, type HomeSection, type Settings, type ThemeMode } from '../api'
 import { sectionOrder } from './Home'
+import { WallpaperPanel } from '../wallpapers/WallpaperPanel'
 import { PlacesPanel } from '../components/Places'
 import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
@@ -149,6 +150,8 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
           </div>
         </Row>
       </div>
+
+      <WallpaperPanel s={s} setS={setS} />
 
       <PlacesPanel s={s} setS={setS} />
 

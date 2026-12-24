@@ -198,6 +198,8 @@ export interface Settings {
   rainSpeed: 'slow' | 'normal' | 'fast'
   /** Hex color of the falling characters; default green. */
   rainColor: string
+  /** Animated wallpaper behind the app; null until one is picked. */
+  wallpaper: { scene: string; see: number; fps: 30 | 60; pauseAway: boolean; options: Record<string, Record<string, number | boolean | string>> } | null
   places: Place[]
   muteWords: string[]
   watches: string[]
