@@ -37,6 +37,8 @@ interface Deps {
 const MIN = 60_000
 /** Boards are large and list the whole day, so they are read rarely; a live game is read on its own. */
 const BOARD_EVERY = 15 * MIN
+/** A board or team list that couldn't be read is asked for again this soon. */
+const RETRY = 20_000
 /** A game is read on its own from this long before it starts. */
 const HOT_BEFORE = 10 * MIN
 const SOON = 60 * MIN
@@ -64,6 +66,8 @@ export class LiveGames {
   private tracked = new Map<string, Tracked>()
   private boardAt = new Map<string, number>()
   private misses = new Map<string, number>()
+  /** Leagues whose board or team list couldn't be read last time. */
+  private failed = new Set<string>()
   private followKey = ''
 
   constructor(private deps: Deps) {}
@@ -80,6 +84,7 @@ export class LiveGames {
       // A team was added or dropped: look at every board again, and forget games nobody follows now.
       this.followKey = key
       this.boardAt.clear()
+      this.failed.clear()
       for (const t of [...this.tracked.values()]) {
         t.follows = t.follows.filter((f) => follows.some((x) => x.league === t.league && x.name === f.name))
         if (!t.follows.length) this.tracked.delete(t.key)
@@ -91,8 +96,9 @@ export class LiveGames {
     const leagues = [...new Set(follows.map((f) => f.league))].filter((l) => now - (this.boardAt.get(l) ?? 0) >= this.boardEvery(l, now))
     await Promise.all(leagues.map(async (league) => {
       const [games, teams] = await Promise.all([this.deps.board(league).catch(() => null), this.deps.teams(league).catch(() => null)])
-      // Tried again in a minute when the board or the team list can't be read.
-      this.boardAt.set(league, games && teams ? now : now - BOARD_EVERY + MIN)
+      this.boardAt.set(league, games && teams ? now : now - BOARD_EVERY + RETRY)
+      if (games && teams) this.failed.delete(league)
+      else this.failed.add(league)
       if (!games) return
       for (const f of follows.filter((x) => x.league === league)) {
         const team = teams ? matchTeam(teams, f.name) : null
@@ -169,6 +175,7 @@ export class LiveGames {
   wait(visible: boolean, now = Date.now()): number {
     const games = [...this.tracked.values()]
     if (games.some((t) => t.game.state === 'in')) return visible ? 15_000 : 30_000
+    if (this.failed.size) return RETRY
     if (games.some((t) => this.hot(t, now))) return 30_000
     const next = Math.min(...games.filter((t) => t.game.state === 'pre' && t.game.start > now).map((t) => t.game.start - HOT_BEFORE - now))
     return Math.max(15_000, Math.min(MIN, next))

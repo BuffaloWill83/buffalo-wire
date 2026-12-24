@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, powerMonitor, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { release } from 'node:os'
@@ -209,7 +209,8 @@ async function liveLoop(): Promise<void> {
   liveBusy = true
   if (liveTimer) clearTimeout(liveTimer)
   try {
-    notify(await service.checkLive())
+    // A check that never comes back must not stop the ones after it.
+    await Promise.race([service.checkLive().then(notify), new Promise((r) => setTimeout(r, 90_000))])
   } catch (e) {
     console.error('live scores', e)
   } finally {
@@ -365,6 +366,9 @@ function startApp(): void {
   const restored = applyPendingRestore(dbFile, userData)
   const db = new Db(dbFile)
   service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined, process.env.BW_DEMO ? undefined : ensureOllama, gpuHasRoom, (url, quick) => gpuIsFree(url, { quick }))
+  // Node opens a new connection for nearly every score and gives up after 10 seconds. Chromium keeps one open,
+  // so scores still arrive when another program (a big download, say) crowds the network.
+  service.sportsFetch = (u, o) => net.fetch(String(u), { ...o, cache: 'no-store', credentials: 'omit' })
   if (process.env.BW_DEMO && !db.getSettings().setupDone) db.saveSettings({ ...db.getSettings(), setupDone: !process.env.BW_WELCOME })
   serveBrand()
   if (Date.now() - Number(db.getMeta(HIDE_ONCE) ?? 0) < 10 * 60_000) startHidden = true

@@ -485,6 +485,8 @@ export class Service {
   private running: Promise<unknown> | null = null
   private ai: OllamaProvider
   private aiStatusCache: ModelStatus | null = null
+  /** How sports pages are read. The app hands in Chromium's fetch, which holds up better on a crowded network. */
+  sportsFetch: typeof fetch = (u, o) => fetch(u, o)
 
   constructor(
     readonly db: Db,
@@ -904,7 +906,7 @@ export class Service {
         const c = this.fightCache.get(org.id)
         if (c && !force && Date.now() - c.at < 30 * 60_000) { events.push(...c.events); continue }
         try {
-          const ev = await fetchFightCard(org)
+          const ev = await fetchFightCard(org, this.sportsFetch)
           this.fightCache.set(org.id, { at: Date.now(), events: ev })
           events.push(...ev)
         } catch (e) {
@@ -1416,7 +1418,7 @@ export class Service {
     if (!l) return []
     const c = this.boardCache.get(leagueId)
     if (c && Date.now() - c.at < maxAge) return c.games
-    const games = await fetchFollowBoard(l)
+    const games = await fetchFollowBoard(l, this.sportsFetch)
     this.boardCache.set(leagueId, { at: Date.now(), games })
     return games
   }
@@ -1455,7 +1457,7 @@ export class Service {
     leagueName: (id) => LEAGUES.find((l) => l.id === id)?.name ?? id.toUpperCase(),
     teams: (id) => this.teamList(id),
     board: (id) => this.board(id, 20_000),
-    game: (id, g) => fetchGame(LEAGUES.find((l) => l.id === id)!, g)
+    game: (id, g) => fetchGame(LEAGUES.find((l) => l.id === id)!, g, this.sportsFetch)
   })
   private liveStarted = false
   private alerted = new Set<string>()
@@ -1549,13 +1551,13 @@ export class Service {
       ...Object.keys(BACKUPS).filter((id) => leagues.includes(id)).map((id) =>
         probe('Scores', `${id.toUpperCase()} backup scores (${id === 'nhl' ? 'NHL.com' : 'MLB.com'})`, async () => `${(await BACKUPS[id](new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now()).replace(/-/g, ''), fetch)).length || 'no'} games listed today`)),
       probe('Scores', 'ESPN NFL teams list', async () => `${parseTeamsCount(await json('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=500'))} teams`),
-      probe('Scores', 'ESPN NFL standings', async () => `${(await fetchStandings(LEAGUES.find((l) => l.id === 'nfl')!, fetch, 3)).length} groups`),
+      probe('Scores', 'ESPN NFL standings', async () => `${(await fetchStandings(LEAGUES.find((l) => l.id === 'nfl')!, this.sportsFetch, 3)).length} groups`),
       probe('Images', 'ESPN team logo', () => image('https://a.espncdn.com/i/teamlogos/nfl/500/kc.png')),
       probe('Images', 'ESPN player headshot', () => image('https://a.espncdn.com/i/headshots/nfl/players/full/3139477.png')),
       probe('Images', 'Wikipedia person photo lookup', async () => (await wikiPerson('Jon Jones', 'ufc')) ?? Promise.reject(new Error('no photo found'))),
       probe('Images', 'Wikidata logo lookup', async () => (await wikiLogo('WWE')) ?? Promise.reject(new Error('no logo found'))),
       probe('Images', 'Google site icon', () => image(siteIcon('netflix.com', 64))),
-      probe('Fights', 'ESPN UFC cards', async () => `${(await fetchFightCard(FIGHT_ORGS.find((o) => o.id === 'ufc') ?? FIGHT_ORGS[0])).length} cards`),
+      probe('Fights', 'ESPN UFC cards', async () => `${(await fetchFightCard(FIGHT_ORGS.find((o) => o.id === 'ufc') ?? FIGHT_ORGS[0], this.sportsFetch)).length} cards`),
       probe('Fights', 'ESPN boxing schedule', async () => `${(await fetchBoxingSchedule(USER_AGENT)).length} cards`),
       probe('Fights', 'wwe.com events', async () => `${(await fetchWweEvents(USER_AGENT)).length} upcoming events`),
       // The app uses the list page and falls back to the event articles, so either one is enough.
@@ -1566,7 +1568,7 @@ export class Service {
         return `${(await fetchWweWikiEvents()).filter((e) => e.day <= now && now - e.day < 75 * 86_400_000).length} events in the last 75 days`
       }),
       probe('Fights', 'Wikipedia Power Slap events', async () => `${(await fetchPowerSlapEvents()).length} events`),
-      probe('Racing', 'ESPN NASCAR', async () => `${(await fetchRaces(RACE_SERIES[0])).length} races`),
+      probe('Racing', 'ESPN NASCAR', async () => `${(await fetchRaces(RACE_SERIES[0], this.sportsFetch)).length} races`),
       probe('Weather', 'National Weather Service', async () => {
         const w = this.db.getSettings().weather
         const j = await json(`https://api.weather.gov/points/${w.lat.toFixed(4)},${w.lon.toFixed(4)}`)
@@ -1774,7 +1776,7 @@ export class Service {
   private async teamList(leagueId: string): Promise<TeamArt[]> {
     const list = this.teamLists.get(leagueId)
     if (list && Date.now() - list.at < 86_400_000) return list.teams
-    const teams = await fetchTeams(Service.ESPN_PATH[leagueId])
+    const teams = await fetchTeams(Service.ESPN_PATH[leagueId], this.sportsFetch)
     this.teamLists.set(leagueId, { at: Date.now(), teams })
     return teams
   }
@@ -1798,7 +1800,7 @@ export class Service {
     const key = leagueId + ':' + t.id
     const c = this.teamInfoCache.get(key)
     if (c && !force && Date.now() - c.at < 5 * 60_000) return c.info
-    const info = await fetchTeamInfo(l, t.id)
+    const info = await fetchTeamInfo(l, t.id, this.sportsFetch)
     this.teamInfoCache.set(key, { at: Date.now(), info })
     return info
   }
@@ -1810,7 +1812,7 @@ export class Service {
     await Promise.all([
       ...Object.entries(Service.ESPN_PATH).map(async ([id, path]) => {
         const logo = await this.cachedArt('league:' + id, async () => {
-          const l = await fetchLeagueLogo(path)
+          const l = await fetchLeagueLogo(path, this.sportsFetch)
           return l.logo || l.dark ? JSON.stringify(l) : null
         })
         if (logo) out[id] = JSON.parse(logo) as LeagueLogo
@@ -1852,7 +1854,7 @@ export class Service {
     const c = this.raceCache.get(s.id)
     if (c && !force && Date.now() - c.at < 10 * 60_000) return { events: c.events, error: null, illustrative: false }
     try {
-      const events = await fetchRaces(s)
+      const events = await fetchRaces(s, this.sportsFetch)
       this.raceCache.set(s.id, { at: Date.now(), events })
       return { events, error: null, illustrative: false }
     } catch (e) {
@@ -1872,7 +1874,7 @@ export class Service {
         const c = this.scoreCache.get(key)
         if (c && !force && Date.now() - c.at < (window === 'upcoming' ? 10 : 2) * 60_000) return c.board
         try {
-          const games = await fetchScoreboard(l, fetch, window)
+          const games = await fetchScoreboard(l, this.sportsFetch, window)
           const board = { league: l.id, name: l.name, games, error: null, illustrative: false }
           this.scoreCache.set(key, { at: Date.now(), board })
           return board
@@ -1891,7 +1893,7 @@ export class Service {
     const l = LEAGUES.find((x) => x.id === leagueId)
     if (!l) throw new Error('Unknown league')
     if (this.demoItems) return { groups: [], illustrative: true }
-    const groups = await fetchStandings(l, fetch, 3).catch(() => fetchStandings(l))
+    const groups = await fetchStandings(l, this.sportsFetch, 3).catch(() => fetchStandings(l, this.sportsFetch))
     return { groups, illustrative: false }
   }
 

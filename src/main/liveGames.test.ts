@@ -78,6 +78,21 @@ describe('followed teams’ live games', () => {
     expect(live.view(T0 + 60_000)).toMatchObject([{ key: 'e1', stale: false }])
   })
 
+  it('asks again within 20 seconds when the network drops the first read', async () => {
+    let down = true
+    const live = new LiveGames({
+      follows: () => [{ league: 'ncaaf', name: 'Sycamores' }], leagueName: () => 'College Football', teams: async () => TEAMS,
+      board: async () => { if (down) throw new Error('fetch failed'); return [game()] }, game: async () => game()
+    })
+    await live.check(T0)
+    expect(live.view(T0)).toEqual([])
+    expect(live.wait(false, T0)).toBe(20_000)
+    down = false
+    await live.check(T0 + 20_000)
+    expect(live.view(T0 + 20_000)[0].phase).toBe('live')
+    expect(live.wait(false, T0 + 20_000)).toBe(30_000)
+  })
+
   it('calls a postponed game off instead of final', () => {
     const e = { id: '1', date: '2026-12-24T20:00Z', status: { type: { name: 'STATUS_POSTPONED', state: 'post', shortDetail: 'Postponed' } }, competitions: [{ competitors: [] }] }
     const g = parseScoreboard({ events: [e] }, 'nfl')[0]
