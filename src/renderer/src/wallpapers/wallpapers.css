@@ -18,6 +18,8 @@
 /* Small text sits straight on these two, so they stay a little more solid. */
 [data-wall='on'] .sidebar, [data-wall='on'] .intel { background: color-mix(in srgb, var(--bg) calc(var(--wall-pane) + 10%), transparent) !important; }
 [data-wall='on'] .content-inner { background: transparent; }
+/* Bars that text scrolls under are solid, since nothing blurs what passes behind them. */
+[data-wall='on'] .subnav, [data-wall='on'] .intel-head, [data-wall='on'] .deal-comparebar { background: var(--bg) !important; }
 /* Reading a story: the page goes nearly solid. */
 [data-wall='on'] .wall-full.reading ~ .body .content { background: color-mix(in srgb, var(--bg) max(82%, var(--wall-pane)), transparent) !important; }
 /* Blurring a moving picture behind every card would cost far more than the wallpaper itself. */
@@ -46,3 +48,4 @@
 .wall-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; border: 3px solid var(--surface-hover); background: var(--amber); }
 .wall-range:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
 .wall-actions { display: flex; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
+#wallpapers { scroll-margin-top: 64px; }
