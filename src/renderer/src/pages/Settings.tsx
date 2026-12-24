@@ -312,7 +312,7 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         <Row label="Use Ollama when available">
           <Switch checked={s.ai.enabled} onChange={(v) => setS({ ...s, ai: { ...s.ai, enabled: v } })} />
         </Row>
-        <Row label="Analyze top stories ahead of time" hint="After a refresh, writes the analysis for your top 8 stories, only while no game or other program is using the graphics card.">
+        <Row label="Analyze top stories ahead of time" hint="After a refresh, writes the analysis for your top 8 stories, only while no game or other program is using the graphics card. If qwen3:8b is installed, it then checks them for mixed-up names.">
           <Switch checked={s.ai.ahead} onChange={(v) => setS({ ...s, ai: { ...s.ai, ahead: v } })} />
         </Row>
         <Row label="Models" hint="In order of preference. The first one installed is used.">

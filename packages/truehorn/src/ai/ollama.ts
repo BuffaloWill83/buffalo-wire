@@ -7,6 +7,8 @@ import { splitSentences } from '../text'
 import { mixedUp } from './evidence'
 
 export const DEFAULT_MODELS = ['qwen3:4b', 'phi4-mini']
+/** Checks names and actions in finished analyses, in the background, if it happens to be installed. */
+export const CHECK_MODEL = 'qwen3:8b'
 
 /** Room for the longest prompt built here (about 3,000 tokens) plus the answer. Twice this spills onto the processor on a 6 GB card and runs several times slower. */
 const NUM_CTX = 4096
@@ -188,23 +190,24 @@ export class OllamaProvider implements ModelProvider {
    * Load the model into memory. From a hard drive this can take minutes, so it is separate from
    * (and doesn't count against) the time allowed for an answer.
    */
-  async warmUp(keepAlive = KEEP_ALIVE): Promise<void> {
-    await this.requireModel()
+  async warmUp(keepAlive = KEEP_ALIVE, model?: string): Promise<void> {
+    if (!model) await this.requireModel()
+    const name = model ?? this.active
     const res = await fetch(`${this.baseUrl}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: this.active, stream: false, keep_alive: keepAlive, options: { num_ctx: NUM_CTX } }),
+      body: JSON.stringify({ model: name, stream: false, keep_alive: keepAlive, options: { num_ctx: NUM_CTX } }),
       signal: AbortSignal.timeout(LOAD_TIMEOUT_MS)
     }).catch((e: Error) => {
-      throw new Error(e.name === 'TimeoutError' ? `${this.active} took more than ${LOAD_TIMEOUT_MS / 60_000} minutes to load. Close other programs using the graphics card and try again.` : `Lost contact with Ollama while loading ${this.active}.`)
+      throw new Error(e.name === 'TimeoutError' ? `${name} took more than ${LOAD_TIMEOUT_MS / 60_000} minutes to load. Close other programs using the graphics card and try again.` : `Lost contact with Ollama while loading ${name}.`)
     })
-    if (!res.ok) throw new Error(`Ollama couldn't load ${this.active}: ${(await res.text()).slice(0, 200)}`)
+    if (!res.ok) throw new Error(`Ollama couldn't load ${name}: ${(await res.text()).slice(0, 200)}`)
   }
 
   /** Give the graphics memory back now instead of after the usual wait. */
-  async unload(): Promise<void> {
-    if (!this.active) return
-    await fetch(`${this.baseUrl}/api/generate`, { method: 'POST', body: JSON.stringify({ model: this.active, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).catch(() => {})
+  async unload(model = this.active): Promise<void> {
+    if (!model) return
+    await fetch(`${this.baseUrl}/api/generate`, { method: 'POST', body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).catch(() => {})
   }
 
   private async requireModel(): Promise<void> {
@@ -217,13 +220,14 @@ export class OllamaProvider implements ModelProvider {
    * Ask for an answer in a fixed JSON shape. Small "thinking" models (qwen3:4b among them) ignore
    * think:false and write their reasoning into the answer; a schema leaves them no room to.
    */
-  async askJson<T>(prompt: string, schema: object, maxTokens = 700, opts: { keepAlive?: string; temperature?: number } = {}): Promise<T> {
-    await this.warmUp(opts.keepAlive)
+  async askJson<T>(prompt: string, schema: object, maxTokens = 700, opts: { keepAlive?: string; temperature?: number; model?: string } = {}): Promise<T> {
+    await this.warmUp(opts.keepAlive, opts.model)
+    const model = opts.model ?? this.active
     const res = await fetch(`${this.baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: this.active,
+        model,
         messages: [{ role: 'user', content: prompt }],
         stream: false,
         think: false,
@@ -233,14 +237,14 @@ export class OllamaProvider implements ModelProvider {
       }),
       signal: AbortSignal.timeout(this.timeoutMs)
     }).catch((e: Error) => {
-      throw new Error(e.name === 'TimeoutError' ? `${this.active} took too long to answer. Try again.` : 'Lost contact with Ollama. Try again.')
+      throw new Error(e.name === 'TimeoutError' ? `${model} took too long to answer. Try again.` : 'Lost contact with Ollama. Try again.')
     })
     if (!res.ok) throw new Error(`Ollama error ${res.status}: ${(await res.text()).slice(0, 200)}`)
     const text = ((await res.json()) as { message?: { content?: string } }).message?.content ?? ''
     try {
       return JSON.parse(text) as T
     } catch {
-      throw new Error(`${this.active} gave an incomplete answer. Try again.`)
+      throw new Error(`${model} gave an incomplete answer. Try again.`)
     }
   }
 
@@ -339,6 +343,28 @@ Answer the question in one to four short, plain sentences, using ONLY the passag
       { temperature: 0 }
     )
     return a.answered === 'no' || !Array.isArray(a.sentences) ? [] : a.sentences.filter((s) => typeof s === 'string')
+  }
+
+  /**
+   * Does the line keep the same people in the same roles as the article sentence behind it? For the larger model:
+   * on 44 lines, qwen3:8b caught 10 of 14 mix-ups and wrongly rejected none, where qwen3:4b rejected 10 of 30 good ones.
+   */
+  async sameRoles(line: string, quote: string, model: string): Promise<boolean> {
+    const a = await this.askJson<{ same_roles: string }>(
+      `Passage: ${quote}
+
+Note: ${line}
+
+Who does what in the passage, and who does what in the note? Give each in under ten words, with the names. Then say whether the note keeps the same people or groups in the same roles as the passage.`,
+      {
+        type: 'object',
+        properties: { passage_who_does_what: { type: 'string', maxLength: 120 }, note_who_does_what: { type: 'string', maxLength: 120 }, same_roles: { type: 'string', enum: ['yes', 'no'] } },
+        required: ['passage_who_does_what', 'note_who_does_what', 'same_roles']
+      },
+      160,
+      { temperature: 0, model, keepAlive: '5m' }
+    )
+    return a.same_roles !== 'no'
   }
 
   /**

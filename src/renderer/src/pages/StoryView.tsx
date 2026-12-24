@@ -195,7 +195,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
                 <AnalysisPart title="Background and context" text={s?.background} proofs={note.proofs} onRead={openArticle} />
                 <AnalysisPart title="What may come next" speculation text={s?.outcomes} proofs={note.proofs} onRead={openArticle} />
                 {[s?.whyItMatters, s?.impact, s?.background, s?.outcomes].every(isBlank) && <p className="muted">Nothing the model wrote held up against the articles.</p>}
-                <div className="meta-text">Written by {note.model} on this PC. {Object.keys(note.proofs).length > 0 && 'Tap a line to see the article sentence behind it. '}It can still be wrong. <button className="link-btn" disabled={noteBusy} onClick={() => makeNote(true)}>{noteBusy ? 'Writing…' : 'Write it again'}</button></div>
+                <div className="meta-text">Written by {note.model} on this PC. {note.checked && `${note.checked} went over who did what. `}{Object.keys(note.proofs).length > 0 && 'Tap a line to see the article sentence behind it. '}It can still be wrong. <button className="link-btn" disabled={noteBusy} onClick={() => makeNote(true)}>{noteBusy ? 'Writing…' : 'Write it again'}</button></div>
               </>
             ) : (
               <AiStatusBox ai={ai} busy={noteBusy} onWrite={() => makeNote()} onSetup={() => go({ page: 'settings', query: 'local-ai' })} />

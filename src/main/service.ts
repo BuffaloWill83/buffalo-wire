@@ -20,9 +20,9 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, enoughToAnalyze, findProof, mixedUp, splitSentences, type Proof, learnFrom, withLearned, askTerms, findPassages, checkAnswer, type Passage, type AnswerLine, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, isLiveFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, CHECK_MODEL, enoughToAnalyze, findProof, mixedUp, splitSentences, type Proof, learnFrom, withLearned, askTerms, findPassages, checkAnswer, type Passage, type AnswerLine, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, isLiveFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
 import { statSync } from 'node:fs'
-import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type TeamAlertPrefs } from './db'
+import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type StoredNote, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
 
 export interface StoryCard extends Story {
@@ -219,7 +219,7 @@ export type AiState = 'ready' | 'working' | 'waiting' | 'thin' | 'unclear' | 'id
 export interface AiStory { state: AiState; message: string }
 /** Proof for each sentence of an analysis, by the sentence itself. Null means no article sentence comes close. */
 export type Proofs = Record<string, Proof | null>
-export interface NoteView { note: string; model: string; sections: AnalysisSections; proofs: Proofs }
+export interface NoteView { note: string; model: string; checked: string | null; sections: AnalysisSections; proofs: Proofs }
 
 export interface AskPassage extends Passage { storyId: string | null }
 export interface AskResult {
@@ -555,7 +555,8 @@ export class Service {
     this.aiRetry = null
     await this.reviewOpinions().catch(() => {})
     const r = await this.analyzeAhead().catch(() => null)
-    if (r?.stopped !== 'busy' || this.aiRetry) return
+    const c = r?.stopped === 'busy' ? null : await this.checkNotes().catch(() => null)
+    if ((r?.stopped !== 'busy' && c?.stopped !== 'busy') || this.aiRetry) return
     this.aiRetry = setTimeout(() => void this.backgroundAi(retryMs), retryMs)
     this.aiRetry.unref()
   }
@@ -639,6 +640,51 @@ export class Service {
       if (asked) await this.ai.unload?.()
     }
   }
+  /**
+   * Have the larger model go over finished analyses and take out lines that swap who did what. It is several
+   * times slower than the one that writes them, so it only runs in the background, and only if it is installed.
+   */
+  async checkNotes(limit = 12): Promise<{ checked: number; removed: number; stopped: 'done' | 'busy' | 'off' }> {
+    const ai = this.db.getSettings().ai
+    const out = { checked: 0, removed: 0 }
+    if (!ai.enabled || !ai.ahead || this.analyzing || this.reviewing || this.demoItems) return { ...out, stopped: 'off' }
+    const todo = this.db.uncheckedNotes(limit)
+    if (!todo.length) return { ...out, stopped: 'done' }
+    this.analyzing = true
+    let asked = false
+    try {
+      for (const id of todo) {
+        if (!(await this.aiMayGoOn(ai.baseUrl))) return { ...out, stopped: 'busy' }
+        if (!asked && !(await this.aiStatus(true)).models.includes(CHECK_MODEL)) return { ...out, stopped: 'off' }
+        asked = true
+        const before = this.db.getNote(id)
+        if (!before) continue
+        const wrong: string[] = []
+        // Only lines with a close match: against a sentence that covers half of it, a good line would look wrong.
+        for (const [line, proof] of Object.entries(this.viewNote(id, before).proofs))
+          if (proof?.match === 'close' && !(await this.ai.sameRoles(line, proof.quote, CHECK_MODEL))) wrong.push(line)
+        // Leave it alone if it was rewritten in the meantime.
+        if (this.db.getNote(id)?.note !== before.note) continue
+        const note = wrong.reduce((t, line) => t.replace(line, () => ''), before.note)
+        this.db.saveCheckedNote(id, note, CHECK_MODEL)
+        out.checked++
+        out.removed += wrong.length
+        if (wrong.length) {
+          const left = Object.values(this.viewNote(id, { ...before, note }).proofs).length
+          if (!left) {
+            this.db.deleteNote(id)
+            this.rememberFailed(id, 'unclear')
+          }
+          this.emit('noteReady', id)
+        }
+      }
+      return { ...out, stopped: 'done' }
+    } finally {
+      this.analyzing = false
+      if (out.checked) markSeen(this.db, 'whoDidWhat', `${CHECK_MODEL} went over ${out.checked} ${out.checked === 1 ? 'analysis' : 'analyses'} and took out ${out.removed} ${out.removed === 1 ? 'line' : 'lines'}`)
+      if (asked) await this.ai.unload?.(CHECK_MODEL)
+    }
+  }
   private analyzing = false
   /** Top stories whose analysis is still to be written. */
   private queue = new Set<string>()
@@ -648,6 +694,10 @@ export class Service {
   private aiFailed(): Record<string, 'thin' | 'unclear'> {
     const v = JSON.parse(this.db.getMeta('aheadFailed') ?? '{}') as Record<string, 'thin' | 'unclear'>
     return Array.isArray(v) ? {} : v
+  }
+
+  private rememberFailed(id: string, why: 'thin' | 'unclear'): void {
+    this.db.setMeta('aheadFailed', JSON.stringify(Object.fromEntries([...Object.entries(this.aiFailed()), [id, why]].slice(-200))))
   }
 
   private newsTexts(story: Story): string[] {
@@ -669,7 +719,7 @@ export class Service {
   }
 
   /** An analysis as shown: with the article sentence behind each line, and without lines that give an action to the wrong side. */
-  private viewNote(storyId: string, n: { note: string; model: string }): NoteView {
+  private viewNote(storyId: string, n: StoredNote): NoteView {
     const sections = parseAnalysis(n.note)
     const story = this.db.getStory(storyId) ?? this.db.listSaved().find((x) => x.id === storyId)
     const names = new Map(this.db.listSources().map((s) => [s.id, s.name]))
@@ -1541,6 +1591,7 @@ export class Service {
       rows.push(traceRow(AI, 'Ask your news', true, seen(this.db, 'ask'), 'No question answered yet.', now))
       if (s.ai.ahead && this.aiRetry) rows.push({ group: AI, name: 'Top stories ahead of time', state: 'waiting', detail: 'Waiting while another program uses the graphics card. It looks again every 5 minutes.' })
       else rows.push(traceRow(AI, 'Top stories ahead of time', s.ai.ahead, seen(this.db, 'ahead'), 'None yet. It runs after a refresh when the graphics card is free.', now))
+      if (st.models.includes(CHECK_MODEL)) rows.push(traceRow(AI, 'Who-did-what check', s.ai.ahead, seen(this.db, 'whoDidWhat'), `None yet. ${CHECK_MODEL} goes over finished analyses when the graphics card is free.`, now))
       rows.push(traceRow(AI, 'Second look at opinion', true, seen(this.db, 'opinion'), 'Has not run yet.', now))
     }
     const marks = this.db.listOpinionMarks()
@@ -2303,10 +2354,10 @@ export class Service {
       this.db.saveNote(storyId, st.activeModel, note)
       this.queue.delete(storyId)
       markSeen(this.db, 'analysis', `${st.activeModel} wrote an analysis in ${Math.round((Date.now() - began) / 1000)} s`)
-      return this.viewNote(storyId, { note, model: st.activeModel })
+      return this.viewNote(storyId, { note, model: st.activeModel, checked: null })
     } catch (e) {
       const why = /too little/.test(String(e)) ? 'thin' : /didn't match/.test(String(e)) ? 'unclear' : null
-      if (why) this.db.setMeta('aheadFailed', JSON.stringify(Object.fromEntries([...Object.entries(this.aiFailed()), [storyId, why]].slice(-200))))
+      if (why) this.rememberFailed(storyId, why)
       throw e
     } finally {
       this.writing = null

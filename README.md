@@ -118,7 +118,7 @@ official installer) and downloads `qwen3:4b`. The manual steps below still work.
 1. Install Ollama from https://ollama.com/download.
 2. In a terminal: `ollama pull qwen3:4b` (about 2.5 GB; runs well on a 6 GB GTX 1660 SUPER, and on CPU
    on PCs without a GPU, just slower). Backup model: `ollama pull phi4-mini`.
-3. Open a story and press **Write the analysis**. Top stories are also written ahead of time.
+3. Open a story and press **Write the analysis**. Top stories are also written ahead of time. If the larger `qwen3:8b` is installed too, it goes over finished analyses in the background and takes out lines that swap who did what.
 
 The model gets three jobs:
 

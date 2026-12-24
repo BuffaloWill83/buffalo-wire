@@ -171,6 +171,13 @@ export interface Settings {
   watches: string[]
 }
 
+export interface StoredNote {
+  note: string
+  model: string
+  /** The larger model that checked who did what, if one has. */
+  checked: string | null
+}
+
 export interface OpinionMark {
   at: number
   url: string
@@ -313,6 +320,8 @@ export class Db implements TruehornStore {
     if (!cols.includes('community')) this.db.exec('ALTER TABLE sources ADD COLUMN community INTEGER NOT NULL DEFAULT 0')
     if (!cols.includes('fail_count')) this.db.exec('ALTER TABLE sources ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0')
     if (!cols.includes('last_ok')) this.db.exec('ALTER TABLE sources ADD COLUMN last_ok INTEGER')
+    const noteCols = (this.db.prepare('PRAGMA table_info(story_notes)').all() as { name: string }[]).map((c) => c.name)
+    if (!noteCols.includes('checked')) this.db.exec('ALTER TABLE story_notes ADD COLUMN checked TEXT')
     const count = (this.db.prepare('SELECT COUNT(*) AS n FROM sources').get() as { n: number }).n
     if (count === 0) DEFAULT_SOURCES.forEach((s, i) => this.upsertSource(s, i))
     else if (Number(this.getMeta('sourcesVersion') ?? 1) < SOURCES_VERSION) {
@@ -714,8 +723,22 @@ export class Db implements TruehornStore {
   }
 
   // ---- AI notes ----
-  getNote(storyId: string): { note: string; model: string } | null {
-    return (this.db.prepare('SELECT note, model FROM story_notes WHERE story_id = ?').get(storyId) as { note: string; model: string } | undefined) ?? null
+  getNote(storyId: string): StoredNote | null {
+    return (this.db.prepare('SELECT note, model, checked FROM story_notes WHERE story_id = ?').get(storyId) as StoredNote | undefined) ?? null
+  }
+
+  /** Analyses the larger model hasn't gone over yet, newest first. */
+  uncheckedNotes(limit: number): string[] {
+    return (this.db.prepare('SELECT story_id FROM story_notes WHERE checked IS NULL AND story_id IN (SELECT id FROM stories) ORDER BY created_at DESC LIMIT ?').all(limit) as { story_id: string }[]).map((r) => r.story_id)
+  }
+
+  deleteNote(storyId: string): void {
+    this.db.prepare('DELETE FROM story_notes WHERE story_id = ?').run(storyId)
+  }
+
+  /** The note after the larger model went over it, possibly with lines taken out. */
+  saveCheckedNote(storyId: string, note: string, checked: string): void {
+    this.db.prepare('UPDATE story_notes SET note = ?, checked = ? WHERE story_id = ?').run(note, checked, storyId)
   }
 
   /** How many articles are stored and when the oldest of them came out. */

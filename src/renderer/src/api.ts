@@ -119,6 +119,8 @@ export interface CategoryPref {
 export interface Note {
   note: string
   model: string
+  /** The larger model that went over names and actions, if one has. */
+  checked: string | null
   sections: { whyItMatters?: string; impact?: string; background?: string; outcomes?: string; raw: string }
   /** The article sentence behind each line, by the line itself. */
   proofs: Record<string, { articleId: string; sourceName: string; url: string; quote: string; match: 'close' | 'loose' } | null>
