@@ -1584,7 +1584,8 @@ li:has(.fb-gone) :is(.story-image, .brief-title, .brief-why, .bd-title, .bd-text
 .lg-mid { text-align: center; }
 .lg-scores { display: flex; align-items: center; justify-content: center; gap: 14px; }
 .lg-score { position: relative; font-size: 44px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; animation: lg-new 1.6s var(--ease); }
-.lg-score .possession { position: absolute; top: 50%; right: -10px; transform: translateY(-50%); font-size: 9px; }
+.lg-score .possession { position: absolute; top: 50%; right: -16px; transform: translateY(-50%); font-size: 9px; }
+.lg-scores .lg-score:first-child .possession { right: auto; left: -16px; }
 .lg-dash, .lg-at { font-size: 22px; color: var(--text-3); }
 .lg-clock { margin-top: 4px; font-size: 13.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .lg-clock.on { color: var(--live); font-weight: 650; }

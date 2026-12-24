@@ -74,7 +74,7 @@ function LiveCard({ l, illustrative, onOpen, onHide }: { l: LiveGame; illustrati
   const tv = g.tv?.length ? g.tv : g.broadcast ? g.broadcast.split(/,\s*/) : []
   const side = (t: Team, which: 'home' | 'away') => (
     <div className={'lg-team lg-' + which + (phase === 'final' && !t.winner && (g.home.winner || g.away.winner) ? ' lost' : '')}>
-      <TeamLogo t={t} size={56} />
+      <TeamLogo t={t} size={56} now />
       <span className="lg-name">{t.name}{l.mine.includes(which) && <span className="fav-star" title="You follow this team">★</span>}</span>
       <span className="lg-record">{t.record ?? ''}</span>
     </div>

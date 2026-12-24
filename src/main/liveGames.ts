@@ -35,7 +35,8 @@ interface Deps {
 }
 
 const MIN = 60_000
-const BOARD_EVERY = 5 * MIN
+/** Boards are large and list the whole day, so they are read rarely; a live game is read on its own. */
+const BOARD_EVERY = 15 * MIN
 /** A game is read on its own from this long before it starts. */
 const HOT_BEFORE = 10 * MIN
 const SOON = 60 * MIN
