@@ -11,6 +11,7 @@ export interface StoryCard extends Story {
   developing: boolean
   breaking: boolean
   reasons: string[]
+  ai?: 'ready' | 'waiting'
   rumor?: { status: RumorStatus; reason: string }
   coverage: Partial<Record<OutletKind, number>>
 }
@@ -119,6 +120,8 @@ export interface Note {
   note: string
   model: string
   sections: { whyItMatters?: string; impact?: string; background?: string; outcomes?: string; raw: string }
+  /** The article sentence behind each line, by the line itself. */
+  proofs: Record<string, { articleId: string; sourceName: string; url: string; quote: string; match: 'close' | 'loose' } | null>
 }
 export interface WireItem {
   id: string
@@ -132,11 +135,25 @@ export interface WireItem {
   storyId: string | null
   imageUrl?: string | null
 }
+export type AiState = 'ready' | 'working' | 'waiting' | 'thin' | 'unclear' | 'idle' | 'off'
+export interface AiStory { state: AiState; message: string }
+export interface AskResult {
+  question: string
+  answer: { text: string; passage: number; quote: string }[]
+  passages: { articleId: string; sourceName: string; url: string; title: string; publishedAt: number; text: string; storyId?: string | null }[]
+  model: string | null
+  message: string
+  canForce: boolean
+  searched: number
+  since: number | null
+}
+
 export interface StoryDetail {
   story: Story
   articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean; kind: OutletKind })[]
   balance: { kind: OutletKind; outlets: string[] }[]
   note: Note | null
+  ai: AiStory
   feedback: number
   saved: boolean
   related: { id: string; title: string; badge: Story['badge']; lastUpdated: number; imageUrl?: string | null }[]
@@ -333,6 +350,8 @@ interface Bw {
   cleanUp(): Promise<{ removed: number; compacted: boolean }>
   feedRepairs(): Promise<FeedRepair[]>
   repairFeeds(): Promise<FeedRepair[]>
+  ask(question: string, force?: boolean): Promise<AskResult>
+  aiState(id: string): Promise<AiStory>
   markOpinion(articleId: string, label: 'news' | 'opinion' | null): Promise<void>
   selfCheck(run?: boolean): Promise<SelfCheck | null>
   testAlert(): Promise<void>

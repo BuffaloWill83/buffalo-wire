@@ -427,6 +427,8 @@ function startApp(): void {
   handle('cleanUp', () => service.cleanUp())
   handle('feedRepairs', () => service.feedRepairs())
   handle('repairFeeds', () => service.repairFeeds())
+  handle('ask', (q: string, force?: boolean) => service.ask(String(q), !!force))
+  handle('aiState', (id: string) => service.aiState(String(id)))
   handle('markOpinion', (id: string, label: 'news' | 'opinion' | null) => service.markOpinion(String(id), label))
   handle('selfCheck', (run?: boolean) => (run ? service.selfCheck(true) : service.lastSelfCheck()))
   handle('testAlert', () => notify([{ key: 'test', kind: 'check', title: 'Buffalo Wire test alert', body: 'Alerts can reach you on this PC.', route: { page: 'check' } }]))

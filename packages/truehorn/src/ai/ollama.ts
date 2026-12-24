@@ -4,6 +4,7 @@ import type { Story } from '../types'
 import type { ModelProvider, ModelStatus } from './plugin'
 import { stripQuotes } from '../opinion'
 import { splitSentences } from '../text'
+import { mixedUp } from './evidence'
 
 export const DEFAULT_MODELS = ['qwen3:4b', 'phi4-mini']
 
@@ -14,6 +15,9 @@ const KEEP_ALIVE = '30m'
 const LOAD_TIMEOUT_MS = 6 * 60_000
 /** Below this there is only a headline and teaser, and a model would have to make things up. */
 const MIN_SOURCE_CHARS = 400
+
+/** Whether there is enough article text for an analysis. */
+export const enoughToAnalyze = (articleTexts: string[]): boolean => articleTexts.map((t) => t.slice(0, 2500)).join('').trim().length >= MIN_SOURCE_CHARS
 
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
 
@@ -294,6 +298,7 @@ ${task}`
           wordsOf(s).length >= 5 &&
           !/…|\.\.\./.test(s) && // scraps cut and pasted from the page
           !claimAsFact(s, excerpt) &&
+          !mixedUp(s, excerpt) && // somebody else did it
           copied(s, instructions + task) < 0.5 &&
           copied(s, story.title) < 0.8 &&
           !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b|\b(this|the) field\b|\b(does|do|did) not specify\b/i.test(s)
@@ -311,6 +316,29 @@ ${task}`
     })
     const outcomes = aheadSentences(story.title, articleTexts).join(' ') || 'Not enough information.'
     return `WHY IT MATTERS: ${why}\nIMPACT: ${impact}\nBACKGROUND: ${background}\nPOSSIBLE OUTCOMES: ${outcomes}`
+  }
+
+  /** Answer a question from numbered passages only. Returns the raw lines; `checkAnswer` decides which are kept. */
+  async answerQuestion(question: string, passages: { sourceName: string; publishedAt: number; text: string }[]): Promise<string[]> {
+    const day = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+    const prompt = `Passages from news articles:
+
+${passages.map((p, i) => `[${i + 1}] ${p.sourceName}, ${day(p.publishedAt)}: ${p.text}`).join('\n')}
+
+Question: ${question}
+
+Answer the question in one to four short, plain sentences, using ONLY the passages. Keep who did what exactly as the passages have it. Put the newest information first. Never add anything from memory and never guess. If the passages don't answer the question, set answered to "no" and leave the sentences empty.`
+    const a = await this.askJson<{ answered: string; sentences: string[] }>(
+      prompt,
+      {
+        type: 'object',
+        properties: { answered: { type: 'string', enum: ['yes', 'no'] }, sentences: { type: 'array', maxItems: 4, items: { type: 'string' } } },
+        required: ['answered', 'sentences']
+      },
+      400,
+      { temperature: 0 }
+    )
+    return a.answered === 'no' || !Array.isArray(a.sentences) ? [] : a.sentences.filter((s) => typeof s === 'string')
   }
 
   /**

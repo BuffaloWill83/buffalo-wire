@@ -20,7 +20,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, isLiveFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, enoughToAnalyze, findProof, mixedUp, splitSentences, type Proof, learnFrom, withLearned, askTerms, findPassages, checkAnswer, type Passage, type AnswerLine, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, isLiveFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
 import { statSync } from 'node:fs'
 import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
@@ -212,12 +212,34 @@ export interface CatchUp {
   radarCount: number
 }
 
+/** Where a story stands with the local AI. */
+export type AiState = 'ready' | 'working' | 'waiting' | 'thin' | 'unclear' | 'idle' | 'off'
+export interface AiStory { state: AiState; message: string }
+/** Proof for each sentence of an analysis, by the sentence itself. Null means no article sentence comes close. */
+export type Proofs = Record<string, Proof | null>
+export interface NoteView { note: string; model: string; sections: AnalysisSections; proofs: Proofs }
+
+export interface AskPassage extends Passage { storyId: string | null }
+export interface AskResult {
+  question: string
+  /** Checked lines written by the model. Empty when it wasn't used or nothing it wrote held up. */
+  answer: AnswerLine[]
+  passages: AskPassage[]
+  model: string | null
+  message: string
+  /** The model could still be asked; it was left alone because something else has the graphics card. */
+  canForce: boolean
+  searched: number
+  since: number | null
+}
+
 export interface StoryDetail {
   story: Story
   articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean; kind: OutletKind })[]
   /** Which kinds of outlets covered this story (one count per outlet). */
   balance: { kind: OutletKind; outlets: string[] }[]
-  note: { note: string; model: string; sections: AnalysisSections } | null
+  note: NoteView | null
+  ai: AiStory
   feedback: number
   saved: boolean
   related: { id: string; title: string; badge: Story['badge']; lastUpdated: number; imageUrl?: string | null }[]
@@ -509,6 +531,7 @@ export class Service {
       for (const s of sources.filter((s) => s.enabled)) this.db.markSourceFetched(s.id, errs.get(s.id) ?? null)
       this.db.maintain(settings.keepDays)
       void this.repairFeeds().then((r) => r.length && this.emit('feedsRepaired', r)).catch(() => {})
+      this.applyLearning()
       this.trackRumors()
       this.db.setMeta('lastRefresh', String(Date.now()))
       this.lastErrors = errs.size
@@ -586,12 +609,16 @@ export class Service {
     try {
       const home = this.home()
       const top = [home.lead, ...home.briefing, ...home.developing].filter((c): c is StoryCard => !!c)
-      const failed = new Set(JSON.parse(this.db.getMeta('aheadFailed') ?? '[]') as string[])
-      const todo = [...new Map(top.map((c) => [c.id, c])).values()].slice(0, limit).filter((c) => !this.db.getNote(c.id) && !failed.has(c.id))
+      const failed = this.aiFailed()
+      const todo = [...new Map(top.map((c) => [c.id, c])).values()].slice(0, limit).filter((c) => !this.db.getNote(c.id) && !failed[c.id])
+      this.queue = new Set(todo.map((c) => c.id))
       if (!todo.length) return { written, stopped: 'done' }
       for (const c of todo) {
         if (!(await this.aiMayGoOn(ai.baseUrl))) return { written, stopped: 'busy' }
-        if (!asked && !(await this.aiStatus()).activeModel) return { written, stopped: 'off' }
+        if (!asked && !(await this.aiStatus()).activeModel) {
+          this.queue.clear()
+          return { written, stopped: 'off' }
+        }
         asked = true
         try {
           await this.impactNote(c.id)
@@ -599,10 +626,9 @@ export class Service {
           this.emit('noteReady', c.id)
         } catch (e) {
           if (!/too little|didn't match/.test(String(e))) throw e
-          // Don't spend the card on the same story again every refresh.
-          failed.add(c.id)
-          this.db.setMeta('aheadFailed', JSON.stringify([...failed].slice(-200)))
+          // impactNote remembers it, so the card isn't spent on the same story again every refresh.
         }
+        this.queue.delete(c.id)
       }
       return { written, stopped: 'done' }
     } finally {
@@ -612,14 +638,112 @@ export class Service {
     }
   }
   private analyzing = false
+  /** Top stories whose analysis is still to be written. */
+  private queue = new Set<string>()
+  private writing: string | null = null
+
+  /** Stories the model couldn't analyze, and why. (Before 0.10 this was a plain list of ids.) */
+  private aiFailed(): Record<string, 'thin' | 'unclear'> {
+    const v = JSON.parse(this.db.getMeta('aheadFailed') ?? '{}') as Record<string, 'thin' | 'unclear'>
+    return Array.isArray(v) ? {} : v
+  }
+
+  private newsTexts(story: Story): string[] {
+    return this.db.getArticles(story.articleIds).filter((a) => !a.opinion.isOpinion).slice(0, 4).map((a) => a.text)
+  }
+
+  /** What the story page says about its analysis. */
+  aiState(id: string): AiStory {
+    const s = this.db.getSettings().ai
+    if (this.writing === id) return { state: 'working', message: 'Being written now.' }
+    if (this.db.getNote(id)) return { state: 'ready', message: 'Ready to read.' }
+    if (!s.enabled) return { state: 'off', message: 'Local AI is turned off in Settings.' }
+    if (this.aiStatusCache && !this.aiStatusCache.activeModel) return { state: 'off', message: this.aiStatusCache.available ? this.aiStatusCache.message : 'Local AI isn\'t set up on this PC.' }
+    const story = this.db.getStory(id)
+    if (story && !enoughToAnalyze(this.newsTexts(story))) return { state: 'thin', message: 'Not enough information: only a headline or short teaser is available.' }
+    if (this.aiFailed()[id] === 'unclear') return { state: 'unclear', message: 'The model tried, but nothing it wrote matched the articles, so it was thrown away.' }
+    if (this.queue.has(id)) return { state: 'waiting', message: 'Waiting for the graphics card. It will be written by itself once nothing else is using it.' }
+    return { state: 'idle', message: 'Not written yet.' }
+  }
+
+  /** An analysis as shown: with the article sentence behind each line, and without lines that give an action to the wrong side. */
+  private viewNote(storyId: string, n: { note: string; model: string }): NoteView {
+    const sections = parseAnalysis(n.note)
+    const story = this.db.getStory(storyId) ?? this.db.listSaved().find((x) => x.id === storyId)
+    const names = new Map(this.db.listSources().map((s) => [s.id, s.name]))
+    const src = story ? this.db.getArticles(story.articleIds).filter((a) => !a.opinion.isOpinion).map((a) => ({ id: a.id, sourceName: names.get(a.sourceId) ?? a.sourceId, url: a.url, text: a.text })) : []
+    const proofs: Proofs = {}
+    // Articles are pruned after a while; then there is nothing left to check against.
+    if (!src.length) return { ...n, sections, proofs }
+    const all = src.map((s) => s.text).join('\n')
+    for (const k of ['whyItMatters', 'impact', 'background', 'outcomes'] as const) {
+      const text = sections[k]
+      if (!text || /^Not enough information/.test(text)) continue
+      const kept = splitSentences(text).filter((s) => !mixedUp(s, all))
+      for (const s of kept) proofs[s] = findProof(s, src)
+      sections[k] = kept.join(' ') || 'Not enough information.'
+    }
+    return { ...n, sections, proofs }
+  }
+
+  /** Carry your label corrections over to similar recent articles. Returns how many labels changed. */
+  applyLearning(): number {
+    const marks = this.db.listOpinionMarks()
+    let changed = 0
+    let touched = false
+    for (const a of this.db.recentArticles(Date.now() - STORY_WINDOW_MS)) {
+      if (!marks.length && !a.opinion.learned) continue
+      const opinion = withLearned(a.opinion, learnFrom(a, marks))
+      if (opinion.learned === a.opinion.learned && opinion.isOpinion === a.opinion.isOpinion && opinion.reasons[0] === a.opinion.reasons[0]) continue
+      this.db.saveArticle({ ...a, opinion })
+      touched = true
+      if (opinion.isOpinion !== a.opinion.isOpinion) changed++
+    }
+    if (touched) this.db.replaceStories(buildStories(this.db.recentArticles(Date.now() - STORY_WINDOW_MS), this.db.listSources()))
+    return changed
+  }
+
+  /** How many recent articles carry a label decided by your corrections. */
+  learnedCount(): number {
+    return this.db.recentArticles(Date.now() - STORY_WINDOW_MS).filter((a) => a.opinion.learned).length
+  }
+
+  /** Answer a question from the collected articles only. Without the model, or while the card is busy, you get the passages. */
+  async ask(question: string, force = false): Promise<AskResult> {
+    const q = question.trim().slice(0, 300)
+    const settings = this.db.getSettings()
+    const names = new Map(this.db.listSources().map((s) => [s.id, s]))
+    const hide = settings.sports.spoilerFree
+    const found = this.db
+      .findAny(askTerms(q), Date.now() - settings.keepDays * 86400_000)
+      .filter((a) => !a.opinion.isOpinion && !a.duplicateOf && !settings.blockedSources.includes(a.sourceId))
+      .filter((a) => !hide || !isFightSpoiler(`${a.title} ${a.text.slice(0, 400)}`, names.get(a.sourceId)?.category))
+    const storyOf = new Map(this.db.listStories().flatMap((s) => s.articleIds.map((id) => [id, s.id] as const)))
+    const passages = findPassages(q, found.map((a) => ({ id: a.id, sourceName: names.get(a.sourceId)?.name ?? a.sourceId, url: a.url, title: a.title, publishedAt: a.publishedAt, text: a.text }))).map((p) => ({ ...p, storyId: storyOf.get(p.articleId) ?? null }))
+    const { total, oldest } = this.db.articleSpan()
+    const out: AskResult = { question: q, answer: [], passages, model: null, message: '', canForce: false, searched: total, since: oldest }
+    if (!passages.length) return { ...out, message: 'None of the collected articles cover this. Try fewer or different words.' }
+    const st = await this.aiStatus()
+    if (!st.activeModel) return { ...out, message: 'These are the closest passages. Written answers need the local AI (Settings).' }
+    if (!force && !(await this.aiMayGoOn(settings.ai.baseUrl)))
+      return { ...out, canForce: true, message: 'Something else is using the graphics card, so here are the closest passages.' }
+    try {
+      const answer = checkAnswer(await this.ai.answerQuestion(q, passages), passages)
+      if (answer.length) markSeen(this.db, 'ask', `Answered a question from ${new Set(answer.map((l) => passages[l.passage].articleId)).size} articles`)
+      return { ...out, answer, model: st.activeModel, message: answer.length ? '' : 'The articles mention this but don\'t clearly answer it. These are the closest passages.' }
+    } catch (e) {
+      return { ...out, canForce: true, message: `The local AI couldn't answer (${e instanceof Error ? e.message : String(e)}). These are the closest passages.` }
+    }
+  }
 
   /** Your correction of an opinion label (null takes it back). Kept as an example, and it settles that article. */
   markOpinion(articleId: string, label: 'news' | 'opinion' | null): void {
     const a = this.db.getArticles([articleId])[0]
     if (!a) throw new Error('That article is no longer stored.')
-    this.db.saveOpinionMark(label && { at: Date.now(), url: a.url, source: a.sourceId, title: a.title, text: a.text.slice(0, 6000), label, score: a.opinion.score, ai: a.opinion.ai ?? null }, articleId)
+    this.db.saveOpinionMark(label && { at: Date.now(), url: a.url, source: a.sourceId, title: a.title, text: a.text.slice(0, 6000), label, score: a.opinion.score, ai: a.opinion.ai ?? null, byline: a.byline }, articleId)
     this.db.saveArticle({ ...a, opinion: withUserLabel(a.opinion, label) })
-    if (this.running) return
+    if (this.running) return // the refresh applies it to similar articles when it finishes
+    this.applyLearning()
     const stories = buildStories(this.db.recentArticles(Date.now() - STORY_WINDOW_MS), this.db.listSources())
     this.db.replaceStories(stories)
     this.emit('refreshed', { newArticles: 0, stories: stories.length, errors: this.lastErrors })
@@ -648,6 +772,7 @@ export class Service {
     const custom = settings.customCategories.find((c) => c.name === q.category)
     const rumorOf = new Map(this.db.listRumors().map((r) => [r.storyId, { status: r.status, reason: r.reason }]))
     const mute = settings.muteWords.map((w) => w.trim()).filter(Boolean)
+    const noted = this.db.noteIds()
     const now = Date.now()
     const categoryOf = (s: Story): string => {
       const counts = new Map<string, number>()
@@ -683,7 +808,7 @@ export class Service {
           ...(now - s.firstSeen < 3 * 3600_000 && s.independentOutlets >= 3 ? ['Spreading fast across outlets'] : []),
           ...(s.independentOutlets >= 3 && s.badge !== 'corroborated' ? [`Covered by ${s.independentOutlets} independent outlets`] : [])
         ]
-        if (!reasons.length) reasons.push(s.independentOutlets === 1 ? 'Recent, from one outlet' : `Covered by ${s.independentOutlets} outlets`)
+        if (!reasons.length && s.independentOutlets > 1) reasons.push(`Covered by ${s.independentOutlets} outlets`)
         return {
           reasons,
           rumor,
@@ -696,6 +821,7 @@ export class Service {
           rank: rankStory(s, { interests, now }) + fb * 0.5 + (prefs.length ? 0.3 : 0) + (onRadar.length ? 0.2 : 0),
           matched,
           feedback: fb,
+          ai: noted.has(s.id) ? ('ready' as const) : this.queue.has(s.id) && settings.ai.enabled ? ('waiting' as const) : undefined,
           sourceNames: s.sourceIds.map((id) => sources.get(id)?.name ?? id),
           coverage: s.sourceIds.reduce<Partial<Record<OutletKind, number>>>((m, id) => {
             const k = outletKind(sources.get(id))
@@ -2116,7 +2242,7 @@ export class Service {
     const category = this.stories({ hideOpinion: false }).find((c) => c.id === id)?.category
     const rumor = this.db.listRumors().find((r) => r.storyId === id)
     const followed = this.db.listFollowed().some((f) => f.storyId === id)
-    return { story, articles, balance, category, rumor, followed, note: n ? { ...n, sections: parseAnalysis(n.note) } : null, feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
+    return { story, articles, balance, category, rumor, followed, note: n ? this.viewNote(id, n) : null, ai: this.aiState(id), feedback: this.db.feedbackMap().get(id) ?? 0, saved: this.db.savedIds().has(id), related: this.related(story) }
   }
 
   search(q: string, spoilers = false): (SearchHit & { sourceName: string })[] {
@@ -2157,24 +2283,29 @@ export class Service {
     return { ...this.aiStatusCache, enabled }
   }
 
-  async impactNote(storyId: string, regenerate = false): Promise<{ note: string; model: string; sections: AnalysisSections }> {
+  async impactNote(storyId: string, regenerate = false): Promise<NoteView> {
     if (!regenerate) {
       const cached = this.db.getNote(storyId)
-      if (cached) return { ...cached, sections: parseAnalysis(cached.note) }
+      if (cached) return this.viewNote(storyId, cached)
     }
     const st = await this.aiStatus(true)
     if (!st.enabled || !st.activeModel) throw new Error(st.message)
     const story = this.db.getStory(storyId)
     if (!story) throw new Error('Story not found')
-    const texts = this.db
-      .getArticles(story.articleIds)
-      .filter((a) => !a.opinion.isOpinion)
-      .slice(0, 4)
-      .map((a) => a.text)
     const began = Date.now()
-    const note = await this.ai.impactNote(story, texts)
-    this.db.saveNote(storyId, st.activeModel, note)
-    markSeen(this.db, 'analysis', `${st.activeModel} wrote an analysis in ${Math.round((Date.now() - began) / 1000)} s`)
-    return { note, model: st.activeModel, sections: parseAnalysis(note) }
+    this.writing = storyId
+    try {
+      const note = await this.ai.impactNote(story, this.newsTexts(story))
+      this.db.saveNote(storyId, st.activeModel, note)
+      this.queue.delete(storyId)
+      markSeen(this.db, 'analysis', `${st.activeModel} wrote an analysis in ${Math.round((Date.now() - began) / 1000)} s`)
+      return this.viewNote(storyId, { note, model: st.activeModel })
+    } catch (e) {
+      const why = /too little/.test(String(e)) ? 'thin' : /didn't match/.test(String(e)) ? 'unclear' : null
+      if (why) this.db.setMeta('aheadFailed', JSON.stringify(Object.fromEntries([...Object.entries(this.aiFailed()), [storyId, why]].slice(-200))))
+      throw e
+    } finally {
+      this.writing = null
+    }
   }
 }

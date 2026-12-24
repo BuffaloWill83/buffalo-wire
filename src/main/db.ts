@@ -181,6 +181,8 @@ export interface OpinionMark {
   label: 'news' | 'opinion'
   score: number
   ai: 'news' | 'opinion' | null
+  /** Absent on marks made before 0.10. */
+  byline?: string
 }
 
 export interface TeamAlertPrefs {
@@ -651,6 +653,20 @@ export class Db implements TruehornStore {
     }))
   }
 
+  /** Recent articles containing any of the words, best matches first, for answering a question. */
+  findAny(terms: string[], since: number, limit = 40): Article[] {
+    const clean = terms.map((t) => t.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean)
+    if (!clean.length) return []
+    const match = clean.map((t) => `"${t}"`).join(' OR ') // the index does its own stemming
+    const ids = this.db
+      .prepare(
+        `SELECT a.id FROM articles_fts JOIN articles a ON a.rowid = articles_fts.rowid
+         WHERE articles_fts MATCH ? AND a.published_at > ? ORDER BY bm25(articles_fts, 4.0, 1.0) LIMIT ?`
+      )
+      .all(match, since, limit) as { id: string }[]
+    return this.getArticles(ids.map((r) => r.id))
+  }
+
   // ---- interests & feedback ----
   listInterests(): (Interest & { learned: boolean })[] {
     return (this.db.prepare('SELECT term, weight, learned FROM interests ORDER BY learned, weight DESC').all() as Record<string, unknown>[]).map((r) => ({
@@ -672,22 +688,22 @@ export class Db implements TruehornStore {
     this.db.prepare('DELETE FROM interests WHERE term = ?').run(term)
   }
 
-  /** Thumbs up/down nudges learned interests toward the story's keywords. */
+  /** Thumbs up/down nudges learned interests toward the story's keywords. Taking it back, or changing your mind, undoes the nudge. */
   feedback(storyId: string, value: 1 | -1 | 0): void {
+    const was = this.feedbackMap().get(storyId) ?? 0
+    if (was === value) return
+    if (value === 0) this.db.prepare('DELETE FROM feedback WHERE story_id = ?').run(storyId)
+    else
+      this.db
+        .prepare('INSERT INTO feedback (story_id, value, created_at) VALUES (?, ?, ?) ON CONFLICT(story_id) DO UPDATE SET value = excluded.value')
+        .run(storyId, value, Date.now())
     const story = this.getStory(storyId)
-    if (value === 0) {
-      this.db.prepare('DELETE FROM feedback WHERE story_id = ?').run(storyId)
-      return
-    }
-    this.db
-      .prepare('INSERT INTO feedback (story_id, value, created_at) VALUES (?, ?, ?) ON CONFLICT(story_id) DO UPDATE SET value = excluded.value')
-      .run(storyId, value, Date.now())
     if (!story) return
     const existing = new Map(this.listInterests().map((i) => [i.term, i]))
     for (const k of story.keywords.slice(0, 3)) {
       const cur = existing.get(k)
       if (cur && !cur.learned) continue // never override what you typed yourself
-      const w = Math.max(-1, Math.min(1, (cur?.weight ?? 0) + value * 0.25))
+      const w = Math.max(-1, Math.min(1, (cur?.weight ?? 0) + (value - was) * 0.25))
       if (Math.abs(w) < 0.01) this.removeInterest(k)
       else this.setInterest(k, w, true)
     }
@@ -700,6 +716,16 @@ export class Db implements TruehornStore {
   // ---- AI notes ----
   getNote(storyId: string): { note: string; model: string } | null {
     return (this.db.prepare('SELECT note, model FROM story_notes WHERE story_id = ?').get(storyId) as { note: string; model: string } | undefined) ?? null
+  }
+
+  /** How many articles are stored and when the oldest of them came out. */
+  articleSpan(): { total: number; oldest: number | null } {
+    const r = this.db.prepare('SELECT COUNT(*) AS n, MIN(fetched_at) AS o FROM articles').get() as { n: number; o: number | null }
+    return { total: r.n, oldest: r.o }
+  }
+
+  noteIds(): Set<string> {
+    return new Set((this.db.prepare('SELECT story_id FROM story_notes').all() as { story_id: string }[]).map((r) => r.story_id))
   }
 
   saveNote(storyId: string, model: string, note: string): void {
