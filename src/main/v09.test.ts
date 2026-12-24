@@ -58,12 +58,25 @@ describe('analysis ahead of time', () => {
     t.db.saveSettings({ ...s, ai: { ...s.ai, ahead: false } })
     expect((await t.svc.analyzeAhead()).stopped).toBe('off')
   })
-  it('sees a busy or nearly full graphics card', async () => {
-    const room = async () => true
+  it('tells real work on the graphics card from open desktop programs', async () => {
     const url = 'http://127.0.0.1:1'
-    expect(await gpuIsFree(url, async () => ({ free: 1100, busy: 5 }), room)).toBe(true)
-    expect(await gpuIsFree(url, async () => null, room)).toBe(true)
-    expect(await gpuIsFree(url, async () => ({ free: 1100, busy: 97 }), room)).toBe(false)
+    const waits: number[] = []
+    const check = (readings: (number | null)[], quick = false) => {
+      let i = 0
+      return gpuIsFree(url, { load: async () => { const busy = readings[Math.min(i++, readings.length - 1)]; return busy === null ? null : { free: 1100, busy } }, hasRoom: async () => true, wait: async (ms) => void waits.push(ms), quick })
+    }
+    expect(await check([null])).toBe(true)
+    expect(await check([34])).toBe(true) // Bambu Studio, a browser and a live wallpaper left open
+    expect(await check([95, 30, 30])).toBe(true) // our own last answer still showing
+    expect(await check([97])).toBe(false)
+    // Now wary: a short gap between two back-to-back jobs is not enough...
+    waits.length = 0
+    expect(await check([5, 5, 5, 98])).toBe(false)
+    expect(await check([5], true)).toBe(true) // ...unless someone is waiting for an answer
+    // ...but a calm minute is.
+    waits.length = 0
+    expect(await check([5])).toBe(true)
+    expect(waits.reduce((a, b) => a + b, 0)).toBe(60_000)
   })
 })
 

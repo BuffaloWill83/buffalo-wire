@@ -343,7 +343,7 @@ function startApp(): void {
   const dbFile = join(userData, 'buffalo-wire.db')
   const restored = applyPendingRestore(dbFile, userData)
   const db = new Db(dbFile)
-  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined, process.env.BW_DEMO ? undefined : ensureOllama, gpuHasRoom, gpuIsFree)
+  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined, process.env.BW_DEMO ? undefined : ensureOllama, gpuHasRoom, (url, quick) => gpuIsFree(url, { quick }))
   if (process.env.BW_DEMO && !db.getSettings().setupDone) db.saveSettings({ ...db.getSettings(), setupDone: !process.env.BW_WELCOME })
   serveBrand()
   if (Date.now() - Number(db.getMeta(HIDE_ONCE) ?? 0) < 10 * 60_000) startHidden = true

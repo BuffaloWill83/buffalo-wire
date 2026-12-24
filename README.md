@@ -118,15 +118,18 @@ official installer) and downloads `qwen3:4b`. The manual steps below still work.
 1. Install Ollama from https://ollama.com/download.
 2. In a terminal: `ollama pull qwen3:4b` (about 2.5 GB; runs well on a 6 GB GTX 1660 SUPER, and on CPU
    on PCs without a GPU, just slower). Backup model: `ollama pull phi4-mini`.
-3. Open a story and press **Write impact note**.
+3. Open a story and press **Write the analysis**. Top stories are also written ahead of time.
 
-The model gets two jobs:
+The model gets three jobs:
 
 - **Analysis notes.** After writing a note, it checks each sentence against the article, and Buffalo Wire
-  drops the ones it can't back up. This catches most mistakes, not all of them.
+  drops the ones it can't back up. A separate rule drops lines that give one side's action to the other. Tap any
+  line to see the article sentence behind it. This catches most mistakes, not all of them.
+- **Ask your news.** Answers a question from the articles on this PC only, with a link behind every line. Lines
+  the articles don't back are removed. While the graphics card is busy you get the matching passages instead.
 - **A second opinion on opinion.** After each refresh it reads recent articles the opinion rules were unsure
-  about (up to 40 at a time) and decides whether each is reporting or the writer's own views. This waits when
-  less than 3.5 GB of graphics memory is free, so it doesn't get in the way of a game or a training run.
+  about (up to 40 at a time) and decides whether each is reporting or the writer's own views. This waits
+  while something else is working the graphics card or has filled its memory, such as a game or a training run.
 
 Settings → *Optional local AI* lets you turn it off, change the model order, or point at another
 Ollama address. If Ollama isn't running, the app simply hides the feature.
@@ -162,7 +165,7 @@ RSS feeds ──► fetch article page ──► Readability text extraction
 Accuracy is good enough to be useful, not perfect: the opinion filter and fact matcher are rules and
 word lists, so expect some misses. Every badge links back to the outlets so you can check.
 
-## Screens (v0.4)
+## Screens
 
 Home (lead story, developing strip, briefing, trending topics, project matches, Rumor Watch and
 Opportunities, category sections, releases/reviews/development, discoveries), My Briefing, Breaking

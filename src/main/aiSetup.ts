@@ -92,8 +92,8 @@ function freeGpuMb(): Promise<number | null> {
 }
 
 /**
- * Whether background AI work may load a model now. It needs about 3.5 GB of graphics memory;
- * taking the last of it could crash a game or a training run, so that work waits instead.
+ * Whether there is graphics memory for the model. qwen3:4b takes about 2.5 GB (measured on a 6 GB card with the
+ * usual desktop programs open). With less than this free, a game or a training run is holding the rest.
  */
 export async function gpuHasRoom(baseUrl: string, freeMb: () => Promise<number | null> = freeGpuMb): Promise<boolean> {
   if (!isLocal(baseUrl)) return true
@@ -104,7 +104,7 @@ export async function gpuHasRoom(baseUrl: string, freeMb: () => Promise<number |
     /* not running yet */
   }
   const free = await freeMb()
-  return free === null || free >= 3500
+  return free === null || free >= 2400
 }
 
 /** Free memory in MB and how busy the card is (0-100), or null when there is no NVIDIA card to ask. */
@@ -117,18 +117,42 @@ function gpuLoad(): Promise<{ free: number; busy: number } | null> {
   })
 }
 
+/** Above this, something is really using the card. Browsers, live wallpapers and 3D viewers left open reach 30-40%. */
+const WORKING = 60
+let lastWorking = 0
+
+export interface GpuCheck {
+  load?: () => Promise<{ free: number; busy: number } | null>
+  hasRoom?: (baseUrl: string) => Promise<boolean>
+  wait?: (ms: number) => Promise<unknown>
+  /** Somebody is waiting for the answer: a few seconds of looking has to do. */
+  quick?: boolean
+}
+
 /**
- * Whether a long background job may go on. Asked between stories, when our own model is idle: a card
- * that is still busy, or nearly out of memory, is being used by a game or a training run that started since.
+ * Whether background AI work may go on. Asked before it starts and between stories, when our own model is idle.
+ * Two calm readings in a row are enough normally. If the card was hard at work in the last ten minutes, it
+ * has to stay calm for a minute first: jobs that run back to back leave short gaps that aren't an invitation.
  */
-export async function gpuIsFree(baseUrl: string, load: () => Promise<{ free: number; busy: number } | null> = gpuLoad, hasRoom = gpuHasRoom): Promise<boolean> {
-  if (!(await hasRoom(baseUrl))) return false
+export async function gpuIsFree(baseUrl: string, o: GpuCheck = {}): Promise<boolean> {
+  const { load = gpuLoad, hasRoom = gpuHasRoom, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), quick = false } = o
   if (!isLocal(baseUrl)) return true
-  const free = (g: { free: number; busy: number } | null) => !g || (g.busy < 40 && g.free >= 400)
-  if (free(await load())) return true
-  // The reading lags a moment behind our own last answer.
-  await new Promise((r) => setTimeout(r, 3000))
-  return free(await load())
+  const wary = !quick && Date.now() - lastWorking < 10 * 60_000
+  const [need, pause] = wary ? [7, 10_000] : [2, 1500]
+  let calm = 0
+  // The first readings can still show our own last answer, so a couple of busy ones are allowed for.
+  for (let i = 0; i < need + 2; i++) {
+    if (i) await wait(pause)
+    const g = await load()
+    if (!g) return hasRoom(baseUrl)
+    calm = g.busy < WORKING ? calm + 1 : 0
+    if (wary && !calm && i > 0) break
+    if (calm < need) continue
+    if (!quick) lastWorking = 0
+    return hasRoom(baseUrl)
+  }
+  lastWorking = Date.now()
+  return false
 }
 
 /** On quit, stop Ollama only if Buffalo Wire started it. */

@@ -498,7 +498,7 @@ export class Service {
     /** False while another program needs the graphics card, so background AI work waits. */
     private aiHasRoom: (baseUrl: string) => Promise<boolean> = async () => true,
     /** The same, asked between stories in a longer job. */
-    private aiMayGoOn: (baseUrl: string) => Promise<boolean> = aiHasRoom
+    private aiMayGoOn: (baseUrl: string, quick?: boolean) => Promise<boolean> = aiHasRoom
   ) {
     this.ai = this.makeProvider(db.getSettings())
   }
@@ -572,7 +572,7 @@ export class Service {
     try {
       const recent = () => this.db.recentArticles(Date.now() - STORY_WINDOW_MS)
       const queue = recent().filter((a) => !a.duplicateOf && isUnsure(a.opinion, a.text.length)).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, limit)
-      if (!queue.length || !(await this.aiHasRoom(settings.ai.baseUrl)) || !(await this.aiStatus()).activeModel) return none
+      if (!queue.length || !(await this.aiMayGoOn(settings.ai.baseUrl)) || !(await this.aiStatus()).activeModel) return none
       let asked = 0
       let changed = 0
       for (const a of queue) {
@@ -727,7 +727,7 @@ export class Service {
     if (!passages.length) return { ...out, message: 'None of the collected articles cover this. Try fewer or different words.' }
     const st = await this.aiStatus()
     if (!st.activeModel) return { ...out, message: 'These are the closest passages. Written answers need the local AI (Settings).' }
-    if (!force && !(await this.aiMayGoOn(settings.ai.baseUrl)))
+    if (!force && !(await this.aiMayGoOn(settings.ai.baseUrl, true)))
       return { ...out, canForce: true, message: 'Something else is using the graphics card, so here are the closest passages.' }
     try {
       const answer = checkAnswer(await this.ai.answerQuestion(q, passages), passages)
