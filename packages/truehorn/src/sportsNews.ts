@@ -4,7 +4,7 @@ import { GENERAL_CATEGORIES } from './sources'
 export const SPORTS_CATEGORIES = new Set(['Sports', 'Fight Sports'])
 
 /** Leagues, events and roles that hardly ever appear in a headline about something else. */
-const TITLE = /\b(NFL|NBA|WNBA|NHL|MLB|NCAA|NASCAR|IndyCar|Formula 1|UFC|WWE|AEW|PGA Tour|LIV Golf|Power Slap|Super Bowl|World Series|Stanley Cup|World Cup|Premier League|Champions League|Major League (Baseball|Soccer)|March Madness|Heisman|(college|high school) (football|basketball|baseball)|quarterback|linebacker|touchdown pass(es)?|playoffs?)\b/i
+const TITLE = /\b(NFL|NBA|WNBA|NHL|MLB|NCAA|NASCAR|IndyCar|Formula 1|UFC|WWE|AEW|PGA Tour|LIV Golf|Power Slap|Super Bowl|World Series|Stanley Cup|World Cup|Premier League|Champions League|Major League (Baseball|Soccer)|March Madness|Heisman|(college|high school) (football|basketball|baseball)|footballers?|football (match|club)|softball|(test|Twenty20) cricket|Manchester (United|City)|quarterback|linebacker|touchdown pass(es)?|playoffs?)\b/i
 /** Outlets file sports under their own section, so the address is the best sign there is. */
 const SECTION = /\/(sports?|nfl|nba|wnba|mlb|nhl|nascar|ncaa[a-z-]*|golf|tennis|soccer|football|baseball|basketball|boxing|mma|college-(football|basketball)|high-school-sports)(\/|$)/i
 const HOST = /^([a-z0-9-]+\.)*(espn|cbssports|foxsports|nbcsports|si|bleacherreport|mmafighting|mmajunkie|theathletic)\.com$/i

@@ -10,6 +10,7 @@ describe('telling sports news apart', () => {
     expect(isSportsStory('Anything', 'Fight Sports')).toBe(true)
     expect(isSportsStory('Late rally stuns the visitors', 'United States', ['https://apnews.com/sports/late-rally-123'])).toBe(true)
     expect(isSportsStory('Local seniors sign letters of intent', 'Local', ['https://www.tribstar.com/sports/local_sports/article_1.html'])).toBe(true)
+    expect(isSportsStory('Football match in Benin halted after bees invade pitch', 'World')).toBe(true)
     expect(isSportsStory('NFL sets date for the draft', 'World', ['https://www.bbc.com/news/articles/abc'])).toBe(true)
   })
   it('leaves other news alone', () => {
