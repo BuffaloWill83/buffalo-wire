@@ -422,6 +422,7 @@ input[type='number'] { width: 80px; }
 .panel-title + .setting-row { border-top: none; }
 .setting-label { font-weight: 600; font-size: 13.5px; }
 .setting-control { display: flex; align-items: center; gap: 8px; flex: none; }
+.setting-control:has(> .chips) { flex: 0 1 auto; min-width: 0; }
 .ai-status { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); background: var(--bg-elev); margin-bottom: 4px; font-size: 13px; color: var(--text-2); }
 .ai-status.ok { border-color: var(--ok-line); }
 .ai-status.warn { border-color: var(--warn-line); }

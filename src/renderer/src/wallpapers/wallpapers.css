@@ -48,3 +48,5 @@
 .wall-range:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
 .wall-actions { display: flex; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
 #wallpapers { scroll-margin-top: 64px; }
+/* Six places behind the rain don't fit on one line in a narrow window. */
+#wallpapers .segmented { flex-wrap: wrap; }
