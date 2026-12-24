@@ -5,6 +5,7 @@ import { Icon } from './components/Icon'
 import { BrandMark, Splash } from './components/BrandMark'
 import { WeatherPill } from './components/Weather'
 import { CodeRain, useCodeRainActive } from './components/CodeRain'
+import { WallpaperLayer } from './wallpapers/WallpaperLayer'
 import { Welcome } from './pages/Welcome'
 import { IntelPanel } from './components/IntelPanel'
 import { isQuestion, keyOf, NAV, routeOf, type Route } from './nav'
@@ -316,6 +317,7 @@ export function App() {
     {overlay}
     <CommandBar open={cmdOpen} onClose={() => setCmdOpen(false)} go={go} refresh={refresh} toggleSidebar={toggleSidebar} />
     <div className={'shell' + (rainOn ? ' rain-on' : '') + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
+      <WallpaperLayer reading={!!route.storyId} />
       {rainOn && <div className={'rain-full' + (route.storyId ? ' rain-reading' : '')}><CodeRain /></div>}
       <header className="topbar">
         <div className="topbar-brand">

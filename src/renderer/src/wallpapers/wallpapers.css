@@ -1,0 +1,48 @@
+/* Animated wallpapers: the layer behind the app, how panes let it through, and the Settings panel. */
+.wall-full { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #05060c; }
+.wall-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.wall-canvas.pixel { image-rendering: pixelated; }
+
+/* --wall-see runs 0 to 1. Light themes keep more of their own color so dark text stays readable. */
+:root { --wall-see: 0.5; --wall-pane: calc(90% - 50% * var(--wall-see)); --wall-card: calc(94% - 22% * var(--wall-see)); }
+[data-theme='light'] { --wall-pane: calc(94% - 26% * var(--wall-see)); --wall-card: calc(97% - 14% * var(--wall-see)); }
+[data-wall='on'] .shell {
+  position: relative;
+  --wall-bg: color-mix(in srgb, var(--bg) var(--wall-pane), transparent);
+  --wall-s1: color-mix(in srgb, var(--surface) var(--wall-card), transparent);
+  --wall-s2: color-mix(in srgb, var(--surface-2) var(--wall-card), transparent);
+}
+[data-wall='on'] .shell > :not(.wall-full) { position: relative; z-index: 1; }
+[data-wall='on'] .shell > :not(.wall-full) { --surface: var(--wall-s1); --surface-2: var(--wall-s2); --bg-elev: var(--wall-s1); --glass: var(--wall-s1); --glass-strong: var(--wall-s2); transition: opacity 0.35s var(--ease); }
+[data-wall='on'] .topbar, [data-wall='on'] .sidebar, [data-wall='on'] .intel, [data-wall='on'] .content { background: var(--wall-bg) !important; }
+/* Small text sits straight on these two, so they stay a little more solid. */
+[data-wall='on'] .sidebar, [data-wall='on'] .intel { background: color-mix(in srgb, var(--bg) calc(var(--wall-pane) + 10%), transparent) !important; }
+[data-wall='on'] .content-inner { background: transparent; }
+/* Reading a story: the page goes nearly solid. */
+[data-wall='on'] .wall-full.reading ~ .body .content { background: color-mix(in srgb, var(--bg) max(82%, var(--wall-pane)), transparent) !important; }
+/* Blurring a moving picture behind every card would cost far more than the wallpaper itself. */
+[data-wall='on'] .shell, [data-wall='on'] .shell * { backdrop-filter: none !important; }
+
+/* Wallpaper only */
+[data-wall-view='on'] .shell > :not(.wall-full) { opacity: 0; pointer-events: none; }
+.wall-hint { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 1; padding: 7px 14px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; opacity: 0; }
+[data-wall-view='on'] .wall-hint { animation: wallHint 3.4s both; }
+@keyframes wallHint { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Settings */
+.wall-group { padding: 4px 0 16px; }
+.wall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.wall-sub { margin: 18px 0 10px; }
+.wall-card { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.wall-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--bg) center / cover; box-shadow: 0 0 0 1px var(--line-strong); }
+.wall-card:hover .wall-thumb { box-shadow: 0 0 0 1px var(--text-3); }
+.wall-card.on .wall-thumb { box-shadow: 0 0 0 2px var(--amber); }
+.wall-card:focus-visible { outline: none; }
+.wall-card:focus-visible .wall-thumb { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--amber); }
+.wall-card.on { color: var(--text); }
+.wall-name { display: block; margin-top: 7px; }
+.setting-control .wall-range { -webkit-appearance: none; appearance: none; width: 240px; height: 20px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
+.wall-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--amber) var(--at), var(--line-strong) var(--at)); }
+.wall-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; border: 3px solid var(--surface-hover); background: var(--amber); }
+.wall-range:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
+.wall-actions { display: flex; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
