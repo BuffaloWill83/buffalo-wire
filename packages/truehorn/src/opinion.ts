@@ -123,3 +123,17 @@ export function classifyOpinion(a: OpinionInput): OpinionVerdict {
   const score = Math.min(1, Math.max(structural, lexical * 0.8, structural * 0.7 + lexical * 0.5))
   return { score: Math.round(score * 100) / 100, isOpinion: score >= 0.6, reasons }
 }
+
+/**
+ * True when the rules can't tell: some sign of opinion, but no label from the publisher
+ * (an opinion section, a columnist's byline) that settles it. These are worth asking a model about.
+ */
+export function isUnsure(v: OpinionVerdict, textLength: number): boolean {
+  return !v.ai && textLength >= 400 && v.score >= 0.15 && v.score < 0.85
+}
+
+/** Apply a model's answer to a verdict the rules were unsure about. */
+export function withSecondOpinion(v: OpinionVerdict, ai: 'news' | 'opinion'): OpinionVerdict {
+  const isOpinion = ai === 'opinion'
+  return { ...v, ai, isOpinion, reasons: [`Local AI read it as ${isOpinion ? "the writer's own views" : 'reporting'}`, ...v.reasons] }
+}

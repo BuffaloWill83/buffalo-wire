@@ -40,7 +40,7 @@ console.log(stories[0].title, stories[0].badge, stories[0].summary)
 | Pipeline | `run(opts)`, `processItem`, `buildStories`, `TruehornStore`, `RunOptions`, `Progress` | Fetches feeds and pages and builds stories. Storage is supplied by you. |
 | Sources | `DEFAULT_SOURCES`, `CATEGORIES`, `Source` | Default feeds with ownership groups. Outlets with the same owner are never counted as independent confirmation. |
 | Feeds & extraction | `fetchFeed`, `parseFeed`, `extractArticle`, `feedImage` | RSS/Atom parsing and Readability extraction, with lead images. |
-| Opinion filtering | `classifyOpinion(input)` → `{ score, isOpinion, reasons }` | Uses URL, section, headline, byline, schema and language cues. |
+| Opinion filtering | `classifyOpinion(input)` → `{ score, isOpinion, reasons }` | Uses URL, section, headline, byline, schema and language cues. `isUnsure(verdict, textLength)` picks the ones worth asking a model about; `withSecondOpinion` applies its answer. |
 | Summaries | `summarize(docs, k)` | Extractive LexRank summaries. Sentences are taken from the coverage, not rewritten. |
 | Claims | `extractFacts`, `extractNumbers`, `extractQuotes` | Pulls out numbers with their context and attributed quotes. |
 | Dedupe & clustering | `simhash`, `minhash`, `jaccardEstimate`, `clusterArticles` | Detects wire copy and groups coverage of the same event. |
@@ -50,7 +50,7 @@ console.log(stories[0].title, stories[0].badge, stories[0].summary)
 | Rumor tracking | `rumorEvidence`, `rumorStatus`, `RumorStatus` | Status is one of Unverified, Developing, Partially confirmed, Confirmed, Disputed, Debunked or Unresolved. |
 | Opportunities | `opportunityKinds`, `findDeadline` | Finds grants, contests, betas, free and open-source releases, deals, events, calls for submissions and their deadlines. |
 | Sports data | `LEAGUES`, `fetchScoreboard`, `fetchStandings`, `parseScoreboard`, `parseStandings` | Reads ESPN's public JSON, which is unofficial. Throws on format changes instead of guessing. |
-| Optional AI | `OllamaProvider` (`detect`, `warmUp`, `impactNote`, `askJson`), `parseAnalysis` | Writes "why it matters" notes with a local model. Hosts must label the output as Analysis. |
+| Optional AI | `OllamaProvider` (`detect`, `warmUp`, `impactNote`, `checkClaims`, `judgeOpinion`, `askJson`), `parseAnalysis` | Writes "why it matters" notes with a local model. Hosts must label the output as Analysis. |
 
 ## Rules every host app must keep
 

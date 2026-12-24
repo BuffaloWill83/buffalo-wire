@@ -29,6 +29,8 @@ export interface OpinionVerdict {
   score: number
   isOpinion: boolean
   reasons: string[]
+  /** What the local model said when the rules were unsure. Absent if it wasn't asked. */
+  ai?: 'news' | 'opinion'
 }
 
 export type FactKind = 'number' | 'quote' | 'date'

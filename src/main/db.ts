@@ -497,13 +497,16 @@ export class Db implements TruehornStore {
     return new Set(urls.filter((u) => stmt.get(u)))
   }
 
+  /** Adds an article, or updates a stored one's details (photo, opinion verdict). Its text never changes. */
   saveArticle(a: Article): void {
-    this.db
+    const data = JSON.stringify({ ...a, text: undefined })
+    const added = this.db
       .prepare(
         `INSERT OR IGNORE INTO articles (id, url, source_id, title, published_at, fetched_at, is_opinion, text, data)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(a.id, a.url, a.sourceId, a.title, a.publishedAt, a.fetchedAt, a.opinion.isOpinion ? 1 : 0, a.text, JSON.stringify({ ...a, text: undefined }))
+      .run(a.id, a.url, a.sourceId, a.title, a.publishedAt, a.fetchedAt, a.opinion.isOpinion ? 1 : 0, a.text, data)
+    if (!added.changes) this.db.prepare('UPDATE articles SET is_opinion = ?, data = ? WHERE id = ?').run(a.opinion.isOpinion ? 1 : 0, data, a.id)
   }
 
   private rowToArticle(r: Record<string, unknown>): Article {

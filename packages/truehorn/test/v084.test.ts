@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildStories, classifyOpinion, cleanBody, extractArticle, extractNumbers, fetchFeed, keepGrounded, OllamaProvider, parseAnalysis, processItem, type Source, type Story } from '../src/index'
+import { buildStories, classifyOpinion, cleanBody, extractArticle, extractNumbers, fetchFeed, keepGrounded, OllamaProvider, parseAnalysis, processItem, supported, type Source, type Story } from '../src/index'
 
 const SRC: Source[] = [
   { id: 'a', name: 'A', feedUrl: 'x', owner: 'A' },
@@ -81,14 +81,15 @@ describe('local AI', () => {
   let server: Server | null = null
   afterEach(() => void server?.close())
   /** A stand-in Ollama that records requests. */
-  async function fake(content: string, models = ['qwen3:4b']): Promise<{ url: string; calls: { path: string; body: Record<string, unknown> }[] }> {
+  async function fake(content: string | string[], models = ['qwen3:4b']): Promise<{ url: string; calls: { path: string; body: Record<string, unknown> }[] }> {
     const calls: { path: string; body: Record<string, unknown> }[] = []
+    const answers = [content].flat()
     server = createServer((req, res) => {
       let raw = ''
       req.on('data', (c) => (raw += c))
       req.on('end', () => {
         calls.push({ path: req.url!, body: raw ? JSON.parse(raw) : {} })
-        res.end(JSON.stringify(req.url === '/api/tags' ? { models: models.map((name) => ({ name })) } : req.url === '/api/chat' ? { message: { content } } : { done: true }))
+        res.end(JSON.stringify(req.url === '/api/tags' ? { models: models.map((name) => ({ name })) } : req.url === '/api/chat' ? { message: { content: answers.length > 1 ? answers.shift() : answers[0] } } : { done: true }))
       })
     })
     await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r))
@@ -98,19 +99,40 @@ describe('local AI', () => {
   const story = { title: 'New York governments sue over Lake Ontario name', summary: [], facts: [] } as unknown as Story
 
   it('loads the model first, asks for fixed fields, and drops invented numbers and names', async () => {
-    const f = await fake(JSON.stringify({
+    const f = await fake([JSON.stringify({
       why_it_matters: 'The county expects to pay $148,000 for signs. It could lose $9 million.',
       impact: 'Canadian visitors are staying away. Governor Kathy Hochul is furious.',
       background: '',
-      possible_outcomes: 'A judge will hear the case in January.'
-    }))
+      possible_outcomes: 'A judge will hear the case in January. The name change is good for tourism.'
+    }), JSON.stringify({ verdict_1: 'true', verdict_2: 'true', verdict_3: 'true', verdict_4: 'false' })])
     const s = parseAnalysis(await new OllamaProvider({ baseUrl: f.url }).impactNote(story, [TEXT]))
     expect(s.whyItMatters).toBe('The county expects to pay $148,000 for signs.')
     expect(s.impact).toBe('Canadian visitors are staying away.')
     expect(s.background).toBe('Not enough information.')
     expect(s.outcomes).toBe('A judge will hear the case in January.')
-    expect(f.calls.map((c) => c.path)).toEqual(['/api/tags', '/api/generate', '/api/chat'])
+    expect(f.calls.map((c) => c.path)).toEqual(['/api/tags', '/api/generate', '/api/chat', '/api/generate', '/api/chat'])
     expect(f.calls[2].body.format).toMatchObject({ type: 'object' })
+  })
+  it('throws the answer away when no sentence survives the check against the article', async () => {
+    const answer = { why_it_matters: 'Visitors are flocking to the lake.', impact: 'Then give the impact so far, meaning what has already changed.', background: '', possible_outcomes: '' }
+    const f = await fake([JSON.stringify(answer), JSON.stringify({ quote_1: 'Canadian visitors are staying away', verdict_1: 'false' })])
+    await expect(new OllamaProvider({ baseUrl: f.url }).impactNote(story, [TEXT])).rejects.toThrow(/didn't match/)
+    // The instruction handed back as an answer never reaches the check.
+    expect(JSON.stringify(f.calls.at(-1)!.body)).not.toContain('Note 2')
+  })
+  it('drops a sentence that leans on one that was removed', async () => {
+    const answer = { why_it_matters: 'The mayor of the city has resigned over it. She was popular with voters there.', impact: 'Canadian visitors are staying away.', background: '', possible_outcomes: '' }
+    const f = await fake([JSON.stringify(answer), JSON.stringify({ verdict_1: 'not_stated', verdict_2: 'true', verdict_3: 'true' })])
+    const s = parseAnalysis(await new OllamaProvider({ baseUrl: f.url }).impactNote(story, [TEXT]))
+    expect(s.whyItMatters).toBe('Not enough information.')
+    expect(s.impact).toBe('Canadian visitors are staying away.')
+  })
+  it('drops guesses, and keeps sentences copied from the article', () => {
+    const article = 'The race raised its purse to $3 million on Friday. The company warned that prices could rise next year.'
+    expect(supported('The bigger purse may attract more horses.', 'raised its purse to $3 million', 'true', article)).toBe(false)
+    expect(supported('Prices could rise next year.', 'warned that prices could rise next year', 'true', article)).toBe(true)
+    expect(supported('The race raised its purse to $3 million on Friday.', '', 'false', article)).toBe(true)
+    expect(supported('The race cut its purse.', 'raised its purse to $3 million', 'false', article)).toBe(false)
   })
   it('refuses to show rambling as an answer', async () => {
     const f = await fake('Hmm, the user wants me to explain why this story matters')

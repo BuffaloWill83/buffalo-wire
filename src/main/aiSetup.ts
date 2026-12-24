@@ -1,5 +1,5 @@
 // One-click local AI: install Ollama (winget, or the official installer) and pull the default model.
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { createWriteStream, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -64,6 +64,32 @@ export function ensureOllama(baseUrl: string, waitSeconds = 20): Promise<boolean
     return waitFor(baseUrl, waitSeconds)
   })().finally(() => (starting = null))
   return starting
+}
+
+/** Free graphics memory in MB, or null when there is no NVIDIA card to ask. */
+function freeGpuMb(): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 5000 }, (err, out) => {
+      const free = err ? NaN : Math.max(...out.trim().split('\n').map(Number))
+      resolve(Number.isFinite(free) ? free : null)
+    })
+  })
+}
+
+/**
+ * Whether background AI work may load a model now. It needs about 3.5 GB of graphics memory;
+ * taking the last of it could crash a game or a training run, so that work waits instead.
+ */
+export async function gpuHasRoom(baseUrl: string, freeMb: () => Promise<number | null> = freeGpuMb): Promise<boolean> {
+  if (!isLocal(baseUrl)) return true
+  try {
+    const r = await fetch(baseUrl.replace(/\/$/, '') + '/api/ps', { signal: AbortSignal.timeout(2500) })
+    if (((await r.json()) as { models?: unknown[] }).models?.length) return true // already loaded
+  } catch {
+    /* not running yet */
+  }
+  const free = await freeMb()
+  return free === null || free >= 3500
 }
 
 /** On quit, stop Ollama only if Buffalo Wire started it. */

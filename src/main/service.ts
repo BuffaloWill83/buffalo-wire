@@ -19,7 +19,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, buildStories, isUnsure, withSecondOpinion, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
 import { statSync } from 'node:fs'
 import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
@@ -225,6 +225,8 @@ export interface StoryDetail {
   followed: boolean
 }
 
+/** Stories are built from this much recent news (the pipeline's default). */
+const STORY_WINDOW_MS = 48 * 3600_000
 const WIRES = new Set(['Associated Press', 'Reuters', 'Agence France-Presse'])
 const INTERNATIONAL = new Set(['BBC', 'Guardian Media Group', 'Al Jazeera Media Network', 'Deutsche Welle', 'France Médias Monde', 'CBC/Radio-Canada', 'United Nations', 'WHO'])
 const GENERAL = new Set(['World', 'United States', 'Politics', 'Business', 'Finance'])
@@ -467,7 +469,9 @@ export class Service {
     /** Offline demo feed items; when set, no network is used. */
     private demoItems?: FeedItem[],
     /** Starts an installed Ollama that isn't running. */
-    private startAi: (baseUrl: string) => Promise<boolean> = async () => false
+    private startAi: (baseUrl: string) => Promise<boolean> = async () => false,
+    /** False while another program needs the graphics card, so background AI work waits. */
+    private aiHasRoom: (baseUrl: string) => Promise<boolean> = async () => true
   ) {
     this.ai = this.makeProvider(db.getSettings())
   }
@@ -504,10 +508,52 @@ export class Service {
       void this.repairFeeds().then((r) => r.length && this.emit('feedsRepaired', r)).catch(() => {})
       this.trackRumors()
       this.db.setMeta('lastRefresh', String(Date.now()))
+      this.lastErrors = errs.size
       this.emit('refreshed', { newArticles: res.newArticles, stories: res.stories, errors: errs.size })
+      if (!this.demoItems) void this.reviewOpinions().catch(() => {})
       return { newArticles: res.newArticles, stories: res.stories, errors: errs.size }
     } finally {
       this.running = null
+    }
+  }
+
+  private reviewing = false
+  private lastErrors = 0
+
+  /**
+   * Ask the local model about recent articles the opinion rules were unsure of, newest first, then
+   * rebuild the stories. Runs in the background after a refresh; anything left waits for the next one.
+   */
+  async reviewOpinions(limit = 40): Promise<{ asked: number; changed: number }> {
+    const none = { asked: 0, changed: 0 }
+    const settings = this.db.getSettings()
+    if (this.reviewing || !settings.ai.enabled) return none
+    this.reviewing = true
+    try {
+      const recent = () => this.db.recentArticles(Date.now() - STORY_WINDOW_MS)
+      const queue = recent().filter((a) => !a.duplicateOf && isUnsure(a.opinion, a.text.length)).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, limit)
+      if (!queue.length || !(await this.aiHasRoom(settings.ai.baseUrl)) || !(await this.aiStatus()).activeModel) return none
+      let asked = 0
+      let changed = 0
+      for (const a of queue) {
+        const answer = await this.ai.judgeOpinion(a.title, a.text, a.url)
+        // Read again: a refresh may have added a photo while the model was thinking.
+        const cur = this.db.getArticles([a.id])[0]
+        if (!cur) continue
+        const opinion = withSecondOpinion(cur.opinion, answer)
+        this.db.saveArticle({ ...cur, opinion })
+        asked++
+        if (opinion.isOpinion !== cur.opinion.isOpinion) changed++
+      }
+      // A refresh in progress rebuilds the stories itself when it finishes.
+      if (changed && !this.running) {
+        const stories = buildStories(recent(), this.db.listSources())
+        this.db.replaceStories(stories)
+        this.emit('refreshed', { newArticles: 0, stories: stories.length, errors: this.lastErrors })
+      }
+      return { asked, changed }
+    } finally {
+      this.reviewing = false
     }
   }
 

@@ -120,6 +120,14 @@ official installer) and downloads `qwen3:4b`. The manual steps below still work.
    on PCs without a GPU, just slower). Backup model: `ollama pull phi4-mini`.
 3. Open a story and press **Write impact note**.
 
+The model gets two jobs:
+
+- **Analysis notes.** After writing a note, it checks each sentence against the article, and Buffalo Wire
+  drops the ones it can't back up. This catches most mistakes, not all of them.
+- **A second opinion on opinion.** After each refresh it reads recent articles the opinion rules were unsure
+  about (up to 40 at a time) and decides whether each is reporting or the writer's own views. This waits when
+  less than 3.5 GB of graphics memory is free, so it doesn't get in the way of a game or a training run.
+
 Settings → *Optional local AI* lets you turn it off, change the model order, or point at another
 Ollama address. If Ollama isn't running, the app simply hides the feature.
 

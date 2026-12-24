@@ -6,7 +6,7 @@ import { Db } from './db'
 import { Service, type AppAlert } from './service'
 import { DEMO_ITEMS, withDemoPhotos } from './demo'
 import { applyPendingRestore, backupFolder, backupNow, listBackups, maybeBackup, stageRestore } from './backup'
-import { ensureOllama, setupLocalAi, stopOllama } from './aiSetup'
+import { ensureOllama, gpuHasRoom, setupLocalAi, stopOllama } from './aiSetup'
 import { checkForUpdates, installUpdate, type UpdateState } from './updater'
 import { brandAssets, registerBrandScheme, serveBrand } from './brand'
 
@@ -318,7 +318,7 @@ function startApp(): void {
   const dbFile = join(userData, 'buffalo-wire.db')
   const restored = applyPendingRestore(dbFile, userData)
   const db = new Db(dbFile)
-  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined, process.env.BW_DEMO ? undefined : ensureOllama)
+  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined, process.env.BW_DEMO ? undefined : ensureOllama, gpuHasRoom)
   if (process.env.BW_DEMO && !db.getSettings().setupDone) db.saveSettings({ ...db.getSettings(), setupDone: !process.env.BW_WELCOME })
   serveBrand()
   {

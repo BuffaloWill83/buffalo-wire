@@ -38,6 +38,45 @@ export function keepGrounded(answer: string, source: string): string {
   return splitSentences(answer).filter(ok).join(' ').trim()
 }
 
+const ARTICLE_KINDS = {
+  news_report: 'a reporter tells what happened',
+  interview_or_quotes: 'mostly what other people said',
+  explainer: 'neutral facts on how something works',
+  personal_essay: "the writer's own life or experience",
+  column: 'the writer argues or gives their own take, speaking as "I" (not a person they quote)',
+  review: 'the writer judges a product, show or game',
+  betting_or_fantasy: 'tips on what to bet, or which players to start or sit',
+  shopping: 'praises a product on sale and gives its price'
+}
+const REFERS_BACK = /^(this|these|those|that|they|it|its|he|she|his|her|their|such|some)\b/i
+const REPORTING = new Set(['news_report', 'interview_or_quotes', 'explainer'])
+
+const PARTS = ['why_it_matters', 'impact', 'background', 'possible_outcomes'] as const
+
+const wordsOf = (s: string): string[] => s.toLowerCase().match(/[\p{L}\d]+/gu) ?? []
+
+/** How much of `s` appears in `source` word for word: the share of its three-word runs found there. */
+function copied(s: string, source: string): number {
+  const w = wordsOf(s)
+  const src = ` ${wordsOf(source).join(' ')} `
+  let hits = 0
+  for (let i = 0; i + 3 <= w.length; i++) if (src.includes(` ${w.slice(i, i + 3).join(' ')} `)) hits++
+  return w.length < 3 ? 0 : hits / (w.length - 2)
+}
+
+const GUESS = /\b(may|might|could|potential(ly)?|possibl[ey]|likely|perhaps)\b/i
+const AHEAD = /\b(may|might|could|can|would|will|potential(ly)?|possibl[ey]|likely|perhaps|expect(s|ed)?|risks?|threat(en)?s?|warn(s|ed|ing)?|fears?|concerns?|if|plan(s|ned)?|until|next|upcoming|scheduled|set to|due|seeks?)\b/i
+
+/** Whether to keep a sentence, given the words the model found for it in the article and its verdict. */
+export function supported(claim: string, quote: string, verdict: string, article: string): boolean {
+  // Copied straight from the article: right, whatever the verdict says.
+  if (copied(claim, article) === 1) return true
+  // "This may attract more…" when the article only reports what happened is the model guessing.
+  // Only a quote that really is from the article shows that; the model sometimes quotes the note instead.
+  if (GUESS.test(claim) && !AHEAD.test(quote) && copied(quote, article) >= 0.6) return false
+  return verdict === 'true'
+}
+
 export interface OllamaOptions {
   baseUrl?: string
   /** Preferred models in order; the first one installed is used. */
@@ -85,12 +124,12 @@ export class OllamaProvider implements ModelProvider {
    * Load the model into memory. From a hard drive this can take minutes, so it is separate from
    * (and doesn't count against) the time allowed for an answer.
    */
-  async warmUp(): Promise<void> {
+  async warmUp(keepAlive = KEEP_ALIVE): Promise<void> {
     await this.requireModel()
     const res = await fetch(`${this.baseUrl}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: this.active, stream: false, keep_alive: KEEP_ALIVE, options: { num_ctx: NUM_CTX } }),
+      body: JSON.stringify({ model: this.active, stream: false, keep_alive: keepAlive, options: { num_ctx: NUM_CTX } }),
       signal: AbortSignal.timeout(LOAD_TIMEOUT_MS)
     }).catch((e: Error) => {
       throw new Error(e.name === 'TimeoutError' ? `${this.active} took more than ${LOAD_TIMEOUT_MS / 60_000} minutes to load. Close other programs using the graphics card and try again.` : `Lost contact with Ollama while loading ${this.active}.`)
@@ -108,8 +147,8 @@ export class OllamaProvider implements ModelProvider {
    * Ask for an answer in a fixed JSON shape. Small "thinking" models (qwen3:4b among them) ignore
    * think:false and write their reasoning into the answer; a schema leaves them no room to.
    */
-  async askJson<T>(prompt: string, schema: object, maxTokens = 700): Promise<T> {
-    await this.warmUp()
+  async askJson<T>(prompt: string, schema: object, maxTokens = 700, opts: { keepAlive?: string; temperature?: number } = {}): Promise<T> {
+    await this.warmUp(opts.keepAlive)
     const res = await fetch(`${this.baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -119,8 +158,8 @@ export class OllamaProvider implements ModelProvider {
         stream: false,
         think: false,
         format: schema,
-        keep_alive: KEEP_ALIVE,
-        options: { temperature: 0.2, num_ctx: NUM_CTX, num_predict: maxTokens }
+        keep_alive: opts.keepAlive ?? KEEP_ALIVE,
+        options: { temperature: opts.temperature ?? 0.2, num_ctx: NUM_CTX, num_predict: maxTokens }
       }),
       signal: AbortSignal.timeout(this.timeoutMs)
     }).catch((e: Error) => {
@@ -135,16 +174,40 @@ export class OllamaProvider implements ModelProvider {
     }
   }
 
+  /** Is this piece reporting, or mainly the writer's own views? For articles the opinion rules are unsure about. */
+  async judgeOpinion(title: string, text: string, url: string): Promise<'news' | 'opinion'> {
+    // The order matters: with the opinion kinds listed first, qwen3:4b calls nearly everything a column.
+    const prompt = `What kind of article is this? Pick one.
+
+${Object.entries(ARTICLE_KINDS).map(([k, v]) => `${k}: ${v}`).join('\n')}
+
+Web address: ${url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 120)}
+Headline: ${title}
+Article:
+${text.replace(/\n{2,}/g, '\n').slice(0, 1000)}`
+    const { kind } = await this.askJson<{ kind: string }>(
+      prompt,
+      { type: 'object', properties: { kind: { type: 'string', enum: Object.keys(ARTICLE_KINDS) } }, required: ['kind'] },
+      80,
+      { keepAlive: '5m', temperature: 0 }
+    )
+    return REPORTING.has(kind) ? 'news' : 'opinion'
+  }
+
   async impactNote(story: Story, articleTexts: string[]): Promise<string> {
     const facts = story.facts
       .slice(0, 8)
       .map((f) => `- ${f.text}`)
       .join('\n')
-    const excerpt = articleTexts.map((t) => t.slice(0, 2500)).join('\n---\n').slice(0, 9000)
+    // The same agency story under two outlets' names would only crowd out a different one.
+    const excerpt = [...new Set(articleTexts.map((t) => t.slice(0, 2500)))].join('\n---\n').slice(0, 9000)
     const source = [story.title, story.summary.join(' '), facts, excerpt].join('\n')
     if (excerpt.trim().length < MIN_SOURCE_CHARS) throw new Error('Only a headline or short teaser is available for this story, which is too little to analyze.')
-    const prompt = `You explain news to a reader. Use ONLY the information below. Never add facts, numbers, names or quotes that are not in it.
-Do not repeat the headline. Plain, neutral sentences in your own words, no opinions. Write about the events; never mention "the text" or "the article". If the text does not say something, use an empty string.
+    // The instructions are prose on purpose: given a form ("impact: what has changed?"), qwen3:4b copies the form back.
+    const instructions = `You explain news to a reader. Use ONLY the information below. Never add facts, numbers, names or quotes that are not in it, and do not guess what may happen.
+Write plain, neutral sentences in your own words about the events. Do not repeat the headline, give opinions, or mention "the text" or "the article".`
+    const task = `Now write the explanation for the reader, with one or two full sentences in each part. Begin with why it matters, naming the people or groups affected. Then give the impact so far, meaning what has already changed. Then the background that led to it. For the possible outcomes, copy word for word one or two sentences from the article that say what is still ahead, such as a date, a decision or a risk. Leave a part empty when nothing above covers it.`
+    const prompt = `${instructions}
 
 Headline: ${story.title}
 Facts:
@@ -152,26 +215,60 @@ ${facts || '(none)'}
 Article text:
 ${excerpt}
 
-Fill in:
-why_it_matters: 1-2 sentences on who is affected and how.
-impact: 1-2 sentences on what has already changed or happened as a result.
-background: 1-2 sentences on what led to this, only if the text says so.
-possible_outcomes: 1-2 sentences on what is still ahead: dates, decisions or risks that are named. Nothing that has already happened.`
+${task}`
     const field = { type: 'string' }
-    const a = await this.askJson<Record<'why_it_matters' | 'impact' | 'background' | 'possible_outcomes', string>>(prompt, {
+    const a = await this.askJson<Record<(typeof PARTS)[number], string>>(prompt, {
       type: 'object',
-      properties: { why_it_matters: field, impact: field, background: field, possible_outcomes: field },
-      required: ['why_it_matters', 'impact', 'background', 'possible_outcomes']
+      properties: Object.fromEntries(PARTS.map((k) => [k, field])),
+      required: [...PARTS]
     })
-    const part = (v: unknown) => {
-      const t = splitSentences(keepGrounded(typeof v === 'string' ? v : '', source))
-        .filter((s) => !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b|\b(this|the) field\b|\b(does|do|did) not specify\b/i.test(s))
-        .join(' ')
-      return t || 'Not enough information.'
-    }
-    const parts = [part(a.why_it_matters), part(a.impact), part(a.background), part(a.possible_outcomes)]
-    if (parts.every((p) => p === 'Not enough information.')) throw new Error("The model's answer didn't match the story, so it was thrown away. Try again.")
-    return `WHY IT MATTERS: ${parts[0]}\nIMPACT: ${parts[1]}\nBACKGROUND: ${parts[2]}\nPOSSIBLE OUTCOMES: ${parts[3]}`
+    const parts = PARTS.map((k) =>
+      splitSentences(keepGrounded(typeof a[k] === 'string' ? a[k] : '', source)).filter(
+        (s) =>
+          wordsOf(s).length >= 5 &&
+          !/…|\.\.\./.test(s) && // scraps cut and pasted from the page
+          // Most mistakes were about what comes next, so that part has to be the article's own words.
+          (k !== 'possible_outcomes' || (AHEAD.test(s) && !REFERS_BACK.test(s) && copied(s, excerpt) >= 0.9)) &&
+          copied(s, instructions + task) < 0.5 &&
+          !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b|\b(this|the) field\b|\b(does|do|did) not specify\b/i.test(s)
+      )
+    )
+    const claims = parts.flat()
+    const good = claims.length ? await this.checkClaims(claims, `${story.title}\n${excerpt}`) : []
+    if (!good.some(Boolean)) throw new Error("The model's answer didn't match the story, so it was thrown away. Try again.")
+    let i = 0
+    const [why, impact, background, outcomes] = parts.map((p) => {
+      let prev = true
+      // "They also…" makes no sense, or means someone else, once the sentence before it is gone.
+      const kept = p.filter((s) => (prev = good[i++] && (prev || !REFERS_BACK.test(s))))
+      return kept.join(' ') || 'Not enough information.'
+    })
+    return `WHY IT MATTERS: ${why}\nIMPACT: ${impact}\nBACKGROUND: ${background}\nPOSSIBLE OUTCOMES: ${outcomes}`
+  }
+
+  /**
+   * Second pass over the model's own sentences: for each, it has to copy the closest words from the
+   * article before it may call the sentence true. Returns which ones to keep.
+   */
+  async checkClaims(claims: string[], article: string): Promise<boolean[]> {
+    const prompt = `Article:
+${article}
+
+A careless writer made notes about this article. Some notes are wrong. Check each one.
+
+${claims.map((c, i) => `Note ${i + 1}: ${c}`).join('\n')}
+
+For each note, first copy the words from the article that come closest to it (quote). Then give a verdict:
+true: the quote says the same thing.
+false: the article says something different, such as the opposite direction (cut instead of increase), another person, or something past given as future.
+not_stated: the article doesn't say it.`
+    const properties: Record<string, object> = {}
+    claims.forEach((_, i) => {
+      properties[`quote_${i + 1}`] = { type: 'string', maxLength: 220 }
+      properties[`verdict_${i + 1}`] = { type: 'string', enum: ['true', 'false', 'not_stated'] }
+    })
+    const a = await this.askJson<Record<string, string>>(prompt, { type: 'object', properties, required: Object.keys(properties) }, 200 + claims.length * 90, { temperature: 0 })
+    return claims.map((c, i) => supported(c, a[`quote_${i + 1}`] ?? '', a[`verdict_${i + 1}`] ?? '', article))
   }
 }
 
