@@ -161,7 +161,7 @@ export function parseWweSupercards(wikitext: string, now = Date.now(), backDays 
         // Two events on one date share its cell, so the second row is one cell shorter.
         const shared: number | null = di == null && last && r.length === last.cells - 1 ? last.day : null
         if (di == null && shared == null) continue
-        const day = shared ?? dateOf(r[di!])!
+        const day: number = shared ?? dateOf(r[di!])!
         if (di != null) last = { day, cells: r.length }
         if (r.length < 3 || day > now || now - day > backDays * 86400_000) continue
         const ei = di == null ? 0 : di === 0 ? 1 : di - 1
