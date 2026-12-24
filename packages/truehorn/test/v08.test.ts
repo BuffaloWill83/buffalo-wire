@@ -104,3 +104,13 @@ describe('0.8.2 feed and WWE fixes', () => {
     expect(ev[0].venue).toBe('Sample Arena')
   })
 })
+
+describe('WWE supercards list', () => {
+  it('takes the year from the section heading and shares a date between two events', () => {
+    const row = (d: string, e: string) => `|-\n${d}|[[${e} (2026)|${e}]]\n|[[Daikin Park]]\n|[[Houston, Texas]]\n|40,279\n|Someone wins\n`
+    const text = `==Past events==\n====2025====\n{| class="wikitable"\n!Date\n${row('|November 29\n', 'Old Show')}|}\n====2026====\n{| class="wikitable"\n!Date\n${row('|November 28\n', 'Survivor Series')}${row('|rowspan="2"|December 12\n', 'First Night')}${row('', 'Second Night')}|}\n==Upcoming event schedule==\n===2027===\n{| class="wikitable"\n!Date\n${row('|April 11\n', 'Later')}|}\n`
+    const ev = parseWweSupercards(text, Date.parse('2026-12-24T12:00:00Z'))
+    expect(ev.map((e) => [e.name, new Date(e.day).getMonth() + 1, new Date(e.day).getDate()])).toEqual([['First Night', 12, 12], ['Second Night', 12, 12], ['Survivor Series', 11, 28]])
+    expect(ev[2]).toMatchObject({ venue: 'Daikin Park', city: 'Houston, Texas', page: 'Survivor Series (2026)' })
+  })
+})
