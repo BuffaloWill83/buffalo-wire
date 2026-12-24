@@ -120,6 +120,18 @@ describe('local AI', () => {
     // The instruction handed back as an answer never reaches the check.
     expect(JSON.stringify(f.calls.at(-1)!.body)).not.toContain('Note 2')
   })
+  it('fills "possible outcomes" only with the article\'s own sentences, not quotes or paraphrase', async () => {
+    const text = TEXT + ' “The county will never accept this name change,” the mayor said. '
+    const ask = async (outcomes: string) => {
+      const f = await fake([JSON.stringify({ why_it_matters: 'Canadian visitors are staying away.', impact: '', background: '', possible_outcomes: outcomes }), JSON.stringify({ verdict_1: 'true', verdict_2: 'true' })])
+      const out = parseAnalysis(await new OllamaProvider({ baseUrl: f.url }).impactNote(story, [text])).outcomes
+      server?.close()
+      return out
+    }
+    expect(await ask('A judge will hear the case in January, the filing says.')).toMatch(/judge will hear/)
+    expect(await ask('The county will probably win its case in January.')).toBe('Not enough information.')
+    expect(await ask('The county will never accept this name change.')).toBe('Not enough information.')
+  })
   it('drops a sentence that leans on one that was removed', async () => {
     const answer = { why_it_matters: 'The mayor of the city has resigned over it. She was popular with voters there.', impact: 'Canadian visitors are staying away.', background: '', possible_outcomes: '' }
     const f = await fake([JSON.stringify(answer), JSON.stringify({ verdict_1: 'not_stated', verdict_2: 'true', verdict_3: 'true' })])

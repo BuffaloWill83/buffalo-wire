@@ -2,6 +2,7 @@
 
 import type { Story } from '../types'
 import type { ModelProvider, ModelStatus } from './plugin'
+import { stripQuotes } from '../opinion'
 import { splitSentences } from '../text'
 
 export const DEFAULT_MODELS = ['qwen3:4b', 'phi4-mini']
@@ -227,9 +228,10 @@ ${task}`
         (s) =>
           wordsOf(s).length >= 5 &&
           !/…|\.\.\./.test(s) && // scraps cut and pasted from the page
-          // Most mistakes were about what comes next, so that part has to be the article's own words.
-          (k !== 'possible_outcomes' || (AHEAD.test(s) && !REFERS_BACK.test(s) && copied(s, excerpt) >= 0.9)) &&
+          // Most mistakes were about what comes next, so that part has to be the article's own words, and not somebody's quote.
+          (k !== 'possible_outcomes' || (AHEAD.test(s) && !REFERS_BACK.test(s) && copied(s, stripQuotes(excerpt)) >= 0.9)) &&
           copied(s, instructions + task) < 0.5 &&
+          copied(s, story.title) < 0.8 &&
           !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b|\b(this|the) field\b|\b(does|do|did) not specify\b/i.test(s)
       )
     )
