@@ -72,7 +72,7 @@ function lastLine(g: Game, c: MyTeamCard): string {
 }
 
 /** Home: a strip with each followed team's live game, next game or last score. */
-export function MyTeams({ go, version, playing = [] }: { go: Go; version: number; /** Games with their own live card above. */ playing?: string[] }) {
+export function MyTeams({ go, version, playing = [], onSportsOff }: { go: Go; version: number; /** Games with their own live card above. */ playing?: string[]; onSportsOff: () => void }) {
   const [data, setData] = useState<{ cards: MyTeamCard[]; illustrative: boolean } | null>(null)
   useEffect(() => {
     let stop = false
@@ -104,6 +104,7 @@ export function MyTeams({ go, version, playing = [] }: { go: Go; version: number
         {data.illustrative && <span className="meta-text">Sample teams, illustrative</span>}
         <span className="grow" />
         <button className="link-btn" onClick={() => (localStorage.setItem('bw.sportTab', 'following'), go({ page: 'center', center: 'sports' }))}>Edit teams</button>
+        <button className="link-btn" title="Removes sports from the menu, Home, stories and alerts. Turn it back on under Customize." onClick={onSportsOff}>Turn off sports</button>
       </div>
       <div className="mt-row">
         {cards.slice(0, 6).map((c) => <TeamCard key={c.key} c={c} onOpen={() => open(c)} />)}

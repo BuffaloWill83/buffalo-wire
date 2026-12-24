@@ -1,7 +1,7 @@
 import { RAIN_COLORS } from '../components/CodeRain'
 import { useEffect, useState } from 'react'
-import { bw, type AiStatus, type HomeSection, type Settings, type ThemeMode } from '../api'
-import { sectionOrder } from './Home'
+import { bw, type AiStatus, type Settings, type ThemeMode } from '../api'
+import { saveLayout, type Layout } from '../layout'
 import { WallpaperPanel } from '../wallpapers/WallpaperPanel'
 import { PlacesPanel } from '../components/Places'
 import type { Go } from '../nav'
@@ -23,21 +23,11 @@ const THEMES: [ThemeMode, string, [string, string, string]][] = [
   ['coderain', 'Code Rain', ['#020503', '#0a140d', '#3ddc84']],
   ['system', 'Match Windows', ['linear-gradient(135deg,#171615 50%,#f4f1ec 50%)', 'transparent', '#e9a53c']]
 ]
-const SECTION_LABEL: Record<HomeSection, [string, string]> = {
-  myteams: ['My teams', 'Live games, next games and last scores for the teams you follow, above the lead story.'],
-  today: ['Today', 'Greeting, what changed since your last visit, and one line of weather.'],
-  tabs: ['For you · Local · Following', 'Three tabs of stories picked for you.'],
-  developing: ['Developing', 'Stories still changing.'],
-  briefing: ['Your briefing and trending', 'The top stories, numbered, with rising topics.'],
-  blindspot: ['Blindspot', 'Stories only one kind of outlet is covering.'],
-  topics: ['Your topics', 'Up to three of your categories.']
-}
-
 const ACCENTS = ['#e9a53c', '#c98b4e', '#d2694a', '#5fa8d3', '#6bbf7a', '#b48ee0']
 
 const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA'], ['ncaam', "Men's College Basketball"], ['ncaaw', "Women's College Basketball"], ['epl', 'Premier League'], ['laliga', 'La Liga'], ['bundesliga', 'Bundesliga'], ['seriea', 'Serie A'], ['ligamx', 'Liga MX'], ['nwsl', 'NWSL'], ['ufl', 'UFL']]
 
-export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus) => void; section?: string }) {
+export function SettingsPage({ go, onAi, section, onCustomize }: { go: Go; onAi: (a: AiStatus) => void; section?: string; onCustomize: () => void }) {
   const [s, setS] = useState<Settings | null>(null)
   const [ai, setAi] = useState<AiStatus | null>(null)
   const [saved, setSaved] = useState(false)
@@ -64,6 +54,16 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
     if (!s || !section) return
     setTimeout(() => document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
   }, [!!s, section]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Changes from the Customize panel join what is being edited here, so saving doesn't undo them.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { sportsOn, ...rest } = (e as CustomEvent<Partial<Layout>>).detail
+      setS((x) => x && { ...x, ...rest, sports: { ...x.sports, on: sportsOn ?? x.sports.on } })
+    }
+    window.addEventListener('bw-layout', on)
+    return () => window.removeEventListener('bw-layout', on)
+  }, [])
 
   if (!s) return <div className="page" />
 
@@ -167,30 +167,11 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       </div>
 
       <div className="panel" id="home-layout">
-        <div className="panel-title"><Icon name="home" size={16} /> Home</div>
-        <p className="muted panel-intro">The lead story is always first. Reorder or hide the sections below it. Changes apply right away.</p>
+        <div className="panel-title"><Icon name="home" size={16} /> Menu and Home</div>
         <Row label="Your name" hint="Used in the greeting on Home. Leave empty for no name.">
           <input value={s.yourName ?? ''} placeholder="e.g. Will" onChange={(e) => setS({ ...s, yourName: e.target.value })} onBlur={() => look(s)} />
         </Row>
-        <ul className="home-layout">
-          {sectionOrder(s).map((id, i, arr) => {
-            const hidden = s.home.hidden.includes(id)
-            const move = (d: number) => {
-              const next = [...arr]
-              ;[next[i], next[i + d]] = [next[i + d], next[i]]
-              void look({ ...s, home: { ...s.home, order: next } })
-            }
-            return (
-              <li key={id} className={hidden ? 'off' : ''}>
-                <span className="hl-n">{i + 1}</span>
-                <div className="hl-main"><b>{SECTION_LABEL[id][0]}</b><span className="meta-text">{SECTION_LABEL[id][1]}</span></div>
-                <button className="icon-btn" title="Move up" disabled={i === 0} onClick={() => move(-1)}><Icon name="up" size={14} /></button>
-                <button className="icon-btn" title="Move down" disabled={i === arr.length - 1} onClick={() => move(1)}><Icon name="down" size={14} /></button>
-                <Switch checked={!hidden} onChange={(v) => void look({ ...s, home: { ...s.home, hidden: v ? s.home.hidden.filter((x) => x !== id) : [...s.home.hidden, id] } })} />
-              </li>
-            )
-          })}
-        </ul>
+        <Row label="Order and sections" hint="Drag the menu and Home into the order you want, and switch off what you don't use."><button className="btn btn-quiet btn-sm" onClick={onCustomize}><Icon name="pencil" size={14} /> Customize</button></Row>
       </div>
 
       <div className="panel">
@@ -229,7 +210,7 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         </Row>
       </div>
 
-      <ScoreAlertsPanel s={s} setS={setS} />
+      {s.sports.on && <ScoreAlertsPanel s={s} setS={setS} />}
 
       <div className="panel">
         <div className="panel-title"><Icon name="sun" size={16} /> Weather</div>
@@ -258,7 +239,9 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       </div>
 
       <div className="panel">
-        <div className="panel-title"><Icon name="sports" size={16} /> Sports Center</div>
+        <div className="panel-title"><Icon name="sports" size={16} /> Sports</div>
+        <Row label="Show sports" hint="Off removes sports everywhere: the menu, Home, stories, scores and alerts. Your teams are kept."><Switch checked={s.sports.on} onChange={(v) => void saveLayout({ sportsOn: v })} /></Row>
+        {s.sports.on && <>
         <Row label="Spoiler-free fight sports" hint="Hide UFC, boxing and WWE results and PPV outcomes everywhere. They stay under Sports → Fight sports → Results."><Switch checked={s.sports.spoilerFree} onChange={(v) => setS({ ...s, sports: { ...s.sports, spoilerFree: v } })} /></Row>
         <Row label="Leagues" hint="Scores and standings to show.">
           <div className="chips">
@@ -270,6 +253,7 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         <Row label="Favorite teams" hint="Their games are listed first. Comma-separated names or abbreviations.">
           <input className="wide-input" value={teams} onChange={(e) => setTeams(e.target.value)} placeholder="e.g. Colts, Pacers, Sycamores" />
         </Row>
+        </>}
       </div>
 
       <div className="panel">

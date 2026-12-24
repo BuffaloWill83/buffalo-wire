@@ -125,6 +125,8 @@ export interface Settings {
   yourName: string
   /** Home section order and which ones are hidden. */
   home: { order: HomeSection[]; hidden: HomeSection[] }
+  /** Menu order, and the entries and page tabs taken out of it. Entries go by the key of their first page. */
+  nav: { order: string[]; hidden: string[]; hiddenTabs: string[] }
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
@@ -135,7 +137,7 @@ export interface Settings {
   /** Source ids that are never fetched or shown. */
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; /** Score alert choices per followed team, keyed "league:name". */ alerts: Record<string, TeamAlertPrefs>; /** Only alert scoring plays late in close games. */ closeOnly: boolean; /** Show followed teams' live games on Home and in the top bar. */ liveCard: boolean }
+  sports: { /** Off = no sports anywhere: menu, Home, stories, scores and alerts. Teams are kept. */ on: boolean; leagues: string[]; teams: string[]; /** Hide fight and PPV results everywhere except the Results tab. */ spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; /** Score alert choices per followed team, keyed "league:name". */ alerts: Record<string, TeamAlertPrefs>; /** Only alert scoring plays late in close games. */ closeOnly: boolean; /** Show followed teams' live games on Home and in the top bar. */ liveCard: boolean }
   /** No sound or pop-ups between these "HH:MM" times (alerts still collect in the app). */
   quietHours: { on: boolean; from: string; to: string }
   /** Desktop notifications, by kind. */
@@ -221,6 +223,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideLowValue: true,
   yourName: '',
   home: { order: HOME_SECTIONS, hidden: [] },
+  nav: { order: [], hidden: [], hiddenTabs: [] },
   hideOpinion: true,
   extractPages: true,
   keepDays: 14,
@@ -228,7 +231,7 @@ export const DEFAULT_SETTINGS: Settings = {
   preferredSources: [],
   blockedSources: [],
   customCategories: [],
-  sports: { leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true, follows: [], alerts: {}, closeOnly: false, liveCard: true },
+  sports: { on: true, leagues: ['nfl', 'nhl', 'nba', 'mlb'], teams: [], spoilerFree: true, follows: [], alerts: {}, closeOnly: false, liveCard: true },
   quietHours: { on: false, from: '23:00', to: '07:00' },
   notify: { breaking: true, radar: true, followed: true, weather: true, feeds: true, briefings: true, watches: true, deals: true, scores: true },
   closeToTray: true,
@@ -566,6 +569,11 @@ export class Db implements TruehornStore {
     )
   }
 
+  /** Addresses of the articles since a time, without reading their text. */
+  articleUrls(sinceMs: number): Map<string, string> {
+    return new Map((this.db.prepare('SELECT id, url FROM articles WHERE published_at >= ?').all(sinceMs) as { id: string; url: string }[]).map((r) => [r.id, r.url]))
+  }
+
   getArticles(ids: string[]): Article[] {
     const stmt = this.db.prepare('SELECT text, data FROM articles WHERE id = ?')
     return ids.map((id) => stmt.get(id) as Record<string, unknown> | undefined).filter(Boolean).map((r) => this.rowToArticle(r!))
@@ -771,6 +779,7 @@ export class Db implements TruehornStore {
       sports: { ...DEFAULT_SETTINGS.sports, ...(saved.sports ?? {}) },
       notify: { ...DEFAULT_SETTINGS.notify, ...(saved.notify ?? {}) },
       home: { ...DEFAULT_SETTINGS.home, ...(saved.home ?? {}) },
+      nav: { ...DEFAULT_SETTINGS.nav, ...(saved.nav ?? {}) },
       briefings: { ...DEFAULT_SETTINGS.briefings, ...(saved.briefings ?? {}) },
       weather: { ...DEFAULT_SETTINGS.weather, ...(saved.weather ?? {}) },
       backup: { ...DEFAULT_SETTINGS.backup, ...(saved.backup ?? {}) },

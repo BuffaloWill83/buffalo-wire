@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ago, bw, type FollowedRow, type HomeData, type Place, type Settings, type StoryCard } from '../api'
 import type { Go } from '../nav'
+import { useLayout } from '../layout'
 import { CoverageBar, Empty, Kicker, LiveTag, SectionHead } from '../components/Bits'
 import { Icon } from '../components/Icon'
 
@@ -8,6 +9,7 @@ const SEEN_KEY = 'bw.followingSeen'
 
 /** Everything you follow in one place: stories, places, topics and projects, with what is new since you last looked. */
 export function Following({ go, data, version }: { go: Go; data: HomeData | null; version: number }) {
+  const { sportsOn } = useLayout()
   const [rows, setRows] = useState<FollowedRow[] | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [local, setLocal] = useState<{ place: Place; stories: StoryCard[] }[]>([])
@@ -27,7 +29,7 @@ export function Following({ go, data, version }: { go: Go; data: HomeData | null
   }
   useEffect(load, [version])
   const open = (id: string) => go({ page: 'following', storyId: id })
-  const followedCats = settings?.categories.filter((c) => c.followed) ?? []
+  const followedCats = settings?.categories.filter((c) => c.followed && (sportsOn || !/^(Fight )?Sports$/.test(c.name))) ?? []
   // One row per story, naming every project it matches.
   const byStory = new Map<string, { story: StoryCard; names: string[]; keywords: string[] }>()
   for (const h of data?.radar ?? []) {
