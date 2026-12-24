@@ -37,18 +37,23 @@ function seriesOf(title: string): string | null {
   const s = m[1].toLowerCase().replace(/\d+/g, '#').trim()
   return s.split(/\s+/).length <= 5 ? s : null
 }
-const writerOf = (b?: string): string | null => {
+/** Words in the byline of an outlet, not of a person: "Fox News", "The Canadian Press", "FRANCE 24". */
+const OUTLET = /\d|\b(news|press|media|times|tv|radio|sports?|network|magazine|online|digital|editorial|contributors?|reporters?|correspondents?|team)\b/i
+const letters = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, '')
+/** The person who wrote it. A byline that only names the outlet is on everything it publishes, so it says nothing. */
+const writerOf = (b: string | undefined, source: string): string | null => {
   const s = (b ?? '').replace(/^by\s+/i, '').trim()
-  return s.length < 5 || s.length > 60 || NOBODY.test(s) ? null : s.toLowerCase()
+  if (s.length < 5 || s.length > 60 || !/\s/.test(s) || NOBODY.test(s) || OUTLET.test(s) || letters(s) === letters(source)) return null
+  return s.toLowerCase()
 }
 
 /** What your corrections say about this article, or null when none of them is close enough or they disagree. */
 export function learnFrom(a: { url: string; sourceId: string; title: string; byline?: string }, marks: OpinionExample[]): Learned | null {
-  const [section, series, writer] = [sectionOf(a.url), seriesOf(a.title), writerOf(a.byline)]
+  const [section, series, writer] = [sectionOf(a.url), seriesOf(a.title), writerOf(a.byline, a.sourceId)]
   const close: { label: 'news' | 'opinion'; how: string }[] = []
   for (const m of marks) {
     if (m.source !== a.sourceId || m.url === a.url) continue
-    if (writer && writer === writerOf(m.byline)) close.push({ label: m.label, how: `by ${a.byline!.replace(/^by\s+/i, '').trim()}` })
+    if (writer && writer === writerOf(m.byline, m.source)) close.push({ label: m.label, how: `by ${a.byline!.replace(/^by\s+/i, '').trim()}` })
     else if (series && series === seriesOf(m.title)) close.push({ label: m.label, how: `titled “${a.title.split(/[:|]/)[0].trim()}”` })
     else if (section && section === sectionOf(m.url)) close.push({ label: m.label, how: `in the site's “${section}” section` })
   }

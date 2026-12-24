@@ -4,7 +4,7 @@ import type { Story } from '../types'
 import type { ModelProvider, ModelStatus } from './plugin'
 import { stripQuotes } from '../opinion'
 import { splitSentences } from '../text'
-import { mixedUp } from './evidence'
+import { madeUpTime, mixedUp } from './evidence'
 
 export const DEFAULT_MODELS = ['qwen3:4b', 'phi4-mini']
 /** Checks names and actions in finished analyses, in the background, if it happens to be installed. */
@@ -303,6 +303,7 @@ ${task}`
           !/…|\.\.\./.test(s) && // scraps cut and pasted from the page
           !claimAsFact(s, excerpt) &&
           !mixedUp(s, excerpt) && // somebody else did it
+          !madeUpTime(s, excerpt) &&
           copied(s, instructions + task) < 0.5 &&
           copied(s, story.title) < 0.8 &&
           !/\b(the|this) (text|article|story|excerpt)\b.{0,40}\b(states?|says?|mentions?|indicates?|does|not)\b|^This (indicates|suggests) that\b|\b(this|the) field\b|\b(does|do|did) not specify\b/i.test(s)

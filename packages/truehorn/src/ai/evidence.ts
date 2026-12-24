@@ -188,3 +188,10 @@ export function mixedUp(claim: string, article: string): MixUp | null {
   }
   return null
 }
+
+const WHEN = /\b(last|next|previous|this) (season|year|month|week)\b/gi
+/** "Week 5 last season" when the article only says "Week 5": a time the article never gives. */
+export function madeUpTime(claim: string, article: string): boolean {
+  const flat = article.toLowerCase().replace(/\s+/g, ' ')
+  return (claim.match(WHEN) ?? []).some((w) => !flat.includes(w.toLowerCase()))
+}
