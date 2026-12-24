@@ -92,6 +92,30 @@ export async function gpuHasRoom(baseUrl: string, freeMb: () => Promise<number |
   return free === null || free >= 3500
 }
 
+/** Free memory in MB and how busy the card is (0-100), or null when there is no NVIDIA card to ask. */
+function gpuLoad(): Promise<{ free: number; busy: number } | null> {
+  return new Promise((resolve) => {
+    execFile('nvidia-smi', ['--query-gpu=memory.free,utilization.gpu', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 5000 }, (err, out) => {
+      const [free, busy] = err ? [] : out.trim().split('\n')[0].split(',').map(Number)
+      resolve(Number.isFinite(free) && Number.isFinite(busy) ? { free, busy } : null)
+    })
+  })
+}
+
+/**
+ * Whether a long background job may go on. Asked between stories, when our own model is idle: a card
+ * that is still busy, or nearly out of memory, is being used by a game or a training run that started since.
+ */
+export async function gpuIsFree(baseUrl: string, load: () => Promise<{ free: number; busy: number } | null> = gpuLoad, hasRoom = gpuHasRoom): Promise<boolean> {
+  if (!(await hasRoom(baseUrl))) return false
+  if (!isLocal(baseUrl)) return true
+  const free = (g: { free: number; busy: number } | null) => !g || (g.busy < 40 && g.free >= 400)
+  if (free(await load())) return true
+  // The reading lags a moment behind our own last answer.
+  await new Promise((r) => setTimeout(r, 3000))
+  return free(await load())
+}
+
 /** On quit, stop Ollama only if Buffalo Wire started it. */
 export function stopOllama(): void {
   started?.kill()

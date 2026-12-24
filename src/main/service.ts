@@ -1,5 +1,6 @@
 // App logic between the database, the Truehorn pipeline and the UI. No Electron imports here.
 
+import { dealRows, feedRows, liveRows, markSeen, newlyBroken, seen, traceRow, type CheckRow, type SelfCheck } from './selfCheck'
 import {
   fetchAlerts,
   fetchForecast,
@@ -19,7 +20,7 @@ import {
   type StandingGroup,
   GENERAL_CATEGORIES,
   lowValueReason,
-  OllamaProvider, parseAnalysis, buildStories, isUnsure, withSecondOpinion, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
+  OllamaProvider, parseAnalysis, buildStories, isUnsure, withSecondOpinion, withUserLabel, StoreBlocked, titleFromUrl, type AnalysisSections, emergingTopics, type EmergingTopic, type FeedItem, interestMatch, rankStory, run, sunTimes, judgeDeal, readProduct, newsRegion, isFightStory, isFightSpoiler, fetchRaces, RACE_SERIES, type RaceEvent, fetchFightCard, FIGHT_ORGS, type FightEvent, betterOptions, guessGroup, type BetterOption, shoppingEvent, storeName, USER_AGENT, type DealVerdict, type Article, type ModelStatus, fetchLeagueLogo, fetchTeams, matchTeam, wikiLogo, wikiPerson, CHANNEL_TITLES, type LeagueLogo, type TeamArt, fetchTeamInfo, type TeamInfo, BRAND_DOMAINS, siteIcon, fetchWweEvents, type WweEvent, fetchBoxingSchedule, fetchText, findWorkingFeed, fetchPowerSlapEvents, type SlapEvent, fetchWwePastEvents, type WwePastEvent, fetchWweResults, type WweMatch, fetchWweWikiEvents, type WweWikiEvent, wweTv, type Progress, type Source, type Story } from 'truehorn'
 import { statSync } from 'node:fs'
 import { DEFAULT_TEAM_ALERTS, type Db, type DealItem, type DealLink, type Followed, type Place, type Project, type Rumor, type SearchHit, type Settings, type TeamAlertPrefs } from './db'
 import { CENTERS, type CenterId } from './centers'
@@ -101,7 +102,7 @@ export interface WeatherData {
 /** A desktop notification to show. `route` is where clicking it goes. */
 export interface AppAlert {
   key: string
-  kind: 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds' | 'watches' | 'deals' | 'scores'
+  kind: 'check' | 'breaking' | 'radar' | 'followed' | 'weather' | 'feeds' | 'watches' | 'deals' | 'scores'
   title: string
   body: string
   route: { page: string; storyId?: string }
@@ -471,7 +472,9 @@ export class Service {
     /** Starts an installed Ollama that isn't running. */
     private startAi: (baseUrl: string) => Promise<boolean> = async () => false,
     /** False while another program needs the graphics card, so background AI work waits. */
-    private aiHasRoom: (baseUrl: string) => Promise<boolean> = async () => true
+    private aiHasRoom: (baseUrl: string) => Promise<boolean> = async () => true,
+    /** The same, asked between stories in a longer job. */
+    private aiMayGoOn: (baseUrl: string) => Promise<boolean> = aiHasRoom
   ) {
     this.ai = this.makeProvider(db.getSettings())
   }
@@ -510,7 +513,7 @@ export class Service {
       this.db.setMeta('lastRefresh', String(Date.now()))
       this.lastErrors = errs.size
       this.emit('refreshed', { newArticles: res.newArticles, stories: res.stories, errors: errs.size })
-      if (!this.demoItems) void this.reviewOpinions().catch(() => {})
+      if (!this.demoItems) void this.reviewOpinions().catch(() => {}).then(() => this.analyzeAhead()).catch(() => {})
       return { newArticles: res.newArticles, stories: res.stories, errors: errs.size }
     } finally {
       this.running = null
@@ -543,6 +546,7 @@ export class Service {
         const opinion = withSecondOpinion(cur.opinion, answer)
         this.db.saveArticle({ ...cur, opinion })
         asked++
+        markSeen(this.db, 'opinion', `${asked} borderline ${asked === 1 ? 'article' : 'articles'} read by the model in the last run`)
         if (opinion.isOpinion !== cur.opinion.isOpinion) changed++
       }
       // A refresh in progress rebuilds the stories itself when it finishes.
@@ -555,6 +559,58 @@ export class Service {
     } finally {
       this.reviewing = false
     }
+  }
+
+  /**
+   * Write the analysis of your top stories before you open them. One story at a time, asking again
+   * before each whether the graphics card is free, and handing its memory back at the end.
+   */
+  async analyzeAhead(limit = 8): Promise<{ written: number; stopped: 'done' | 'busy' | 'off' }> {
+    const ai = this.db.getSettings().ai
+    if (!ai.enabled || !ai.ahead || this.analyzing || this.reviewing || this.demoItems) return { written: 0, stopped: 'off' }
+    this.analyzing = true
+    let written = 0
+    let asked = false
+    try {
+      const home = this.home()
+      const top = [home.lead, ...home.briefing, ...home.developing].filter((c): c is StoryCard => !!c)
+      const failed = new Set(JSON.parse(this.db.getMeta('aheadFailed') ?? '[]') as string[])
+      const todo = [...new Map(top.map((c) => [c.id, c])).values()].slice(0, limit).filter((c) => !this.db.getNote(c.id) && !failed.has(c.id))
+      if (!todo.length) return { written, stopped: 'done' }
+      for (const c of todo) {
+        if (!(await this.aiMayGoOn(ai.baseUrl))) return { written, stopped: 'busy' }
+        if (!asked && !(await this.aiStatus()).activeModel) return { written, stopped: 'off' }
+        asked = true
+        try {
+          await this.impactNote(c.id)
+          written++
+          this.emit('noteReady', c.id)
+        } catch (e) {
+          if (!/too little|didn't match/.test(String(e))) throw e
+          // Don't spend the card on the same story again every refresh.
+          failed.add(c.id)
+          this.db.setMeta('aheadFailed', JSON.stringify([...failed].slice(-200)))
+        }
+      }
+      return { written, stopped: 'done' }
+    } finally {
+      this.analyzing = false
+      if (written) markSeen(this.db, 'ahead', `${written} top ${written === 1 ? 'story' : 'stories'} analyzed ahead of time`)
+      if (asked) await this.ai.unload?.()
+    }
+  }
+  private analyzing = false
+
+  /** Your correction of an opinion label (null takes it back). Kept as an example, and it settles that article. */
+  markOpinion(articleId: string, label: 'news' | 'opinion' | null): void {
+    const a = this.db.getArticles([articleId])[0]
+    if (!a) throw new Error('That article is no longer stored.')
+    this.db.saveOpinionMark(label && { at: Date.now(), url: a.url, source: a.sourceId, title: a.title, text: a.text.slice(0, 6000), label, score: a.opinion.score, ai: a.opinion.ai ?? null }, articleId)
+    this.db.saveArticle({ ...a, opinion: withUserLabel(a.opinion, label) })
+    if (this.running) return
+    const stories = buildStories(this.db.recentArticles(Date.now() - STORY_WINDOW_MS), this.db.listSources())
+    this.db.replaceStories(stories)
+    this.emit('refreshed', { newArticles: 0, stories: stories.length, errors: this.lastErrors })
   }
 
   lastRefresh(): number | null {
@@ -1253,7 +1309,7 @@ export class Service {
   }
 
   /** Probe every outside source the app depends on and say which work from this PC. */
-  async liveCheck(): Promise<LiveCheck[]> {
+  async liveCheck(leagues = Object.keys(Service.ESPN_PATH)): Promise<LiveCheck[]> {
     const t = (ms: number) => AbortSignal.timeout(ms)
     const probe = async (group: string, name: string, fn: () => Promise<string>): Promise<LiveCheck> => {
       const start = Date.now()
@@ -1278,10 +1334,12 @@ export class Service {
       return `${type}, ${(await r.arrayBuffer()).byteLength} bytes`
     }
     const checks: Promise<LiveCheck>[] = [
-      ...Object.entries(Service.ESPN_PATH).map(([id, path]) =>
+      ...Object.entries(Service.ESPN_PATH).filter(([id]) => leagues.includes(id)).map(([id, path]) =>
         probe('Scores', `ESPN ${id.toUpperCase()} scoreboard`, async () => {
           const j = await json(`https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`)
-          return `${(j.events ?? []).length} events, league logo ${j.leagues?.[0]?.logos?.length ? 'yes' : 'missing'}`
+          if (!Array.isArray(j.events)) throw new Error('the answer has no games list')
+          // No games is normal out of season.
+          return `${j.events.length || 'no'} games listed today, league logo ${j.leagues?.[0]?.logos?.length ? 'yes' : 'missing'}`
         })),
       probe('Scores', 'ESPN NFL teams list', async () => `${parseTeamsCount(await json('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=500'))} teams`),
       probe('Scores', 'ESPN NFL standings', async () => `${(await fetchStandings(LEAGUES.find((l) => l.id === 'nfl')!, fetch, 3)).length} groups`),
@@ -1309,6 +1367,76 @@ export class Service {
       probe('Weather', 'Radar image', () => image('https://radar.weather.gov/ridge/standard/CONUS_0.gif'))
     ]
     return Promise.all(checks)
+  }
+
+  /**
+   * Everything the Self-check page shows. `ask` also puts a real question to the local AI, which can
+   * mean loading the model, so the background run leaves it out.
+   */
+  async selfCheck(ask = false): Promise<SelfCheck> {
+    const now = Date.now()
+    const s = this.db.getSettings()
+    const names = new Map(this.db.listSources().map((x) => [x.id, x.name]))
+    const rows: CheckRow[] = feedRows(this.sourceHealth(now), names, this.lastRefresh(), s.refreshMinutes, now)
+
+    const AI = 'Local AI'
+    if (!s.ai.enabled) rows.push({ group: AI, name: 'Model', state: 'off', detail: 'Switched off in Settings.' })
+    else {
+      const st = await this.aiStatus(true)
+      if (!st.activeModel) rows.push({ group: AI, name: 'Model', state: 'problem', detail: st.message })
+      else if (!ask) rows.push({ group: AI, name: 'Model', state: 'ok', detail: `${st.activeModel} is installed and Ollama answers.` })
+      else if (!(await this.aiHasRoom(s.ai.baseUrl))) rows.push({ group: AI, name: 'Model', state: 'waiting', detail: 'Another program is using the graphics card, so the test question was skipped.' })
+      else {
+        const began = Date.now()
+        try {
+          const a = await this.ai.askJson<{ answer: string }>('Which of these is a color: table, green, seven?', { type: 'object', properties: { answer: { type: 'string', enum: ['table', 'green', 'seven'] } }, required: ['answer'] }, 20, { temperature: 0, keepAlive: '5m' })
+          const ok = a.answer === 'green'
+          rows.push({ group: AI, name: 'Model', state: ok ? 'ok' : 'problem', detail: ok ? `${st.activeModel} answered a test question correctly in ${Math.round((Date.now() - began) / 1000)} s.` : `${st.activeModel} got an easy test question wrong.` })
+        } catch (e) {
+          rows.push({ group: AI, name: 'Model', state: 'problem', detail: e instanceof Error ? e.message : String(e) })
+        }
+      }
+      rows.push(traceRow(AI, 'Story analysis', true, seen(this.db, 'analysis'), 'None written yet. Open a story and choose Generate analysis.', now))
+      rows.push(traceRow(AI, 'Top stories ahead of time', s.ai.ahead, seen(this.db, 'ahead'), 'None yet. It runs after a refresh when the graphics card is free.', now))
+      rows.push(traceRow(AI, 'Second look at opinion', true, seen(this.db, 'opinion'), 'Has not run yet.', now))
+    }
+    const marks = this.db.listOpinionMarks()
+    rows.push({ group: 'Opinion filter', name: 'Your corrections', state: marks.length ? 'ok' : 'waiting', detail: marks.length ? `${marks.length} saved as examples to tune the filter with.` : 'None yet. Use "Wrong label?" next to an article.' })
+
+    rows.push(...dealRows(this.db.listDealItems().filter((i) => !i.illustrative).map((i) => ({ title: i.title, links: i.links.map((l) => ({ ...l, typedAt: this.db.dealPrices(l.id).at(-1)?.at ?? null })) })), now))
+
+    const anyAlert = Object.values(s.notify).some(Boolean)
+    rows.push(traceRow('Alerts', 'Windows notifications', anyAlert, seen(this.db, 'alert'), 'None shown yet. Use "Send a test alert" to see one.', now))
+    rows.push(traceRow('App', 'Updates', true, seen(this.db, 'update'), 'Not checked yet.', now))
+    const lastBackup = Number(this.db.getMeta('lastBackup') ?? 0)
+    rows.push(traceRow('App', 'Daily backup', s.backup.enabled, lastBackup ? { at: lastBackup, text: 'Backed up', ok: now - lastBackup < 3 * 86400_000 } : null, 'No backup yet.', now))
+
+    if (!this.demoItems) {
+      const follows = s.sports.follows.map((f) => f.sport)
+      rows.push(...liveRows(await this.liveCheck([...new Set([...s.sports.leagues, ...follows])])))
+    }
+    const out = { at: Date.now(), rows }
+    this.db.setMeta('selfCheck', JSON.stringify(out))
+    return out
+  }
+
+  lastSelfCheck(): SelfCheck | null {
+    try {
+      return JSON.parse(this.db.getMeta('selfCheck') ?? 'null') as SelfCheck | null
+    } catch {
+      return null
+    }
+  }
+
+  /** The background run: one alert when something that worked has failed twice in a row. */
+  async watchSelf(): Promise<AppAlert[]> {
+    const last = this.lastSelfCheck()?.rows ?? []
+    const { rows } = await this.selfCheck()
+    const { broken, told } = newlyBroken(rows, last, JSON.parse(this.db.getMeta('selfCheckTold') ?? '[]') as string[])
+    this.db.setMeta('selfCheckTold', JSON.stringify(told))
+    if (!broken.length || !this.db.getSettings().notifyBroken) return []
+    const names = broken.map((r) => r.name)
+    return [{ key: 'check:' + names.join(), kind: 'check', title: broken.length === 1 ? `${names[0]} stopped working` : `${broken.length} things stopped working`, body: broken.length === 1 ? broken[0].detail : names.slice(0, 4).join(', '), route: { page: 'check' } }]
   }
 
   /** Plain-text report for Claude: versions, feed health, live checks, failed images, recent errors. */
@@ -1339,6 +1467,9 @@ export class Service {
     for (const k of checks) lines.push(`${k.ok ? 'OK  ' : 'FAIL'} ${k.group} / ${k.name} (${k.ms} ms): ${k.detail}`)
     lines.push('', `== Images that failed to load this session (${this.imageFails.length}) ==`)
     for (const f of this.imageFails.slice(-60)) lines.push(f.url)
+    const marks = this.db.listOpinionMarks()
+    lines.push('', `== Opinion labels you corrected (${marks.length}) ==`)
+    for (const m of marks) lines.push(`${m.label.toUpperCase()} (rules ${m.score}, AI ${m.ai ?? 'not asked'}) ${m.source}: ${m.title}`, `    ${m.url}`)
     lines.push('', '== Followed sports ==', s.sports.follows.map((f) => `${f.sport}: ${f.name}`).join('; ') || 'none')
     lines.push('', '== Recent errors ==', appInfo.errorLog.trim() || 'none')
     return { text: lines.join('\n') + '\n', checks }
@@ -1645,19 +1776,24 @@ export class Service {
     if (this.demoItems || link.manual) return
     try {
       const r = await readProduct(link.url, USER_AGENT)
-      if (r.price == null) throw new Error('No price found on the page. The store may hide it from automated checks; you can type the price in.')
+      if (r.price == null) throw new Error('This page has no price the app can read. Type its price in here.')
       const last = this.db.dealPrices(link.id).at(-1)
       if (!last || last.price !== r.price || (last.listPrice ?? null) !== r.listPrice || Date.now() - last.at > 12 * 3600_000) this.db.addDealPrice(link.id, Date.now(), r.price, r.listPrice)
       link.lastRead = Date.now()
       link.lastError = null
+      link.blocked = false
       link.image ||= r.image
       if (r.brand) item.brand = r.brand
       if (r.rating != null) { item.rating = r.rating; item.reviews = r.reviews }
       if (Object.keys(r.specs).length) item.specs = { ...item.specs, ...r.specs }
       if (r.title && (!item.title || item.title === link.url || item.title.endsWith(' item'))) item.title = r.title
     } catch (e) {
+      // One refusal from a store that has been answering is a hiccup; two in a row is a no.
+      const worked = !!link.lastRead && !link.lastError && !link.blocked
       link.lastRead = Date.now()
       link.lastError = e instanceof Error ? e.message : String(e)
+      link.blocked = e instanceof StoreBlocked && !worked
+      if (item.title.endsWith(' item')) item.title = titleFromUrl(link.url) ?? item.title
     }
   }
 
@@ -1754,7 +1890,8 @@ export class Service {
   /** Check every link (each at most every 6 hours unless forced). Returns alerts for real lows and targets reached. */
   async checkDeals(force = false): Promise<AppAlert[]> {
     for (const item of this.db.listDealItems()) {
-      for (const link of item.links) if (force || !link.lastRead || Date.now() - link.lastRead > 6 * 3600_000) await this.readLink(item, link)
+      // A store that refuses is asked again only once a week, in case it changed its mind.
+      for (const link of item.links) if ((force && !link.blocked) || !link.lastRead || Date.now() - link.lastRead > (link.blocked ? 7 * 24 : 6) * 3600_000) await this.readLink(item, link)
       this.db.saveDealItem(item)
     }
     const alerts: AppAlert[] = []
@@ -1814,7 +1951,7 @@ export class Service {
     const primed = this.db.getMeta('alertsPrimed') === '1'
     const out: AppAlert[] = []
     const cards = this.stories({ hideOpinion: true })
-    const take = (kind: AppAlert['kind'], items: AppAlert[]) => {
+    const take = (kind: Exclude<AppAlert['kind'], 'check'>, items: AppAlert[]) => {
       const seen = this.notified(kind)
       const fresh = items.filter((a) => !seen.has(a.key))
       this.markNotified(kind, fresh.map((a) => a.key))
@@ -1898,7 +2035,7 @@ export class Service {
   }
 
   /** Newest articles across all sources, for the Live Monitor wire. */
-  latest(limit = 150): { id: string; title: string; url: string; sourceName: string; category: string; publishedAt: number; isOpinion: boolean; storyId: string | null; imageUrl: string | null }[] {
+  latest(limit = 150): { id: string; title: string; url: string; sourceName: string; category: string; publishedAt: number; isOpinion: boolean; mark?: 'news' | 'opinion'; storyId: string | null; imageUrl: string | null }[] {
     const sources = new Map(this.db.listSources().map((s) => [s.id, s]))
     const storyOf = new Map<string, string>()
     for (const st of this.db.listStories()) for (const a of st.articleIds) storyOf.set(a, st.id)
@@ -1915,6 +2052,7 @@ export class Service {
         category: sources.get(a.sourceId)?.category ?? 'World',
         publishedAt: a.publishedAt,
         isOpinion: a.opinion.isOpinion,
+        mark: a.opinion.user,
         storyId: storyOf.get(a.id) ?? null,
         imageUrl: a.imageUrl ?? null
       }))
@@ -2002,8 +2140,10 @@ export class Service {
       .filter((a) => !a.opinion.isOpinion)
       .slice(0, 4)
       .map((a) => a.text)
+    const began = Date.now()
     const note = await this.ai.impactNote(story, texts)
     this.db.saveNote(storyId, st.activeModel, note)
+    markSeen(this.db, 'analysis', `${st.activeModel} wrote an analysis in ${Math.round((Date.now() - began) / 1000)} s`)
     return { note, model: st.activeModel, sections: parseAnalysis(note) }
   }
 }

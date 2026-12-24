@@ -380,13 +380,13 @@ input[type='number'] { width: 80px; }
 .blist li:hover { color: var(--amber); }
 .planned-note { display: flex; align-items: center; gap: 8px; margin-top: 24px; font-size: 12.5px; color: var(--text-3); }
 .wire { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.wire li { display: grid; grid-template-columns: 118px 64px 20px 140px 1fr auto auto 14px; gap: 10px; align-items: center; padding: 9px 6px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+.wire li { display: grid; grid-template-columns: 76px 64px 20px 104px minmax(0, 1fr) auto auto 14px; gap: 10px; align-items: center; padding: 9px 6px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
 .wire li:hover { background: var(--surface); }
 .wire li:hover .wire-title { color: var(--amber); }
 .wire-time { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .wire-src { font-size: 12px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wire-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.wire-cat { font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--bronze); }
+.wire-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; line-height: 1.35; }
+.wire-cat { max-width: 92px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--bronze); }
 .cat-row { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .cat-row:last-child { border-bottom: none; }
 .cat-row.dim .cat-name { color: var(--text-4); text-decoration: line-through; }
@@ -1492,3 +1492,13 @@ input[type='number'] { width: 80px; }
 .wizard-steps button { box-sizing: border-box; }
 .wizard-steps { width: 100%; max-width: 100%; box-sizing: border-box; overflow: hidden; }
 .wizard-steps button { width: auto; display: grid; }
+
+/* Self-check and opinion corrections */
+.check-row { grid-template-columns: 118px minmax(160px, 260px) 1fr; }
+.check-row .health-chip { justify-self: start; }
+.op-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.op-label .link-btn { font-size: 11.5px; }
+.wire li .op-wrong { display: none; }
+.wire li:hover .op-wrong { display: inline; }
+.wire li .op-label { grid-column: 6; }
+.wire li .wire-cat { grid-column: 7; }

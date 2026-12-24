@@ -129,11 +129,19 @@ export function classifyOpinion(a: OpinionInput): OpinionVerdict {
  * (an opinion section, a columnist's byline) that settles it. These are worth asking a model about.
  */
 export function isUnsure(v: OpinionVerdict, textLength: number): boolean {
-  return !v.ai && textLength >= 400 && v.score >= 0.15 && v.score < 0.85
+  return !v.ai && !v.user && textLength >= 400 && v.score >= 0.15 && v.score < 0.85
 }
 
 /** Apply a model's answer to a verdict the rules were unsure about. */
 export function withSecondOpinion(v: OpinionVerdict, ai: 'news' | 'opinion'): OpinionVerdict {
+  if (v.user) return v
   const isOpinion = ai === 'opinion'
   return { ...v, ai, isOpinion, reasons: [`Local AI read it as ${isOpinion ? "the writer's own views" : 'reporting'}`, ...v.reasons] }
+}
+
+/** Apply your own correction, or take it back with null: the model's or the rules' answer then counts again. */
+export function withUserLabel(v: OpinionVerdict, user: 'news' | 'opinion' | null): OpinionVerdict {
+  const { user: _was, ...rest } = v
+  if (user) return { ...rest, user, isOpinion: user === 'opinion' }
+  return { ...rest, isOpinion: rest.ai ? rest.ai === 'opinion' : rest.score >= 0.6 }
 }

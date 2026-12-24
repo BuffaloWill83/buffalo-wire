@@ -1,6 +1,6 @@
 export type Page =
   | 'home' | 'briefing' | 'breaking' | 'discover' | 'radar' | 'opportunities' | 'rumors' | 'live'
-  | 'categories' | 'center' | 'saved' | 'history' | 'truehorn' | 'settings' | 'search' | 'sources' | 'interests' | 'weather' | 'local' | 'following' | 'deals' | 'us' | 'world'
+  | 'categories' | 'center' | 'saved' | 'history' | 'check' | 'settings' | 'search' | 'sources' | 'interests' | 'weather' | 'local' | 'following' | 'deals' | 'us' | 'world'
 
 export interface Route {
   page: Page
@@ -41,5 +41,5 @@ export const MORE_NAV: [NavKey, string, string][] = [
   ['opportunities', 'Opportunities', 'opportunities'],
   ['live', 'Live Monitor', 'live'],
   ['history', 'Reading History', 'history'],
-  ['truehorn', 'Truehorn Intelligence', 'truehorn']
+  ['check', 'Self-check', 'shield']
 ]

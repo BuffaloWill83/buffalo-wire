@@ -197,6 +197,12 @@ export class OllamaProvider implements ModelProvider {
     if (!res.ok) throw new Error(`Ollama couldn't load ${this.active}: ${(await res.text()).slice(0, 200)}`)
   }
 
+  /** Give the graphics memory back now instead of after the usual wait. */
+  async unload(): Promise<void> {
+    if (!this.active) return
+    await fetch(`${this.baseUrl}/api/generate`, { method: 'POST', body: JSON.stringify({ model: this.active, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).catch(() => {})
+  }
+
   private async requireModel(): Promise<void> {
     if (this.active) return
     const st = await this.detect()

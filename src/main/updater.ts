@@ -31,6 +31,7 @@ export function checkForUpdates(setting: string, report: (s: UpdateState) => voi
   void autoUpdater.checkForUpdates().catch((e) => report({ state: 'error', message: `Update check failed: ${(e as Error).message}` }))
 }
 
-export function installUpdate(): void {
-  autoUpdater.quitAndInstall()
+/** `silent` installs without showing the installer. Either way the app starts again afterwards. */
+export function installUpdate(silent = false): void {
+  autoUpdater.quitAndInstall(silent, true)
 }

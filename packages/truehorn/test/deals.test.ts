@@ -174,3 +174,17 @@ describe('stores that keep the price in their own markup', () => {
     expect(parseProductPage(html, 'https://s.example/p?id=b').price).toBe(199)
   })
 })
+
+describe('store pages seen in the wild', () => {
+  const ld = (o: object) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`
+  const product = (name: string, price: number) => ({ '@type': 'Product', name, offers: { '@type': 'Offer', price, priceCurrency: 'USD' } })
+  it("trusts a Shopify store's own price tag over the theme's product data", () => {
+    const html = `<html><head><meta property="og:price:amount" content="465.00"><link href="https://us.elegoo.com/cdn/shop/files/x.css">${ld(product('Saturn 3', 460))}</head><body></body></html>`
+    expect(parseProductPage(html, 'https://us.elegoo.com/products/saturn-3').price).toBe(465)
+    expect(parseProductPage(html, 'https://us.elegoo.com/products/saturn-3?variant=1').price).toBe(460)
+  })
+  it('gives no price for a page that lists many products', () => {
+    const html = `<html><head><title>Holiday sale</title>${[1, 2, 3, 4, 5].map((i) => ld(product('Thing ' + i, i))).join('')}</head><body></body></html>`
+    expect(parseProductPage(html, 'https://www.prusa3d.com/p/holiday-sale/').price).toBeNull()
+  })
+})

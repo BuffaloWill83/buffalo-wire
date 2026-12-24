@@ -22,7 +22,7 @@ import { Breaking } from './pages/Breaking'
 import { LiveMonitor } from './pages/LiveMonitor'
 import { Categories } from './pages/Categories'
 import { SavedPage } from './pages/Saved'
-import { Truehorn } from './pages/Truehorn'
+import { SelfCheckPage } from './pages/SelfCheck'
 import { RumorWatch } from './pages/RumorWatch'
 import { Opportunities } from './pages/Opportunities'
 import { Center } from './pages/Center'
@@ -265,7 +265,7 @@ export function App() {
       case 'categories': return <Categories go={go} category={route.category} version={version} />
       case 'saved': return <SavedPage kind="saved" go={go} />
       case 'history': return <SavedPage kind="history" go={go} />
-      case 'truehorn': return <Truehorn ai={ai} lastRefresh={lastRefresh} go={go} />
+      case 'check': return <SelfCheckPage go={go} />
       case 'settings': return <SettingsPage go={go} onAi={setAi} section={route.query} />
       case 'weather': return <Weather initial={weather} />
       case 'deals': return <Deals />
@@ -336,7 +336,7 @@ export function App() {
             <Icon name="bell" />
             {alerts > 0 && <span className="dot-count">{alerts > 9 ? '9+' : alerts}</span>}
           </button>
-          <div className="th-status" title={ai?.activeModel ? `Local AI: ${ai.activeModel}` : 'Local AI not connected (optional)'} onClick={() => go({ page: 'truehorn' })}>
+          <div className="th-status" title={ai?.activeModel ? `Local AI: ${ai.activeModel}` : 'Local AI not connected (optional)'} onClick={() => go({ page: 'check' })}>
             <span className={'status-dot' + (error ? ' bad' : progress ? ' busy' : '')} />
             <span className="th-label">Truehorn</span>
             <span className="meta-text">{progress ? phaseText : error ?? `updated ${ago(lastRefresh)}`}</span>

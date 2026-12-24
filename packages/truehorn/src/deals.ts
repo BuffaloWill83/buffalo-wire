@@ -137,11 +137,14 @@ export function parseProductPage(html: string, url: string): PriceRead {
   let rating: number | null = null
   let reviews: number | null = null
   const specs: Record<string, string> = {}
+  const names = new Set<string>()
+  let offersSeen = 0
   for (const s of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
     let data: unknown
     try { data = JSON.parse(s.textContent ?? '') } catch { continue }
     for (const p of products(data, url)) {
       title ||= String(p.name ?? '')
+      if (p.name) names.add(String(p.name))
       brand ||= typeof p.brand === 'string' ? p.brand : p.brand?.name ? String(p.brand.name) : null
       const ar = p.aggregateRating
       if (ar && rating == null) {
@@ -160,6 +163,7 @@ export function parseProductPage(html: string, url: string): PriceRead {
         const list: J[] = Array.isArray(o.offers) ? o.offers : [o]
         for (const x of list) {
           const v = num(x.price) ?? num(x.lowPrice) ?? num(x.priceSpecification?.price)
+          if (v != null) offersSeen++
           if (v != null && (price == null || v < price)) {
             price = v
             currency = String(x.priceCurrency ?? x.priceSpecification?.priceCurrency ?? currency)
@@ -174,6 +178,11 @@ export function parseProductPage(html: string, url: string): PriceRead {
       }
     }
   }
+  // A sale or category page lists many products; the cheapest of them is not "the" price.
+  if (names.size > 3) return { title: document.querySelector('title')?.textContent?.trim().slice(0, 200) ?? '', price: null, currency: 'USD', listPrice: null, image: null, inStock: null, store: storeName(url), brand: null, rating: null, reviews: null, specs: {} }
+  // On Shopify stores the price tag comes from the store itself, while the product data is written by the
+  // theme and can lag behind it (Elegoo's said $460 for a $465 printer).
+  if (offersSeen === 1 && /cdn\.shopify\.com|\/cdn\/shop\//.test(html) && !/[?&]variant=/.test(url)) price = num(meta('og:price:amount')) ?? price
   if (price == null) {
     const store = storeName(url)
     const own: Partly = store === 'Amazon' ? readAmazon(document) : store === 'Walmart' ? readWalmart(document) : {}
@@ -200,14 +209,47 @@ export function parseProductPage(html: string, url: string): PriceRead {
   return { title: title.trim().slice(0, 200), price, currency: currency || 'USD', listPrice, image, inStock, store: storeName(url), brand, rating, reviews, specs }
 }
 
+/** The store refuses automated checks. Trying harder would be rude and pointless; the price has to be typed in. */
+export class StoreBlocked extends Error {
+  constructor(store: string) {
+    super(`${store} turns away automated price checks. Type its price in here.`)
+    this.name = 'StoreBlocked'
+  }
+}
+
+const ROBOT_CHECK = /<title>[^<]*(access denied|robot or human|are you a human|just a moment|attention required|pardon our interruption|security check|captcha)[^<]*<\/title>/i
+
 export async function readProduct(url: string, userAgent: string, fetchFn: typeof fetch = fetch): Promise<PriceRead> {
-  const r = await fetchFn(url, {
-    headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' },
-    redirect: 'follow',
-    signal: AbortSignal.timeout(20000)
-  })
-  if (!r.ok) throw new Error(`The store returned HTTP ${r.status}${r.status === 403 || r.status === 503 ? ' (it turns away automated price checks, so type its price in yourself)' : ''}`)
-  return parseProductPage(await r.text(), url)
+  const store = storeName(url)
+  let html = ''
+  try {
+    const r = await fetchFn(url, {
+      headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-US,en;q=0.9' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(20000)
+    })
+    if ([401, 403, 429, 503].includes(r.status)) throw new StoreBlocked(store)
+    if (r.status === 404 || r.status === 410) throw new Error(`${store} says this page no longer exists.`)
+    if (!r.ok) throw new Error(`${store} answered with an error (HTTP ${r.status}).`)
+    html = await r.text()
+  } catch (e) {
+    // Best Buy, for one, never refuses: it just leaves the request hanging.
+    if ((e as Error).name === 'TimeoutError') throw new StoreBlocked(store)
+    if (e instanceof TypeError) throw new Error(`Couldn't reach ${store}. Check the link and your connection.`)
+    throw e
+  }
+  const read = parseProductPage(html, url)
+  if (read.price == null && ROBOT_CHECK.test(html)) throw new StoreBlocked(store)
+  return read
+}
+
+/** A name for an item whose page can't be read: ".../sony-wh-1000xm5-headphones/6505727.p" is "Sony wh 1000xm5 headphones". */
+export function titleFromUrl(url: string): string | null {
+  const parts = decodeURIComponent(new URL(url).pathname).split('/').map((x) => x.replace(/\.\w+$/, ''))
+  const best = parts.filter((x) => (x.match(/[-_][a-z0-9]/gi) ?? []).length >= 2 && /[a-z]{3}/i.test(x)).sort((a, b) => b.length - a.length)[0]
+  if (!best) return null
+  const t = best.replace(/[-_+]+/g, ' ').trim()
+  return t[0].toUpperCase() + t.slice(1, 90)
 }
 
 const median = (xs: number[]): number | null => {

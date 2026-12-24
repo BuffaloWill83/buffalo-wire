@@ -212,6 +212,7 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         ] as const).map(([k, label, hint]) => (
           <Row key={k} label={label} hint={hint}><Switch checked={s.notify[k]} onChange={(v) => setS({ ...s, notify: { ...s.notify, [k]: v } })} /></Row>
         ))}
+        <Row label="Something stopped working" hint="When a line on the Self-check page fails twice in a row."><Switch checked={s.notifyBroken} onChange={(v) => setS({ ...s, notifyBroken: v })} /></Row>
         <Row label="Morning briefing" hint="Leave empty to turn off.">
           <input type="time" value={s.briefings.morning} onChange={(e) => setS({ ...s, briefings: { ...s.briefings, morning: e.target.value } })} />
         </Row>
@@ -314,6 +315,9 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         )}
         <Row label="Use Ollama when available">
           <Switch checked={s.ai.enabled} onChange={(v) => setS({ ...s, ai: { ...s.ai, enabled: v } })} />
+        </Row>
+        <Row label="Analyze top stories ahead of time" hint="After a refresh, writes the analysis for your top 8 stories, only while no game or other program is using the graphics card.">
+          <Switch checked={s.ai.ahead} onChange={(v) => setS({ ...s, ai: { ...s.ai, ahead: v } })} />
         </Row>
         <Row label="Models" hint="In order of preference. The first one installed is used.">
           <input className="wide-input" value={models} onChange={(e) => setModels(e.target.value)} />

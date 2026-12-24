@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { bw, clockTime, type WireItem } from '../api'
 import type { Go } from '../nav'
 import { Empty, SourceAvatar } from '../components/Bits'
+import { OpinionLabel } from '../components/OpinionLabel'
 import { Icon } from '../components/Icon'
 
 export function LiveMonitor({ go, version }: { go: Go; version: number }) {
@@ -33,7 +34,7 @@ export function LiveMonitor({ go, version }: { go: Go; version: number }) {
               <SourceAvatar name={i.sourceName} size={20} />
               <span className="wire-src">{i.sourceName}</span>
               <span className="wire-title">{i.title}</span>
-              {i.isOpinion && <span className="tag tag-opinion">Opinion</span>}
+              <OpinionLabel key={`${i.id}${i.isOpinion}`} id={i.id} isOpinion={i.isOpinion} mark={i.mark} />
               <span className="wire-cat">{i.category}</span>
               <Icon name="chevronRight" size={13} />
             </li>

@@ -90,6 +90,8 @@ export interface DealLink {
   image: string | null
   /** Last successful read, and the last error if the latest check failed. */
   lastRead: number | null
+  /** The store refuses automated checks, so its price is typed in by hand. */
+  blocked?: boolean
   lastError: string | null
   /** Set when the price was typed in by hand because the store blocks automated checks. */
   manual?: boolean
@@ -126,7 +128,8 @@ export interface Settings {
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
-  ai: { enabled: boolean; baseUrl: string; models: string[] }
+  /** ahead: analyze the top stories in the background while the graphics card is free. */
+  ai: { enabled: boolean; baseUrl: string; models: string[]; ahead: boolean }
   /** Source ids ranked higher and named as a reason. */
   preferredSources: string[]
   /** Source ids that are never fetched or shown. */
@@ -145,6 +148,10 @@ export interface Settings {
   backup: { enabled: boolean; keep: number; folder: string | null }
   /** Generic update feed (folder URL holding latest.yml). Empty = updates off. */
   updateUrl: string
+  /** Install a downloaded update by itself while the app is out of sight. */
+  autoInstall: boolean
+  /** Tell you when something on the Self-check page stops working. */
+  notifyBroken: boolean
   /** First-run setup finished. */
   setupDone: boolean
   /** Custom accent color (#rrggbb) or null for the theme's own. */
@@ -162,6 +169,18 @@ export interface Settings {
   muteWords: string[]
   /** Saved searches that alert when a new story matches. */
   watches: string[]
+}
+
+export interface OpinionMark {
+  at: number
+  url: string
+  source: string
+  title: string
+  text: string
+  /** What you said it is, and what the rules and the model had said. */
+  label: 'news' | 'opinion'
+  score: number
+  ai: 'news' | 'opinion' | null
 }
 
 export interface TeamAlertPrefs {
@@ -194,7 +213,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideOpinion: true,
   extractPages: true,
   keepDays: 14,
-  ai: { enabled: true, baseUrl: 'http://127.0.0.1:11434', models: ['qwen3:4b', 'phi4-mini'] },
+  ai: { enabled: true, baseUrl: 'http://127.0.0.1:11434', models: ['qwen3:4b', 'phi4-mini'], ahead: true },
   preferredSources: [],
   blockedSources: [],
   customCategories: [],
@@ -207,6 +226,8 @@ export const DEFAULT_SETTINGS: Settings = {
   weather: { enabled: true, place: 'Terre Haute, IN', lat: 39.4667, lon: -87.4139 },
   backup: { enabled: true, keep: 7, folder: null },
   updateUrl: '',
+  autoInstall: true,
+  notifyBroken: true,
   setupDone: false,
   accent: null,
   glassByTheme: {},
@@ -283,6 +304,7 @@ export class Db implements TruehornStore {
       CREATE TABLE IF NOT EXISTS followed (story_id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deal_items (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deal_prices (link_id TEXT NOT NULL, at INTEGER NOT NULL, price REAL NOT NULL, list_price REAL);
+      CREATE TABLE IF NOT EXISTS opinion_marks (article_id TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS deal_prices_link ON deal_prices (link_id, at);
     `)
     const cols = (this.db.prepare('PRAGMA table_info(sources)').all() as { name: string }[]).map((c) => c.name)
@@ -417,8 +439,19 @@ export class Db implements TruehornStore {
       history: this.listHistory(),
       feedback: rows('SELECT story_id, value, created_at FROM feedback'),
       rumors: this.listRumors(),
-      followed: this.listFollowed()
+      followed: this.listFollowed(),
+      opinionCorrections: this.listOpinionMarks()
     }
+  }
+
+  // ---- opinion corrections (kept after the article itself is pruned: they are the examples to tune on) ----
+  saveOpinionMark(m: OpinionMark | null, articleId: string): void {
+    if (m) this.db.prepare('INSERT OR REPLACE INTO opinion_marks (article_id, at, data) VALUES (?, ?, ?)').run(articleId, m.at, JSON.stringify(m))
+    else this.db.prepare('DELETE FROM opinion_marks WHERE article_id = ?').run(articleId)
+  }
+
+  listOpinionMarks(): OpinionMark[] {
+    return (this.db.prepare('SELECT data FROM opinion_marks ORDER BY at DESC').all() as { data: string }[]).map((r) => JSON.parse(r.data))
   }
 
   // ---- saved & history (snapshots survive article pruning) ----

@@ -4,6 +4,7 @@ import { ago, bw, clockTime, errMsg, type AiStatus, type Note, type OutletKind, 
 import type { Go } from '../nav'
 import { Badge, Evidence, RumorStatusPill, StoryBadge } from '../components/Badge'
 import { CoverageBar, CoverageLegend, Kicker, SourceAvatar, StoryImage } from '../components/Bits'
+import { OpinionLabel } from '../components/OpinionLabel'
 import { Icon } from '../components/Icon'
 
 type Art = StoryDetail['articles'][number]
@@ -36,6 +37,8 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   }, [readingMode])
   const [radar, setRadar] = useState<RadarHit[]>([])
 
+  // Written in the background while this story is open.
+  useEffect(() => bw().on('noteReady', (sid) => { if (sid === id) void bw().story(id).then((x) => x?.note && setNote(x.note)) }), [id])
   useEffect(() => setFull(false), [id])
   useEffect(() => {
     void bw().story(id).then((x) => {
@@ -238,7 +241,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
                       {a.id === byTime[0]?.id && <span className="tag tag-interest">First report</span>}
                       {a.official && a.id === byTime.find((x) => x.official)?.id && <span className="tag tag-official">Official confirmation</span>}
                       <span className="tag">{a.kind}</span>
-                      {a.opinion.isOpinion && <span className="tag tag-opinion" title={a.opinion.reasons.join('\n')}>Opinion</span>}
+                      <OpinionLabel key={`${a.id}${a.opinion.user ?? ''}`} id={a.id} isOpinion={a.opinion.isOpinion} mark={a.opinion.user} reasons={a.opinion.reasons} showNews />
                       {a.duplicateOf && <span className="tag" title="Same text as another outlet; not counted as independent">Wire copy</span>}
                       {a.textFromFeed && <span className="tag" title="Full page couldn't be read">Feed text</span>}
                       <button className="link-btn" onClick={() => setReading(reading === a.id ? null : a.id)}>{reading === a.id ? 'Close' : 'Read here'}</button>
