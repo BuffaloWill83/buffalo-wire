@@ -10,7 +10,7 @@ import { extractFacts } from './facts'
 import { jaccardEstimate, minhash, simhash, hamming, SYNDICATION_THRESHOLD } from './dedupe'
 import { clusterArticles } from './cluster'
 import { buildStory } from './corroborate'
-import { hash32, splitSentences } from './text'
+import { hash32, splitSentences, cleanBody } from './text'
 
 export interface TruehornStore {
   /** Return the subset of urls already stored. */
@@ -66,8 +66,9 @@ async function pool<T>(items: T[], n: number, fn: (t: T, i: number) => Promise<v
 export function processItem(item: FeedItem, html: string | null, now = Date.now()): Article {
   const ex = html ? extractArticle(html, item.url) : null
   const useFeed = !ex || ex.text.length < 400
-  const text = useFeed ? (item.description.length > (ex?.text.length ?? 0) ? item.description : ex?.text ?? '') : ex!.text
+  const rawText = useFeed ? (item.description.length > (ex?.text.length ?? 0) ? item.description : ex?.text ?? '') : ex!.text
   const title = item.title || ex?.title || ''
+  const text = cleanBody(rawText, title)
   const opinion = classifyOpinion({
     url: item.url,
     title,

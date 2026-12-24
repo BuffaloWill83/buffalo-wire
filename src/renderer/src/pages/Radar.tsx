@@ -104,7 +104,6 @@ export function Radar({ go, version }: { go: Go; version: number }) {
                   <dt>Why it's relevant</dt><dd>Mentions {h.matchedKeywords.map((k) => `“${k}”`).join(', ')}, which you're watching for {h.project.name}.</dd>
                   <dt>Evidence</dt><dd><StoryBadge s={h.story} /> {h.story.independentOutlets} independent {h.story.independentOutlets === 1 ? 'outlet' : 'outlets'}{h.story.officialSources ? `, ${h.story.officialSources} official` : ''}</dd>
                   <dt>Original sources</dt><dd className="disc-sources">{[...new Set(h.story.sourceNames)].map((n) => <span key={n}><SourceAvatar name={n} size={16} /> {n}</span>)}</dd>
-                  <dt>Applications, limits, next steps</dt><dd><Evidence kind="analysis" compact /> <span className="muted">Needs the optional local model; open the story to generate analysis.</span></dd>
                 </dl>
               </article>
             ))

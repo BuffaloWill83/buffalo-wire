@@ -92,19 +92,6 @@ describe('0.8.2 feed and WWE fixes', () => {
     const items = await parseFeed(xml, { id: 'ap', name: 'AP', feedUrl: 'https://news.google.com/rss/search?q=when:2d+site:apnews.com', owner: 'AP' })
     expect(items[0].title).toBe('Big storm hits coast')
   })
-  it('serializes Reddit fetches and pauses after a 429', async () => {
-    const { fetchReddit, resetRedditPause } = await import('../src/feeds')
-    resetRedditPause()
-    const calls: string[] = []
-    const fake = (async (u: string) => {
-      calls.push(String(u))
-      return calls.length === 1 ? new Response('', { status: 429, headers: { 'retry-after': '600' } }) : new Response('<rss/>', { status: 200 })
-    }) as unknown as typeof fetch
-    await expect(fetchReddit('https://www.reddit.com/r/a/top/.rss', fake, 0)).rejects.toThrow(/429/)
-    await expect(fetchReddit('https://www.reddit.com/r/b/top/.rss', fake, 0)).rejects.toThrow(/slow down/)
-    expect(calls).toHaveLength(1)
-    resetRedditPause()
-  })
   it('reads WWE events from infoboxes', async () => {
     const { parseWweInfoboxes } = await import('../src/wiki')
     const ev = parseWweInfoboxes([
@@ -115,5 +102,15 @@ describe('0.8.2 feed and WWE fixes', () => {
     expect(ev.map((e) => e.name)).toEqual(['Survivor Series: WarGames', "Saturday Night's Main Event XLII"])
     expect(new Date(ev[0].day).getMonth()).toBe(10)
     expect(ev[0].venue).toBe('Sample Arena')
+  })
+})
+
+describe('WWE supercards list', () => {
+  it('takes the year from the section heading and shares a date between two events', () => {
+    const row = (d: string, e: string) => `|-\n${d}|[[${e} (2026)|${e}]]\n|[[Daikin Park]]\n|[[Houston, Texas]]\n|40,279\n|Someone wins\n`
+    const text = `==Past events==\n====2025====\n{| class="wikitable"\n!Date\n${row('|November 29\n', 'Old Show')}|}\n====2026====\n{| class="wikitable"\n!Date\n${row('|November 28\n', 'Survivor Series')}${row('|rowspan="2"|December 12\n', 'First Night')}${row('', 'Second Night')}|}\n==Upcoming event schedule==\n===2027===\n{| class="wikitable"\n!Date\n${row('|April 11\n', 'Later')}|}\n`
+    const ev = parseWweSupercards(text, Date.parse('2026-12-24T12:00:00Z'))
+    expect(ev.map((e) => [e.name, new Date(e.day).getMonth() + 1, new Date(e.day).getDate()])).toEqual([['First Night', 12, 12], ['Second Night', 12, 12], ['Survivor Series', 11, 28]])
+    expect(ev[2]).toMatchObject({ venue: 'Daikin Park', city: 'Houston, Texas', page: 'Survivor Series (2026)' })
   })
 })

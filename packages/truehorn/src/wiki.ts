@@ -135,20 +135,39 @@ export interface WweMatch {
   preshow: boolean
 }
 
-/** Rows of the yearly tables on "List of WWE pay-per-view and livestreaming supercards": Date | Event | Venue | Location | ... */
+/**
+ * Rows of the yearly tables on "List of WWE pay-per-view and livestreaming supercards": Date | Event | Venue | Location | ...
+ * Dates there read "November 28"; the year is only in the section heading (====2026====).
+ */
 export function parseWweSupercards(wikitext: string, now = Date.now(), backDays = 75): WwePastEvent[] {
   const out: WwePastEvent[] = []
-  for (const rows of wikiTables(wikitext)) {
-    for (const r of rows) {
-      if (r.length < 4) continue
-      // The date is usually the first cell, but some tables lead with a number or the event.
-      const di = [0, 1, 2].find((i) => /\d{4}/.test(r[i] ?? '') && infoboxDate(r[i]) != null)
-      if (di == null) continue
-      const day = infoboxDate(r[di])!
-      if (day > now || now - day > backDays * 86400_000) continue
-      const ei = di === 0 ? 1 : di - 1
-      const rest = r.slice(Math.max(di, ei) + 1)
-      out.push({ name: plain(r[ei]), day, venue: plain(rest[0] ?? ''), city: plain(rest[1] ?? ''), page: linkTarget(r[ei]) })
+  let year = ''
+  for (const part of wikitext.split(/^(=+[^=\n]+=+)\s*$/m)) {
+    const heading = part.match(/^=+\s*([^=\n]+?)\s*=+$/)
+    if (heading) {
+      year = /^\d{4}$/.test(heading[1]) ? heading[1] : ''
+      continue
+    }
+    const dateOf = (cell = ''): number | null => {
+      if (/\d{4}/.test(cell)) return infoboxDate(cell)
+      const t = plain(cell)
+      return year && /^[A-Z][a-z]+ \d{1,2}$/.test(t) ? parseDay(`${t}, ${year}`) : null
+    }
+    for (const rows of wikiTables(part)) {
+      let last: { day: number; cells: number } | null = null
+      for (const r of rows) {
+        // The date is usually the first cell, but some tables lead with a number or the event.
+        const di = [0, 1, 2].find((i) => dateOf(r[i]) != null)
+        // Two events on one date share its cell, so the second row is one cell shorter.
+        const shared: number | null = di == null && last && r.length === last.cells - 1 ? last.day : null
+        if (di == null && shared == null) continue
+        const day: number = shared ?? dateOf(r[di!])!
+        if (di != null) last = { day, cells: r.length }
+        if (r.length < 3 || day > now || now - day > backDays * 86400_000) continue
+        const ei = di == null ? 0 : di === 0 ? 1 : di - 1
+        const rest = r.slice(Math.max(di ?? 0, ei) + 1)
+        out.push({ name: plain(r[ei]), day, venue: plain(rest[0] ?? ''), city: plain(rest[1] ?? ''), page: linkTarget(r[ei]) })
+      }
     }
   }
   return out.filter((e) => e.name).sort((a, b) => b.day - a.day)

@@ -2,7 +2,7 @@
 // Articles are full-text indexed with FTS5; search ranks with BM25.
 
 import { DatabaseSync } from 'node:sqlite'
-import { CATEGORIES, DEFAULT_SOURCES, SOURCES_VERSION, SOURCE_FIXES, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
+import { CATEGORIES, DEFAULT_SOURCES, SOURCES_VERSION, SOURCE_FIXES, REDDIT_CLOSED, type RumorStatus, type Article, type Interest, type Source, type Story, type TruehornStore } from 'truehorn'
 
 export interface Project {
   id: string
@@ -71,7 +71,7 @@ export interface Place {
 export const HOME_PLACE: Place = {
   id: 'terre-haute', name: 'Terre Haute, IN', lat: 39.4667, lon: -87.4139, country: 'United States',
   keywords: ['Terre Haute', 'Vigo County', 'Wabash Valley', 'West Terre Haute', 'Indiana State University', 'Rose-Hulman', 'Brazil, Indiana', 'Clay County', 'Sullivan County', 'Parke County'],
-  sources: ['tribstar', 'wthi', 'mywabashvalley', 'gnews-terre-haute', 'r-terrehaute']
+  sources: ['tribstar', 'wthi', 'mywabashvalley', 'gnews-terre-haute']
 }
 
 export interface CategoryPref {
@@ -90,6 +90,8 @@ export interface DealLink {
   image: string | null
   /** Last successful read, and the last error if the latest check failed. */
   lastRead: number | null
+  /** The store refuses automated checks, so its price is typed in by hand. */
+  blocked?: boolean
   lastError: string | null
   /** Set when the price was typed in by hand because the store blocks automated checks. */
   manual?: boolean
@@ -126,7 +128,8 @@ export interface Settings {
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
-  ai: { enabled: boolean; baseUrl: string; models: string[] }
+  /** ahead: analyze the top stories in the background while the graphics card is free. */
+  ai: { enabled: boolean; baseUrl: string; models: string[]; ahead: boolean }
   /** Source ids ranked higher and named as a reason. */
   preferredSources: string[]
   /** Source ids that are never fetched or shown. */
@@ -145,6 +148,10 @@ export interface Settings {
   backup: { enabled: boolean; keep: number; folder: string | null }
   /** Generic update feed (folder URL holding latest.yml). Empty = updates off. */
   updateUrl: string
+  /** Install a downloaded update by itself while the app is out of sight. */
+  autoInstall: boolean
+  /** Tell you when something on the Self-check page stops working. */
+  notifyBroken: boolean
   /** First-run setup finished. */
   setupDone: boolean
   /** Custom accent color (#rrggbb) or null for the theme's own. */
@@ -157,11 +164,34 @@ export interface Settings {
   rainSpeed: 'slow' | 'normal' | 'fast'
   /** Hex color of the falling characters; default green. */
   rainColor: string
+  /** Animated wallpaper behind the app; null until one is picked. */
+  wallpaper: { scene: string; see: number; fps: 30 | 60; pauseAway: boolean; options: Record<string, Record<string, number | boolean | string>> } | null
   places: Place[]
   /** Stories mentioning any of these are hidden everywhere. */
   muteWords: string[]
   /** Saved searches that alert when a new story matches. */
   watches: string[]
+}
+
+export interface StoredNote {
+  note: string
+  model: string
+  /** The larger model that checked who did what, if one has. */
+  checked: string | null
+}
+
+export interface OpinionMark {
+  at: number
+  url: string
+  source: string
+  title: string
+  text: string
+  /** What you said it is, and what the rules and the model had said. */
+  label: 'news' | 'opinion'
+  score: number
+  ai: 'news' | 'opinion' | null
+  /** Absent on marks made before 0.10. */
+  byline?: string
 }
 
 export interface TeamAlertPrefs {
@@ -194,7 +224,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hideOpinion: true,
   extractPages: true,
   keepDays: 14,
-  ai: { enabled: true, baseUrl: 'http://127.0.0.1:11434', models: ['qwen3:4b', 'phi4-mini'] },
+  ai: { enabled: true, baseUrl: 'http://127.0.0.1:11434', models: ['qwen3:4b', 'phi4-mini'], ahead: true },
   preferredSources: [],
   blockedSources: [],
   customCategories: [],
@@ -207,6 +237,8 @@ export const DEFAULT_SETTINGS: Settings = {
   weather: { enabled: true, place: 'Terre Haute, IN', lat: 39.4667, lon: -87.4139 },
   backup: { enabled: true, keep: 7, folder: null },
   updateUrl: '',
+  autoInstall: true,
+  notifyBroken: true,
   setupDone: false,
   accent: null,
   glassByTheme: {},
@@ -214,6 +246,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rain: 'normal',
   rainSpeed: 'normal',
   rainColor: '#3ddc84',
+  wallpaper: null,
   places: [HOME_PLACE],
   muteWords: [],
   watches: []
@@ -283,12 +316,15 @@ export class Db implements TruehornStore {
       CREATE TABLE IF NOT EXISTS followed (story_id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deal_items (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deal_prices (link_id TEXT NOT NULL, at INTEGER NOT NULL, price REAL NOT NULL, list_price REAL);
+      CREATE TABLE IF NOT EXISTS opinion_marks (article_id TEXT PRIMARY KEY, at INTEGER NOT NULL, data TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS deal_prices_link ON deal_prices (link_id, at);
     `)
     const cols = (this.db.prepare('PRAGMA table_info(sources)').all() as { name: string }[]).map((c) => c.name)
     if (!cols.includes('community')) this.db.exec('ALTER TABLE sources ADD COLUMN community INTEGER NOT NULL DEFAULT 0')
     if (!cols.includes('fail_count')) this.db.exec('ALTER TABLE sources ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0')
     if (!cols.includes('last_ok')) this.db.exec('ALTER TABLE sources ADD COLUMN last_ok INTEGER')
+    const noteCols = (this.db.prepare('PRAGMA table_info(story_notes)').all() as { name: string }[]).map((c) => c.name)
+    if (!noteCols.includes('checked')) this.db.exec('ALTER TABLE story_notes ADD COLUMN checked TEXT')
     const count = (this.db.prepare('SELECT COUNT(*) AS n FROM sources').get() as { n: number }).n
     if (count === 0) DEFAULT_SOURCES.forEach((s, i) => this.upsertSource(s, i))
     else if (Number(this.getMeta('sourcesVersion') ?? 1) < SOURCES_VERSION) {
@@ -299,6 +335,8 @@ export class Db implements TruehornStore {
     this.setMeta('sourcesVersion', String(SOURCES_VERSION))
     const fix = this.db.prepare('UPDATE sources SET feed_url = ?, fail_count = 0, last_error = NULL WHERE id = ? AND feed_url = ?')
     for (const f of SOURCE_FIXES) fix.run(f.to, f.id, f.from)
+    // Reddit shut off its feeds for everyone in 2026, so stop asking. The rows stay, switched off, with the reason.
+    this.db.prepare("UPDATE sources SET enabled = 0, fail_count = 0, last_error = ? WHERE enabled = 1 AND feed_url LIKE '%reddit.com/%'").run(REDDIT_CLOSED)
     // v2 seeds add Will's projects; existing ones (or ones the user removed earlier) are not re-added.
     const seeded = this.getMeta('projectsSeeded')
     if (seeded !== '2') {
@@ -415,8 +453,19 @@ export class Db implements TruehornStore {
       history: this.listHistory(),
       feedback: rows('SELECT story_id, value, created_at FROM feedback'),
       rumors: this.listRumors(),
-      followed: this.listFollowed()
+      followed: this.listFollowed(),
+      opinionCorrections: this.listOpinionMarks()
     }
+  }
+
+  // ---- opinion corrections (kept after the article itself is pruned: they are the examples to tune on) ----
+  saveOpinionMark(m: OpinionMark | null, articleId: string): void {
+    if (m) this.db.prepare('INSERT OR REPLACE INTO opinion_marks (article_id, at, data) VALUES (?, ?, ?)').run(articleId, m.at, JSON.stringify(m))
+    else this.db.prepare('DELETE FROM opinion_marks WHERE article_id = ?').run(articleId)
+  }
+
+  listOpinionMarks(): OpinionMark[] {
+    return (this.db.prepare('SELECT data FROM opinion_marks ORDER BY at DESC').all() as { data: string }[]).map((r) => JSON.parse(r.data))
   }
 
   // ---- saved & history (snapshots survive article pruning) ----
@@ -495,13 +544,16 @@ export class Db implements TruehornStore {
     return new Set(urls.filter((u) => stmt.get(u)))
   }
 
+  /** Adds an article, or updates a stored one's details (photo, opinion verdict). Its text never changes. */
   saveArticle(a: Article): void {
-    this.db
+    const data = JSON.stringify({ ...a, text: undefined })
+    const added = this.db
       .prepare(
         `INSERT OR IGNORE INTO articles (id, url, source_id, title, published_at, fetched_at, is_opinion, text, data)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(a.id, a.url, a.sourceId, a.title, a.publishedAt, a.fetchedAt, a.opinion.isOpinion ? 1 : 0, a.text, JSON.stringify({ ...a, text: undefined }))
+      .run(a.id, a.url, a.sourceId, a.title, a.publishedAt, a.fetchedAt, a.opinion.isOpinion ? 1 : 0, a.text, data)
+    if (!added.changes) this.db.prepare('UPDATE articles SET is_opinion = ?, data = ? WHERE id = ?').run(a.opinion.isOpinion ? 1 : 0, data, a.id)
   }
 
   private rowToArticle(r: Record<string, unknown>): Article {
@@ -613,6 +665,20 @@ export class Db implements TruehornStore {
     }))
   }
 
+  /** Recent articles containing any of the words, best matches first, for answering a question. */
+  findAny(terms: string[], since: number, limit = 40): Article[] {
+    const clean = terms.map((t) => t.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean)
+    if (!clean.length) return []
+    const match = clean.map((t) => `"${t}"`).join(' OR ') // the index does its own stemming
+    const ids = this.db
+      .prepare(
+        `SELECT a.id FROM articles_fts JOIN articles a ON a.rowid = articles_fts.rowid
+         WHERE articles_fts MATCH ? AND a.published_at > ? ORDER BY bm25(articles_fts, 4.0, 1.0) LIMIT ?`
+      )
+      .all(match, since, limit) as { id: string }[]
+    return this.getArticles(ids.map((r) => r.id))
+  }
+
   // ---- interests & feedback ----
   listInterests(): (Interest & { learned: boolean })[] {
     return (this.db.prepare('SELECT term, weight, learned FROM interests ORDER BY learned, weight DESC').all() as Record<string, unknown>[]).map((r) => ({
@@ -634,22 +700,22 @@ export class Db implements TruehornStore {
     this.db.prepare('DELETE FROM interests WHERE term = ?').run(term)
   }
 
-  /** Thumbs up/down nudges learned interests toward the story's keywords. */
+  /** Thumbs up/down nudges learned interests toward the story's keywords. Taking it back, or changing your mind, undoes the nudge. */
   feedback(storyId: string, value: 1 | -1 | 0): void {
+    const was = this.feedbackMap().get(storyId) ?? 0
+    if (was === value) return
+    if (value === 0) this.db.prepare('DELETE FROM feedback WHERE story_id = ?').run(storyId)
+    else
+      this.db
+        .prepare('INSERT INTO feedback (story_id, value, created_at) VALUES (?, ?, ?) ON CONFLICT(story_id) DO UPDATE SET value = excluded.value')
+        .run(storyId, value, Date.now())
     const story = this.getStory(storyId)
-    if (value === 0) {
-      this.db.prepare('DELETE FROM feedback WHERE story_id = ?').run(storyId)
-      return
-    }
-    this.db
-      .prepare('INSERT INTO feedback (story_id, value, created_at) VALUES (?, ?, ?) ON CONFLICT(story_id) DO UPDATE SET value = excluded.value')
-      .run(storyId, value, Date.now())
     if (!story) return
     const existing = new Map(this.listInterests().map((i) => [i.term, i]))
     for (const k of story.keywords.slice(0, 3)) {
       const cur = existing.get(k)
       if (cur && !cur.learned) continue // never override what you typed yourself
-      const w = Math.max(-1, Math.min(1, (cur?.weight ?? 0) + value * 0.25))
+      const w = Math.max(-1, Math.min(1, (cur?.weight ?? 0) + (value - was) * 0.25))
       if (Math.abs(w) < 0.01) this.removeInterest(k)
       else this.setInterest(k, w, true)
     }
@@ -660,8 +726,32 @@ export class Db implements TruehornStore {
   }
 
   // ---- AI notes ----
-  getNote(storyId: string): { note: string; model: string } | null {
-    return (this.db.prepare('SELECT note, model FROM story_notes WHERE story_id = ?').get(storyId) as { note: string; model: string } | undefined) ?? null
+  getNote(storyId: string): StoredNote | null {
+    return (this.db.prepare('SELECT note, model, checked FROM story_notes WHERE story_id = ?').get(storyId) as StoredNote | undefined) ?? null
+  }
+
+  /** Analyses the larger model hasn't gone over yet, newest first. */
+  uncheckedNotes(limit: number): string[] {
+    return (this.db.prepare('SELECT story_id FROM story_notes WHERE checked IS NULL AND story_id IN (SELECT id FROM stories) ORDER BY created_at DESC LIMIT ?').all(limit) as { story_id: string }[]).map((r) => r.story_id)
+  }
+
+  deleteNote(storyId: string): void {
+    this.db.prepare('DELETE FROM story_notes WHERE story_id = ?').run(storyId)
+  }
+
+  /** The note after the larger model went over it, possibly with lines taken out. */
+  saveCheckedNote(storyId: string, note: string, checked: string): void {
+    this.db.prepare('UPDATE story_notes SET note = ?, checked = ? WHERE story_id = ?').run(note, checked, storyId)
+  }
+
+  /** How many articles are stored and when the oldest of them came out. */
+  articleSpan(): { total: number; oldest: number | null } {
+    const r = this.db.prepare('SELECT COUNT(*) AS n, MIN(fetched_at) AS o FROM articles').get() as { n: number; o: number | null }
+    return { total: r.n, oldest: r.o }
+  }
+
+  noteIds(): Set<string> {
+    return new Set((this.db.prepare('SELECT story_id FROM story_notes').all() as { story_id: string }[]).map((r) => r.story_id))
   }
 
   saveNote(storyId: string, model: string, note: string): void {

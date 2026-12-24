@@ -71,6 +71,11 @@ const api = {
   cleanUp: () => invoke('cleanUp'),
   feedRepairs: () => invoke('feedRepairs'),
   repairFeeds: () => invoke('repairFeeds'),
+  ask: (q: string, force?: boolean) => invoke('ask', q, force),
+  aiState: (id: string) => invoke('aiState', id),
+  markOpinion: (id: string, label: string | null) => invoke('markOpinion', id, label),
+  selfCheck: (run?: boolean) => invoke('selfCheck', run),
+  testAlert: () => invoke('testAlert'),
   liveCheck: () => invoke('liveCheck'),
   diagnostics: (save?: boolean) => invoke('diagnostics', save),
   exportData: () => invoke('exportData'),
@@ -94,7 +99,7 @@ const api = {
   installUpdate: () => invoke('installUpdate'),
   brand: () => invoke('brand'),
   openBrandFolder: () => invoke('openBrandFolder'),
-  on: (channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired', cb: (payload: unknown) => void) => {
+  on: (channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired' | 'noteReady', cb: (payload: unknown) => void) => {
     const fn = (_e: unknown, p: unknown) => cb(p)
     ipcRenderer.on(channel, fn)
     return () => ipcRenderer.removeListener(channel, fn)

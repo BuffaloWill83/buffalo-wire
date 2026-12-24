@@ -126,10 +126,13 @@ export function UpdatePanel({ s, setS, packaged }: { s: Settings; setS: (s: Sett
       <div className="panel-title"><Icon name="refresh" size={16} /> Updates</div>
       <p className="muted panel-intro">
         Leave this blank to get updates from the official Buffalo Wire releases on GitHub. You can also point it at another repository (<code>github:owner/repo</code>) or a web folder that holds <code>latest.yml</code> and the installer.
-        Buffalo Wire checks at startup and every 6 hours, downloads new versions in the background and installs them when you restart.
+        Buffalo Wire checks at startup and every 6 hours and downloads new versions in the background.
       </p>
       <Row label="Update address" hint={packaged ? undefined : 'Updates only work in the installed app.'}>
         <input className="wide-input" placeholder="Blank = official Buffalo Wire releases (github:BuffaloWill83/buffalo-wire-releases)" value={s.updateUrl} onChange={(e) => setS({ ...s, updateUrl: e.target.value.trim() })} />
+      </Row>
+      <Row label="Install updates by itself" hint="Once a new version is downloaded and the window has been closed for 10 minutes, it installs and comes back in the tray. Off means you choose Restart and update.">
+        <Switch checked={s.autoInstall} onChange={(v) => setS({ ...s, autoInstall: v })} />
       </Row>
       <Row label="Check now">
         <div className="row">

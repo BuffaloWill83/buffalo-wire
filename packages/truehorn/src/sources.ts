@@ -5,13 +5,15 @@
 import type { Source } from './types'
 
 /** Bump when DEFAULT_SOURCES gains entries so existing installs pick them up. */
-export const SOURCES_VERSION = 7
+export const SOURCES_VERSION = 8
 
 /**
  * Feed addresses that stopped working, fixed in place on existing installs. Applied only when the
  * user's address still equals the old one, so a feed they changed by hand is left alone.
  */
 export const SOURCE_FIXES: { id: string; from: string; to: string }[] = [
+  // WTHI moved to a new site platform.
+  { id: 'wthi', from: 'https://www.wthitv.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc', to: 'https://www.wthitv.com/arc/outboundfeeds/rss/?outputType=xml' },
   // AP and USA Today (MMA Junkie) now refuse feed readers (HTTP 401/402): read their headlines through Google News.
   { id: 'ap', from: 'https://apnews.com/index.rss', to: 'https://news.google.com/rss/search?q=when:2d+site:apnews.com&hl=en-US&gl=US&ceid=US:en' },
   { id: 'mmajunkie', from: 'https://mmajunkie.usatoday.com/feed', to: 'https://news.google.com/rss/search?q=when:2d+site:mmajunkie.usatoday.com&hl=en-US&gl=US&ceid=US:en' },
@@ -65,7 +67,7 @@ export const DEFAULT_SOURCES: Source[] = [
   // Terre Haute / Wabash Valley local news. Feed addresses follow each site's platform pattern but were not
   // checked against the live sites from the build machine; Sources > Health flags any that fail.
   { id: 'tribstar', name: 'Tribune-Star', feedUrl: 'https://www.tribstar.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc', owner: 'CNHI', category: 'Local' },
-  { id: 'wthi', name: 'WTHI News 10', feedUrl: 'https://www.wthitv.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc', owner: 'Allen Media', category: 'Local' },
+  { id: 'wthi', name: 'WTHI News 10', feedUrl: 'https://www.wthitv.com/arc/outboundfeeds/rss/?outputType=xml', owner: 'Gray Media', category: 'Local' },
   { id: 'mywabashvalley', name: 'MyWabashValley (WTWO/WAWV)', feedUrl: 'https://www.mywabashvalley.com/feed/', owner: 'Nexstar', category: 'Local' },
   { id: 'gnews-terre-haute', name: 'Terre Haute (Google News)', feedUrl: 'https://news.google.com/rss/search?q=%22Terre%20Haute%22&hl=en-US&gl=US&ceid=US:en', owner: 'Google News', category: 'Local', community: true },
   // Release feeds straight from the projects (GitHub)
@@ -75,13 +77,6 @@ export const DEFAULT_SOURCES: Source[] = [
   { id: 'gh-klipper', name: 'Klipper releases', feedUrl: 'https://github.com/Klipper3d/klipper/releases.atom', owner: 'Klipper', category: '3D Printing' },
   { id: 'gh-orcaslicer', name: 'OrcaSlicer releases', feedUrl: 'https://github.com/SoftFever/OrcaSlicer/releases.atom', owner: 'OrcaSlicer', category: '3D Printing' },
   { id: 'gh-ghidra', name: 'Ghidra releases', feedUrl: 'https://github.com/NationalSecurityAgency/ghidra/releases.atom', owner: 'Ghidra', category: 'Software Development' },
-  // Community (leads only; never counted as confirmation)
-  { id: 'r-localllama', name: 'r/LocalLLaMA', feedUrl: 'https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day', owner: 'Reddit', category: 'Artificial Intelligence', community: true },
-  { id: 'r-3dprinting', name: 'r/3Dprinting', feedUrl: 'https://www.reddit.com/r/3Dprinting/top/.rss?t=day', owner: 'Reddit', category: '3D Printing', community: true },
-  { id: 'r-raspberrypi', name: 'r/raspberry_pi', feedUrl: 'https://www.reddit.com/r/raspberry_pi/top/.rss?t=day', owner: 'Reddit', category: 'Electronics', community: true },
-  { id: 'r-gamedev', name: 'r/gamedev', feedUrl: 'https://www.reddit.com/r/gamedev/top/.rss?t=day', owner: 'Reddit', category: 'Game Development', community: true },
-  { id: 'r-reverse', name: 'r/ReverseEngineering', feedUrl: 'https://www.reddit.com/r/ReverseEngineering/top/.rss?t=week', owner: 'Reddit', category: 'Software Development', community: true },
-  { id: 'r-terrehaute', name: 'r/TerreHaute', feedUrl: 'https://www.reddit.com/r/TerreHaute/top/.rss?t=day', owner: 'Reddit', category: 'Local', community: true },
   // Primary / official sources
   { id: 'un', name: 'UN News', feedUrl: 'https://news.un.org/feed/subscribe/en/news/all/rss.xml', owner: 'United Nations', category: 'World', official: true },
   { id: 'who', name: 'World Health Organization', feedUrl: 'https://www.who.int/rss-feeds/news-english.xml', owner: 'WHO', category: 'Health', official: true },

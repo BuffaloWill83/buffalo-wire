@@ -2,6 +2,7 @@ import { RAIN_COLORS } from '../components/CodeRain'
 import { useEffect, useState } from 'react'
 import { bw, type AiStatus, type HomeSection, type Settings, type ThemeMode } from '../api'
 import { sectionOrder } from './Home'
+import { WallpaperPanel } from '../wallpapers/WallpaperPanel'
 import { PlacesPanel } from '../components/Places'
 import type { Go } from '../nav'
 import { Icon } from '../components/Icon'
@@ -87,6 +88,7 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       <header className="masthead">
         <h1 className="page-title">Settings</h1>
       </header>
+      <SectionMenu />
 
       <div className="panel">
         <div className="panel-title">Appearance</div>
@@ -150,6 +152,8 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         </Row>
       </div>
 
+      <WallpaperPanel s={s} setS={setS} />
+
       <PlacesPanel s={s} setS={setS} />
 
       <div className="panel">
@@ -190,14 +194,12 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       </div>
 
       <div className="panel">
-        <div className="panel-title">Personalize</div>
-        <Row label="Sources" hint="Feeds, owners, official, preferred and blocked sources."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'sources' })}>Manage sources</button></Row>
-        <Row label="Interests" hint="Topics to move up or down."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'interests' })}>Edit interests</button></Row>
+        <div className="panel-title">Topics and projects</div>
         <Row label="Categories" hint="Follow, hide, reorder, and make your own from keywords."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'categories' })}>Edit categories</button></Row>
         <Row label="Projects" hint="What Project Radar watches for."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'radar' })}>Edit projects</button></Row>
       </div>
 
-      <div className="panel">
+      <div className="panel" id="alerts-startup">
         <div className="panel-title"><Icon name="bell" size={16} /> Alerts and startup</div>
         <p className="muted panel-intro">Windows notifications. Each alert is shown once; nothing is shown for stories you have already seen.</p>
         {([
@@ -212,6 +214,7 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         ] as const).map(([k, label, hint]) => (
           <Row key={k} label={label} hint={hint}><Switch checked={s.notify[k]} onChange={(v) => setS({ ...s, notify: { ...s.notify, [k]: v } })} /></Row>
         ))}
+        <Row label="Something stopped working" hint="When a line on the Self-check page fails twice in a row."><Switch checked={s.notifyBroken} onChange={(v) => setS({ ...s, notifyBroken: v })} /></Row>
         <Row label="Morning briefing" hint="Leave empty to turn off.">
           <input type="time" value={s.briefings.morning} onChange={(e) => setS({ ...s, briefings: { ...s.briefings, morning: e.target.value } })} />
         </Row>
@@ -282,16 +285,15 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         <Row label="Reading history" hint="Used for Reading History only, never for ranking.">
           <button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'history' })}>View or clear</button>
         </Row>
-        <Row label="Profiles and sync" hint="Separate profiles for each person on this PC, and optional sync between your devices.">
-          <span className="tag">Planned</span>
-        </Row>
       </div>
 
-      <div className="panel">
+      <div className="panel" id="local-ai">
         <div className="panel-title"><Icon name="spark" size={16} /> Local AI <span className="tag">optional</span></div>
         <p className="muted panel-intro">
-          Everything works without this. If <a onClick={() => bw().openExternal('https://ollama.com/download')}>Ollama</a> is running on this PC, Buffalo
-          Wire can write short “why it matters” notes with a small local model. Nothing leaves your computer.
+          Everything works without this. If <a onClick={() => bw().openExternal('https://ollama.com/download')}>Ollama</a> is installed on this PC, Buffalo
+          Wire starts it for you. A small local model then writes short “why it matters” notes, checking each line against the article, and
+          helps spot opinion pieces the rules are unsure about. That second job waits while a game or other program needs the graphics
+          card. Nothing leaves your computer.
         </p>
         <div className={'ai-status' + (ai?.activeModel ? ' ok' : ai?.available ? ' warn' : '')}>
           <span className={'status-dot' + (ai?.activeModel ? '' : ai?.available ? ' busy' : ' off')} />
@@ -312,6 +314,9 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         )}
         <Row label="Use Ollama when available">
           <Switch checked={s.ai.enabled} onChange={(v) => setS({ ...s, ai: { ...s.ai, enabled: v } })} />
+        </Row>
+        <Row label="Analyze top stories ahead of time" hint="After a refresh, writes the analysis for your top 8 stories, only while no game or other program is using the graphics card. If qwen3:8b is installed, it then checks them for mixed-up names.">
+          <Switch checked={s.ai.ahead} onChange={(v) => setS({ ...s, ai: { ...s.ai, ahead: v } })} />
         </Row>
         <Row label="Models" hint="In order of preference. The first one installed is used.">
           <input className="wide-input" value={models} onChange={(e) => setModels(e.target.value)} />
@@ -344,4 +349,14 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       </div>
     </div>
   )
+}
+
+/** Jump list built from the panels on the page, so a new panel shows up here by itself. */
+function SectionMenu() {
+  const [items, setItems] = useState<{ el: Element; label: string }[]>([])
+  useEffect(() => {
+    const t = setTimeout(() => setItems([...document.querySelectorAll('.content-inner .panel > .panel-title')].map((el) => ({ el: el.parentElement!, label: [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim() })).filter((x) => x.label)), 50)
+    return () => clearTimeout(t)
+  }, [])
+  return <div className="chips settings-menu">{items.map((x) => <button key={x.label} className="chip" onClick={() => x.el.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{x.label}</button>)}</div>
 }

@@ -1,0 +1,52 @@
+import { fireworks } from './fireworks'
+import { hearth } from './hearth'
+import { lights } from './lights'
+import { neon } from './neon'
+import { rain } from './rain'
+import type { Control, Opts, SceneDef } from './types'
+import { village } from './village'
+
+const range = (key: string, label: string, def: number): Control => ({ key, label, kind: 'range', def })
+
+export const SCENES: SceneDef[] = [
+  {
+    id: 'rain', name: 'Rain on Glass', group: 'everyday', scale: 0.85, create: rain,
+    controls: [
+      { key: 'picture', label: 'Behind the glass', kind: 'choice', def: 'street', choices: [['street', 'City street'], ['woods', 'Cabin in the woods'], ['own', 'My own picture']] },
+      range('amount', 'Amount of rain', 60), range('speed', 'Speed', 40), range('size', 'Drop size', 40), range('bend', 'How much drops bend the view', 50),
+      range('blur', 'Background blur', 45), range('zoom', 'Zoom', 25), range('parallax', 'Follow the mouse', 25),
+      { key: 'panning', label: 'Drift slowly from side to side', kind: 'switch', def: false },
+      { key: 'lightning', label: 'Lightning', kind: 'switch', def: false, hint: 'Flashes the screen every so often.' }
+    ]
+  },
+  {
+    id: 'neon', name: 'Neon City', group: 'everyday', scale: 0, pixelated: true, create: neon,
+    controls: [range('rain', 'Rain', 60), range('glow', 'Neon glow', 55), range('traffic', 'Traffic', 70), range('speed', 'Speed', 45)]
+  },
+  {
+    id: 'lights', name: 'Christmas Lights', group: 'holiday', scale: 0.85, create: lights,
+    controls: [
+      { key: 'pattern', label: 'Pattern', kind: 'choice', def: 'twinkle', choices: [['twinkle', 'Twinkle'], ['waves', 'Waves'], ['chase', 'Chase'], ['breathe', 'Breathe'], ['steady', 'Always on']] },
+      range('strings', 'Strings of lights', 100), range('glow', 'Glow', 60), range('speed', 'Speed', 35), range('snow', 'Snow', 30)
+    ]
+  },
+  {
+    id: 'village', name: 'Snowy Village', group: 'holiday', scale: 0.85, create: village,
+    controls: [range('snow', 'Snowfall', 55), range('wind', 'Wind', 45), range('aurora', 'Northern lights', 65)]
+  },
+  {
+    id: 'hearth', name: 'Fireplace', group: 'holiday', scale: 0.85, create: hearth,
+    controls: [range('flames', 'Height of the flames', 60), range('light', 'Firelight in the room', 60), range('embers', 'Embers', 40), range('speed', 'Speed', 45)]
+  },
+  {
+    id: 'fireworks', name: 'Firework Night', group: 'holiday', scale: 0.85, create: fireworks,
+    controls: [range('often', 'How often', 60), range('size', 'Size', 55), range('trails', 'Trails', 60), range('speed', 'Speed', 50)]
+  }
+]
+
+export const sceneById = (id: string): SceneDef | undefined => SCENES.find((s) => s.id === id)
+
+/** Saved choices over each control's default. Brightness exists for every scene. */
+export function withDefaults(def: SceneDef, saved: Opts | undefined): Opts {
+  return { brightness: 70, ...Object.fromEntries(def.controls.map((c) => [c.key, c.def])), ...saved }
+}

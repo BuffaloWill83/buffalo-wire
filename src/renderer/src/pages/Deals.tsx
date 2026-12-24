@@ -68,7 +68,7 @@ export function Deals() {
 
       <div className="deal-add">
         <Icon name="link" size={16} />
-        <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Paste a product link to start watching it (Best Buy, Walmart, Target, Newegg, Home Depot…)" />
+        <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Paste a product link to start watching it (Amazon, Walmart and most smaller stores; some, like Best Buy, need the price typed in)" />
         <button className="btn btn-accent" disabled={busy || !url.trim()} onClick={add}><Icon name="plus" size={14} /> Watch</button>
       </div>
       {err && <p className="deal-err"><Icon name="alert" size={14} /> {err}</p>}
@@ -189,19 +189,22 @@ function DealCard({ v, run, picked, onPick, onCompareGroup, groupSize, ai }: { v
 }
 
 function StoreRow({ l, best, itemId, run, demo }: { l: DealLinkView; best: boolean; itemId: string; run: (fn: () => Promise<unknown>) => Promise<void>; demo: boolean }) {
-  const [typing, setTyping] = useState(false)
+  // A store that refuses price checks opens straight on the box to type its price.
+  const stuck = !!l.link.lastError
+  const [typing, setTyping] = useState(stuck)
   const [p, setP] = useState('')
+  useEffect(() => setTyping(stuck), [stuck])
   return (
     <div className={'deal-store' + (best ? ' best' : '')}>
       <span className="deal-store-name">{best && <span className="tag">best</span>} {l.link.store}</span>
       <span className="deal-store-price">{money(l.current)}</span>
       <span className="deal-store-was">{l.listPrice != null && l.current != null && l.listPrice > l.current ? <s>{money(l.listPrice)}</s> : ''}</span>
       <span><VerdictPill kind={l.verdict.kind} /></span>
-      <span className="meta-text deal-store-note">{l.link.lastError ? <span className="deal-err-inline" title={l.link.lastError}>Couldn't read the price</span> : l.link.lastRead ? `checked ${ago(l.link.lastRead)}` : ''}</span>
+      <span className="meta-text deal-store-note">{l.link.lastError ? <span className="deal-err-inline">{l.link.lastError}</span> : l.link.lastRead ? `${l.link.blocked ? 'typed in by you' : 'checked'} ${ago(l.link.lastRead)}` : ''}</span>
       <span className="deal-store-btns">
         {typing ? (
           <>
-            <input className="deal-type" autoFocus value={p} onChange={(e) => setP(e.target.value)} placeholder="price" inputMode="decimal" />
+            <input className="deal-type" autoFocus={!stuck} value={p} onChange={(e) => setP(e.target.value)} placeholder="price" inputMode="decimal" />
             <button className="btn btn-sm" onClick={() => run(async () => { await bw().addManualPrice(itemId, l.link.id, Number(p), null); setTyping(false); setP('') })}>Save</button>
           </>
         ) : (

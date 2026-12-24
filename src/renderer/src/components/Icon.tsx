@@ -1,5 +1,8 @@
 // Consistent stroke icon set (20px grid, 1.6 stroke). No icon font needed.
 const PATHS: Record<string, string> = {
+  ask: 'M3.5 4h13v9.5H9l-3.5 3v-3h-2zM7 7.2h6M7 10h4',
+  more: 'M7 9v7.5H4V9zM7 9l3-6c1.4 0 2 .9 2 2v2.5h4l-1 9H7',
+  less: 'M7 11V3.5H4V11zM7 11l3 6c1.4 0 2-.9 2-2v-2.5h4l-1-9H7',
   home: 'M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5z',
   briefing: 'M5 3h10v14H5zM8 7h4M8 10h4M8 13h2',
   breaking: 'M11 2.5 4.5 11H10l-1 6.5L15.5 9H10z',
@@ -58,6 +61,7 @@ const PATHS: Record<string, string> = {
   printer: 'M4 3.5h12v3H4zM6 6.5v4l2.5 2h3L14 10.5v-4M10 12.5v2M5 17h10',
   download: 'M10 3v10M6 9l4 4 4-4M4 16.5h12',
   star: 'M10 3l2.1 4.4 4.8.6-3.5 3.3.9 4.7L10 13.8 5.7 16l.9-4.7L3.1 8l4.8-.6z',
+  image: 'M3 4.5h14v11H3zM3 13l4-4 3.5 3.5L13 10l4 4M13.2 7.6h.01',
   block: 'M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM4.7 4.7l10.6 10.6',
   offline: 'M2.5 7.5a11 11 0 0 1 15 0M5 10.5a7 7 0 0 1 10 0M7.5 13.3a3.2 3.2 0 0 1 5 0M10 16.2v.1M3 3l14 14',
   calendar: 'M3.5 5h13v11.5h-13zM3.5 8.5h13M7 3v3.5M13 3v3.5',

@@ -6,8 +6,9 @@ import { Db } from './db'
 import { Service, type AppAlert } from './service'
 import { DEMO_ITEMS, withDemoPhotos } from './demo'
 import { applyPendingRestore, backupFolder, backupNow, listBackups, maybeBackup, stageRestore } from './backup'
-import { setupLocalAi } from './aiSetup'
+import { ensureOllama, gpuHasRoom, gpuIsFree, setupLocalAi, stopOllama } from './aiSetup'
 import { checkForUpdates, installUpdate, type UpdateState } from './updater'
+import { markSeen } from './selfCheck'
 import { brandAssets, registerBrandScheme, serveBrand } from './brand'
 
 let win: BrowserWindow | null = null
@@ -17,7 +18,9 @@ let timer: NodeJS.Timeout | null = null
 let ticker: NodeJS.Timeout | null = null
 let tray: Tray | null = null
 let quitting = false
-const startHidden = process.argv.includes('--hidden')
+/** Set before an update installs itself, so the new version comes back to the tray instead of popping up. */
+const HIDE_ONCE = 'hideOnce'
+let startHidden = process.argv.includes('--hidden')
 
 registerBrandScheme()
 
@@ -90,11 +93,27 @@ function quietNow(now = new Date()): boolean {
 let toldVersion: string | null = null
 function reportUpdate(u: UpdateState): void {
   send('update', u)
+  if (u.state === 'ready') updateReady = true
+  if (u.state === 'none' || u.state === 'ready' || u.state === 'error') markSeen(service.db, 'update', u.message, u.state !== 'error')
+  if (u.state === 'ready' && service.db.getSettings().autoInstall && !win?.isVisible()) return // installs itself shortly
   if (u.state !== 'ready' || !u.version || u.version === toldVersion || !Notification.isSupported() || quietNow()) return
   toldVersion = u.version
   const n = new Notification({ title: 'Buffalo Wire update ready', body: `Version ${u.version} is downloaded. Restart Buffalo Wire to install it.`, icon: existsSync(ICON) ? ICON : undefined })
   n.on('click', () => showWindow({ page: 'settings' }))
   n.show()
+}
+
+/** An update is downloaded and waiting. */
+let updateReady = false
+let lastUsed = Date.now()
+/** Install a waiting update once the window has been out of sight for a while. The app comes back in the tray. */
+function installWhenIdle(): void {
+  if (win?.isVisible()) lastUsed = Date.now()
+  if (!updateReady || !service.db.getSettings().autoInstall || Date.now() - lastUsed < 10 * 60_000 || service.isRefreshing) return
+  updateReady = false
+  service.db.setMeta(HIDE_ONCE, String(Date.now()))
+  quitting = true
+  installUpdate(true)
 }
 
 function notify(alerts: AppAlert[]): void {
@@ -104,6 +123,9 @@ function notify(alerts: AppAlert[]): void {
   for (const a of shown) {
     const n = new Notification({ title: a.title, body: a.body, icon: existsSync(ICON) ? ICON : undefined, silent: a.kind === 'radar' })
     n.on('click', () => showWindow(a.route))
+    // Windows says when it has really put the notification up.
+    n.on('show', () => markSeen(service.db, 'alert', `Showed "${a.title}"`))
+    n.on('failed', (_e, error) => markSeen(service.db, 'alert', `Windows refused a notification: ${error}`, false))
     n.show()
   }
   if (alerts.length > shown.length) {
@@ -161,6 +183,9 @@ function startTicker(): void {
     if (n % 30 === 0) notify(await service.checkDeals().catch(() => []))
     notify(await service.scoreAlerts().catch(() => []))
     if (n % 360 === 0) checkForUpdates(s.updateUrl, reportUpdate)
+    // Every 6 hours, and again 10 minutes later so one failed request doesn't raise an alarm.
+    if ((n % 360 === 20 || n % 360 === 30) && !quietNow()) notify(await service.watchSelf().catch(() => []))
+    installWhenIdle()
     if (n % 15 === 0 && s.weather.enabled) {
       const w = await service.weather(true).catch(() => null)
       send('weather', w)
@@ -281,6 +306,7 @@ let awayFrom: number | null = null
 let visitFrom = Date.now() - 12 * 3600_000
 
 app.on('before-quit', () => (quitting = true))
+app.on('will-quit', () => stopOllama())
 
 function handle<T extends unknown[], R>(channel: string, fn: (...args: T) => R | Promise<R>): void {
   ipcMain.handle(channel, (_e, ...args) => fn(...(args as T)))
@@ -317,9 +343,11 @@ function startApp(): void {
   const dbFile = join(userData, 'buffalo-wire.db')
   const restored = applyPendingRestore(dbFile, userData)
   const db = new Db(dbFile)
-  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined)
+  service = new Service(db, send, process.env.BW_DEMO ? withDemoPhotos(DEMO_ITEMS, join(app.getAppPath(), 'resources/demo-photos')) : undefined, process.env.BW_DEMO ? undefined : ensureOllama, gpuHasRoom, (url, quick) => gpuIsFree(url, { quick }))
   if (process.env.BW_DEMO && !db.getSettings().setupDone) db.saveSettings({ ...db.getSettings(), setupDone: !process.env.BW_WELCOME })
   serveBrand()
+  if (Date.now() - Number(db.getMeta(HIDE_ONCE) ?? 0) < 10 * 60_000) startHidden = true
+  db.setMeta(HIDE_ONCE, '0')
   {
     const last = Number(db.getMeta('lastSeen') ?? 0)
     if (last) visitFrom = Math.max(last, Date.now() - 24 * 3600_000)
@@ -399,6 +427,11 @@ function startApp(): void {
   handle('cleanUp', () => service.cleanUp())
   handle('feedRepairs', () => service.feedRepairs())
   handle('repairFeeds', () => service.repairFeeds())
+  handle('ask', (q: string, force?: boolean) => service.ask(String(q), !!force))
+  handle('aiState', (id: string) => service.aiState(String(id)))
+  handle('markOpinion', (id: string, label: 'news' | 'opinion' | null) => service.markOpinion(String(id), label))
+  handle('selfCheck', (run?: boolean) => (run ? service.selfCheck(true) : service.lastSelfCheck()))
+  handle('testAlert', () => notify([{ key: 'test', kind: 'check', title: 'Buffalo Wire test alert', body: 'Alerts can reach you on this PC.', route: { page: 'check' } }]))
   handle('liveCheck', () => service.liveCheck())
   handle('diagnostics', async (save?: boolean) => {
     let errorLog = ''

@@ -5,9 +5,11 @@ import { Icon } from './components/Icon'
 import { BrandMark, Splash } from './components/BrandMark'
 import { WeatherPill } from './components/Weather'
 import { CodeRain, useCodeRainActive } from './components/CodeRain'
+import { WallpaperLayer } from './wallpapers/WallpaperLayer'
 import { Welcome } from './pages/Welcome'
 import { IntelPanel } from './components/IntelPanel'
-import { MAIN_NAV, MORE_NAV, type Route } from './nav'
+import { isQuestion, keyOf, NAV, routeOf, type Route } from './nav'
+import { Ask } from './pages/Ask'
 import { Home } from './pages/Home'
 import { Weather } from './pages/Weather'
 import { StoryView } from './pages/StoryView'
@@ -22,7 +24,7 @@ import { Breaking } from './pages/Breaking'
 import { LiveMonitor } from './pages/LiveMonitor'
 import { Categories } from './pages/Categories'
 import { SavedPage } from './pages/Saved'
-import { Truehorn } from './pages/Truehorn'
+import { SelfCheckPage } from './pages/SelfCheck'
 import { RumorWatch } from './pages/RumorWatch'
 import { Opportunities } from './pages/Opportunities'
 import { Center } from './pages/Center'
@@ -90,7 +92,6 @@ export function App() {
   const [q, setQ] = useState('')
   const [weather, setWeather] = useState<WeatherData | null>(null)
   const [splash, setSplash] = useState(true)
-  const [moreOpen, setMoreOpen] = useState(localStorage.getItem('bw.more') === 'open')
   const [followNew, setFollowNew] = useState(0)
   const rainOn = useCodeRainActive()
   const [revealing, setRevealing] = useState(false)
@@ -251,7 +252,7 @@ export function App() {
 
   const breaking = home?.breaking ?? []
   const alerts = home?.radar.length ?? 0
-  const showPanel = panelOpen && !route.storyId && ['home', 'briefing', 'discover', 'breaking', 'live'].includes(route.page)
+  const showPanel = panelOpen && !route.storyId && ['home', 'briefing'].includes(route.page)
 
   const page = (() => {
     if (route.storyId) return <StoryView id={route.storyId} go={go} onBack={() => setRoute({ ...route, storyId: null })} />
@@ -265,10 +266,11 @@ export function App() {
       case 'categories': return <Categories go={go} category={route.category} version={version} />
       case 'saved': return <SavedPage kind="saved" go={go} />
       case 'history': return <SavedPage kind="history" go={go} />
-      case 'truehorn': return <Truehorn ai={ai} lastRefresh={lastRefresh} go={go} />
+      case 'check': return <SelfCheckPage go={go} />
       case 'settings': return <SettingsPage go={go} onAi={setAi} section={route.query} />
       case 'weather': return <Weather initial={weather} />
       case 'deals': return <Deals />
+      case 'ask': return <Ask go={go} initial={route.query ?? ''} />
       case 'search': return <Search go={go} initial={route.query ?? ''} />
       case 'sources': return <Sources />
       case 'interests': return <Interests />
@@ -282,17 +284,21 @@ export function App() {
     }
   })()
 
-  const navButton = ([key, label, icon]: (typeof MAIN_NAV)[number], inMore = false) => {
-    const center = key.startsWith('center:') ? (key.slice(7) as Route['center']) : undefined
-    const p = center ? 'center' : (key as Route['page'])
-    const active = !route.storyId && route.page === p && (!center || route.center === center)
+  const here = keyOf(route)
+  const group = NAV.find((g) => g.pages.some(([k]) => k === here))
+  const counts: Partial<Record<string, { n: number; live?: boolean }>> = {
+    breaking: { n: breaking.length, live: true },
+    following: { n: followNew },
+    radar: { n: alerts }
+  }
+  const count = (c?: { n: number; live?: boolean }) => (c?.n ? <span className={'nav-count' + (c.live ? ' live' : '')}>{c.n}</span> : null)
+  const navButton = (g: (typeof NAV)[number]) => {
+    const badges = g.pages.map(([k]) => counts[k]).filter((c) => c?.n)
     return (
-      <button key={key} className={'nav' + (center && inMore ? ' nav-sub' : '') + (inMore ? ' in-more' : '') + (active ? ' active' : '')} onClick={() => go({ page: p, center })} title={collapsed ? label : undefined} data-nav={key}>
-        <Icon name={icon} />
-        <span className="nav-label">{label}</span>
-        {p === 'breaking' && breaking.length > 0 && <span className="nav-count live">{breaking.length}</span>}
-        {p === 'radar' && alerts > 0 && <span className="nav-count">{alerts}</span>}
-        {p === 'following' && followNew > 0 && <span className="nav-count">{followNew}</span>}
+      <button key={g.label} className={'nav' + (!route.storyId && g === group ? ' active' : '')} onClick={() => go(routeOf(g.pages[0][0]))} title={collapsed ? g.label : undefined} data-nav={g.pages[0][0]}>
+        <Icon name={g.icon} />
+        <span className="nav-label">{g.label}</span>
+        {count(badges.length ? { n: badges.reduce((n, c) => n + c!.n, 0), live: badges.some((c) => c!.live) } : undefined)}
       </button>
     )
   }
@@ -311,6 +317,7 @@ export function App() {
     {overlay}
     <CommandBar open={cmdOpen} onClose={() => setCmdOpen(false)} go={go} refresh={refresh} toggleSidebar={toggleSidebar} />
     <div className={'shell' + (rainOn ? ' rain-on' : '') + (collapsed ? ' collapsed' : '') + (splash && !revealing ? ' behind-splash' : revealing && splash ? ' revealing' : '')}>
+      <WallpaperLayer reading={!!route.storyId} />
       {rainOn && <div className={'rain-full' + (route.storyId ? ' rain-reading' : '')}><CodeRain /></div>}
       <header className="topbar">
         <div className="topbar-brand">
@@ -320,9 +327,9 @@ export function App() {
             <span className="wm-by">Buffalo Studios</span>
           </div>
         </div>
-        <form className="omnisearch" onSubmit={(e) => (e.preventDefault(), q.trim() && go({ page: 'search', query: q }))}>
+        <form className="omnisearch" onSubmit={(e) => (e.preventDefault(), q.trim() && go({ page: isQuestion(q) ? 'ask' : 'search', query: q.trim() }))}>
           <Icon name="search" size={16} />
-          <input placeholder="Search stories, people, places, projects…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder="Search, or ask a question about the news…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button type="button" className="kbd-btn" title="Command bar: pages, teams, stories and actions" onClick={() => setCmdOpen(true)}><kbd>Ctrl K</kbd></button>
         </form>
         <div className="topbar-actions">
@@ -332,18 +339,11 @@ export function App() {
               <i /> {breaking.length} breaking
             </button>
           )}
-          <button className="icon-btn" title={`${alerts} Project Radar match${alerts === 1 ? '' : 'es'}`} onClick={() => go({ page: 'radar' })}>
-            <Icon name="bell" />
-            {alerts > 0 && <span className="dot-count">{alerts > 9 ? '9+' : alerts}</span>}
-          </button>
-          <div className="th-status" title={ai?.activeModel ? `Local AI: ${ai.activeModel}` : 'Local AI not connected (optional)'} onClick={() => go({ page: 'truehorn' })}>
+          <div className="th-status" title={ai?.activeModel ? `Local AI: ${ai.activeModel}` : 'Local AI not connected (optional)'} onClick={() => go({ page: 'check' })}>
             <span className={'status-dot' + (error ? ' bad' : progress ? ' busy' : '')} />
             <span className="th-label">Truehorn</span>
             <span className="meta-text">{progress ? phaseText : error ?? `updated ${ago(lastRefresh)}`}</span>
           </div>
-          <button className="profile" title="Profile and settings" onClick={() => go({ page: 'settings' })}>
-            <Icon name="user" size={16} />
-          </button>
         </div>
         {progress && <div className="topbar-progress" style={{ width: `${pct}%` }} />}
       </header>
@@ -351,13 +351,7 @@ export function App() {
       <div className="body">
         <aside className="sidebar">
           <nav>
-            {MAIN_NAV.map((n) => navButton(n))}
-            <button className={'nav nav-more' + (moreOpen ? ' open' : '')} onClick={() => (setMoreOpen(!moreOpen), localStorage.setItem('bw.more', moreOpen ? 'closed' : 'open'))} title={collapsed ? 'More' : undefined}>
-              <Icon name={moreOpen ? 'up' : 'down'} />
-              <span className="nav-label">More</span>
-            </button>
-            {moreOpen && <div className="nav-more-list">{MORE_NAV.map((n) => navButton(n, true))}</div>}
-            {navButton(['settings', 'Settings', 'settings'])}
+            {NAV.map(navButton)}
           </nav>
           <div className="sidebar-foot">
             <button className="btn btn-accent btn-block" disabled={!!progress} onClick={refresh} title="Refresh now">
@@ -380,15 +374,22 @@ export function App() {
             <div className="update-banner"><Icon name="download" size={15} /> {update.message} <button className="btn btn-accent btn-sm" onClick={() => bw().installUpdate()}>Restart and update</button></div>
           )}
           <div className="content-inner" key={(route.storyId ?? '') + route.page + (route.center ?? '') + (route.category ?? '') + (route.query ?? '')}>
+            {!route.storyId && group && group.pages.length > 1 && (
+              <div className="subnav" role="tablist" aria-label={group.label}>
+                {group.pages.map(([k, label]) => (
+                  <button key={k} role="tab" aria-selected={k === here} data-nav={k} className={k === here ? 'on' : ''} onClick={() => go(routeOf(k))}>{label}{count(counts[k])}</button>
+                ))}
+              </div>
+            )}
             <ErrorBoundary onHome={() => go({ page: 'home' })}>{page}</ErrorBoundary>
           </div>
         </main>
 
-        {!route.storyId && ['home', 'briefing', 'discover', 'breaking', 'live'].includes(route.page) && (
+        {!route.storyId && ['home', 'briefing'].includes(route.page) && (
           showPanel ? (
-            <IntelPanel data={home} go={go} onClose={togglePanel} ai={ai} weather={weather} closing={panelClosing} />
+            <IntelPanel data={home} go={go} onClose={togglePanel} weather={weather} closing={panelClosing} />
           ) : (
-            <button className="panel-reopen" onClick={togglePanel} title="Show intelligence panel">
+            <button className="panel-reopen" onClick={togglePanel} title="Show weather, live updates and Project Radar">
               <Icon name="panel" size={16} />
             </button>
           )

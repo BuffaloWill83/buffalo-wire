@@ -17,13 +17,13 @@ function mixWhite(hex: string, t: number): string {
   return `rgb(${c.join(',')})`
 }
 
-/** Live check for the Code Rain palette, so the effect appears and disappears with the theme. */
+/** Live check for the Code Rain palette, so the effect appears and disappears with the theme. An animated wallpaper replaces it. */
 export function useCodeRainActive(): boolean {
-  const read = () => document.documentElement.dataset.palette === 'coderain'
+  const read = () => document.documentElement.dataset.palette === 'coderain' && document.documentElement.dataset.wall !== 'on'
   const [on, setOn] = useState(read)
   useEffect(() => {
     const mo = new MutationObserver(() => setOn(read()))
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette', 'data-wall'] })
     return () => mo.disconnect()
   }, [])
   return on

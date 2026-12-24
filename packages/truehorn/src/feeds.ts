@@ -79,8 +79,14 @@ export async function parseFeed(xml: string, source: Source): Promise<FeedItem[]
 }
 
 export async function fetchFeed(source: Source): Promise<FeedItem[]> {
-  if (/(^|\.)reddit\.com$/i.test(hostOf(source.feedUrl))) return parseFeed(await fetchReddit(source.feedUrl), source)
-  return parseFeed(await fetchText(source.feedUrl), source)
+  if (/(^|\.)reddit\.com$/i.test(hostOf(source.feedUrl))) throw new Error(REDDIT_CLOSED)
+  const xml = await fetchText(source.feedUrl).catch(async (e: Error) => {
+    // A dropped connection (not a refusal from the site) usually works a moment later.
+    if (/^HTTP \d/.test(e.message)) throw e
+    await new Promise((r) => setTimeout(r, 1500))
+    return fetchText(source.feedUrl)
+  })
+  return parseFeed(xml, source)
 }
 
 const hostOf = (u: string) => {
@@ -91,41 +97,8 @@ const hostOf = (u: string) => {
   }
 }
 
-// Reddit rate-limits hard (HTTP 429) when several feeds are asked for at once or the client looks
-// like a browser. Its API rules ask for a descriptive User-Agent, so Reddit feeds are fetched one at a
-// time, a few seconds apart, and after a 429 Reddit is left alone until its Retry-After (or 30 min).
-export const REDDIT_UA = 'windows:buffalo-wire:0.8 (personal RSS reader)'
-let redditQueue: Promise<unknown> = Promise.resolve()
-let redditPausedUntil = 0
-const REDDIT_GAP_MS = 3000
-
-export function fetchReddit(url: string, fetchFn: typeof fetch = fetch, gapMs = REDDIT_GAP_MS): Promise<string> {
-  const job = redditQueue.then(async () => {
-    if (Date.now() < redditPausedUntil) throw new Error(`Reddit asked Buffalo Wire to slow down; trying again after ${new Date(redditPausedUntil).toLocaleTimeString()}`)
-    try {
-      let res = await fetchFn(url, { headers: { 'User-Agent': REDDIT_UA, Accept: 'application/atom+xml,application/rss+xml,application/xml;q=0.9,*/*;q=0.5' }, redirect: 'follow', signal: AbortSignal.timeout(20000) })
-      // www.reddit.com sometimes refuses scripts that old.reddit.com still serves.
-      if ((res.status === 403 || res.status === 404) && /\/\/www\.reddit\.com\//.test(url)) {
-        res = await fetchFn(url.replace('//www.reddit.com/', '//old.reddit.com/'), { headers: { 'User-Agent': REDDIT_UA }, redirect: 'follow', signal: AbortSignal.timeout(20000) })
-      }
-      if (res.status === 429) {
-        const wait = Number(res.headers.get('retry-after'))
-        redditPausedUntil = Date.now() + (Number.isFinite(wait) && wait > 0 ? Math.min(wait, 6 * 3600) * 1000 : 30 * 60_000)
-      }
-      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`)
-      return await res.text()
-    } finally {
-      await new Promise((r) => setTimeout(r, gapMs))
-    }
-  })
-  redditQueue = job.catch(() => undefined)
-  return job
-}
-
-/** For tests. */
-export function resetRedditPause(): void {
-  redditPausedUntil = 0
-}
+/** Reddit ended public RSS feeds in 2026; every subreddit feed now answers 404. */
+export const REDDIT_CLOSED = 'Reddit shut off its public feeds in 2026, so Buffalo Wire can no longer read subreddits.'
 
 function absolutize(u: string | undefined, base: string): string | undefined {
   if (!u) return undefined
@@ -152,7 +125,7 @@ export interface ResolvedFeed {
 export async function resolveFeedInput(input: string, getText: (url: string) => Promise<string> = (u) => fetchText(u, 15000)): Promise<ResolvedFeed> {
   const raw = input.trim()
   const sub = raw.match(/^(?:https?:\/\/(?:www\.|old\.)?reddit\.com)?\/?r\/([A-Za-z0-9_]+)/i)
-  if (sub) return { feedUrl: `https://www.reddit.com/r/${sub[1]}/top/.rss?t=day`, name: `r/${sub[1]}`, owner: 'Reddit', community: true }
+  if (sub) throw new Error(REDDIT_CLOSED)
   const gh = raw.match(/^(?:https?:\/\/)?github\.com\/([\w.-]+)\/([\w.-]+)/i)
   if (gh) {
     const repo = gh[2].replace(/\.git$/, '')

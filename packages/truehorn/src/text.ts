@@ -72,7 +72,7 @@ export function contentTokens(text: string): string[] {
 }
 
 const ABBREV = new Set(
-  'mr mrs ms dr prof sr jr st gen col lt sgt capt gov sen rep rev inc ltd corp co jan feb mar apr jun jul aug sep sept oct nov dec no vs etc u.s u.k e.g i.e a.m p.m'.split(' ')
+  'mr mrs ms dr prof sr jr st gen col lt sgt capt gov govs sen sens rep reps rev inc ltd corp co jan feb mar apr jun jul aug sep sept oct nov dec no vs etc u.s u.k e.g i.e a.m p.m'.split(' ')
 )
 
 /** Split text into sentences, respecting common abbreviations, initials and decimals. */
@@ -125,4 +125,30 @@ export function canonicalUrl(url: string): string {
   } catch {
     return url
   }
+}
+
+/** Lines that are about the page, not the story: read times, syndication credits, photo captions, embedded posts, author bios. */
+const PAGE_LINES =
+  /^\W*\d+\s*min(ute)?s?\s+read\W*$|\b(first appeared on|appeared first on|originally (appeared|published) (on|in|by))\b|^\W*(read more|related|watch|listen|see also|more from|check out|explore all|sign up|subscribe)\b.{0,160}$|\b[A-Z][a-z]{2}, [A-Z][a-z]+ \d{1,2}, \d{4} at \d{1,2}:\d\d|\|\s*(Photo|Source|Credit):|\b(?:Imagn Images|IMAGN IMAGES)\b|\b(Getty Images|AP Photo|via Getty|Photo by|Photo credit|Image credit)\b|;\s*[A-Z][\w. ]+,\s*[A-Z][\w. ]+,\s*USA;|\(@\w+\)\s+[A-Z][a-z]+ \d{1,2}, \d{4}|\b(?:is|(?:currently )?works as) an? (?:[\w-]+ ){0,4}(writer|reporter|editor|correspondent|contributor|columnist)\b.{0,30}\b(at|for|with|covering|based)\b/
+
+/** Drop page furniture and a repeated headline so summaries and facts come from the reporting itself. */
+export function cleanBody(text: string, title = ''): string {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const t = norm(title)
+  const out: string[] = []
+  for (const line of text.split('\n')) {
+    let l = line.trim().replace(/^NEW\s?You can now listen to Fox News articles!\s*/i, '')
+    // All-caps lines are links to other stories ("CLICK HERE FOR MORE COVERAGE").
+    if (l.split(/\s+/).length >= 5 && l === l.toUpperCase() && /[A-Z]{3}/.test(l)) continue
+    if (title && l.length > title.length && l.startsWith(title)) l = l.slice(title.length).replace(/^[\s:.\-–—|]+/, '')
+    if (!l || (t && norm(l) === t)) continue
+    if (!PAGE_LINES.test(l)) {
+      out.push(l)
+      continue
+    }
+    // Feeds often put a whole article on one line; only the offending sentences go.
+    const kept = splitSentences(l).filter((s) => !PAGE_LINES.test(s))
+    if (kept.length) out.push(kept.join(' '))
+  }
+  return out.join('\n')
 }

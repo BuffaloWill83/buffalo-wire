@@ -16,11 +16,11 @@ export interface WweEvent {
   tv: string[]
 }
 
-const DATE_RE = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})$/i
+const DATE_RE = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?$/i
 const TIME_RE = /^\d{1,2}:\d{2}\s*[AP]\.?M\.?(\s+[A-Z]{2,4})?$/i
 const CITY_RE = /^[A-Z][\p{L} .'-]+,\s*[A-Z]{2,4}$/u
 const VENUE_RE = /\b(Arena|Center|Centre|Garden|Stadium|Field|Hall|Coliseum|Colosseum|Dome|Pavilion|Theat(er|re)|Auditorium|Amphitheat(er|re)|Forum|Fieldhouse|Palace|Park|Club|Casino|Ballroom|Expo|Events?\s+Center|Gardens|Bowl|Mall)\b/i
-const SKIP_RE = /^(tickets?|buy tickets?|more info|details|learn more|watch|sold out|on sale.*|presale.*|vip.*|\|)$/i
+const SKIP_RE = /^(event details|tickets?|buy tickets?|more info|details|learn more|watch|sold out|on sale.*|presale.*|vip.*|\|)$/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 const decode = (s: string) =>
@@ -54,8 +54,44 @@ function dayOf(date: string, now: number): number {
   return t
 }
 
+const WEEKDAY_RE = /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?$/i
+
+/** The visible words of a piece of the page, with "Saturday" + "Dec 26" joined and "| Arena" unprefixed. */
+function words(html: string): string[] {
+  const out: string[] = []
+  for (const t of html.split(/<[^>]+>/).map((x) => decode(x).replace(/^\|\s*/, ''))) {
+    if (!t || SKIP_RE.test(t)) continue
+    if (out.length && WEEKDAY_RE.test(out[out.length - 1]) && !WEEKDAY_RE.test(t)) out[out.length - 1] = `${out[out.length - 1].replace(',', '')} ${t}`
+    else out.push(t)
+  }
+  return out
+}
+
+/** The "All Upcoming Events" table: one row per event. */
+function parseRows(html: string, now: number): WweEvent[] {
+  const out: WweEvent[] = []
+  for (const [row] of html.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)) {
+    const slug = /href="(?:https?:\/\/(?:www\.)?wwe\.com)?\/event\/([a-z0-9-]+)/i.exec(row)?.[1]
+    if (!slug || !/<time\b/i.test(row)) continue
+    const all = words(row)
+    const find = (re: RegExp) => all.find((t) => re.test(t)) ?? null
+    const long = find(DATE_RE)
+    const m = long && DATE_RE.exec(long)
+    if (!m) continue
+    const date = `${m[1]} ${m[2]} ${m[3]}`
+    const at = all.findIndex((t) => TIME_RE.test(t))
+    // Outside North America the row says "Brussels, Belgium", right before the time.
+    const city = find(CITY_RE) ?? (all[at - 1]?.includes(',') && !DATE_RE.test(all[at - 1]) ? all[at - 1].replace(/,$/, '') : null)
+    const named = [...row.matchAll(/<a\b[^>]*href="[^"]*\/event\/[^"]*"[^>]*>([\s\S]*?)<\/a>/gi)].flatMap((a) => words(a[1]))[0]
+    const name = named ?? titleFromSlug(slug)
+    out.push({ id: slug, url: `https://www.wwe.com/event/${slug}`, name, date, time: find(TIME_RE), city, venue: at < 0 ? null : all[at + 1] ?? null, day: dayOf(date, now), tv: wweTv(name + ' ' + slug) })
+  }
+  return out
+}
+
 export function parseWweEvents(html: string, now = Date.now()): WweEvent[] {
   const byId = new Map<string, WweEvent>()
+  for (const e of parseRows(html, now)) if (!byId.has(e.id)) byId.set(e.id, e)
   const re = /<a\b[^>]*href="((?:https?:\/\/(?:www\.)?wwe\.com)?\/event\/([a-z0-9-]+))[^"]*"[^>]*>([\s\S]*?)<\/a>/gi
   const hits = [...html.matchAll(re)]
   for (let i = 0; i < hits.length; i++) {

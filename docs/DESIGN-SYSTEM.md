@@ -58,11 +58,11 @@ Headlines are always serif and UI is always sans. Body copy in article summaries
 
 ## 4. Layout and navigation
 
-- **Top bar** (48px): logo and wordmark, universal search, breaking pill (only when real stories qualify), Project Radar alerts, Truehorn status (live refresh progress), profile. The Windows caption buttons are drawn by the system on the right.
-- **Sidebar** (216px, collapses to 60px, remembered): Home, My Briefing, Breaking News, Discover, Project Radar, Opportunities, Rumor Watch, Live Monitor, Categories (with indented centers: Technology, Sports, Gaming, 3D Printing), Saved Articles, Reading History, Truehorn Intelligence, Settings. Refresh sits at the bottom.
-- **Intelligence panel** (312px, collapsible, remembered): live developments, Project Radar, emerging topics, in development, Rumor Watch. It appears on Home, Briefing, Discover, Breaking and Live Monitor.
+- **Top bar** (48px): logo and wordmark, one box for search and questions, weather pill, breaking pill (only when real stories qualify), Truehorn status (live refresh progress, opens Self-check). The Windows caption buttons are drawn by the system on the right.
+- **Sidebar** (216px, collapses to 60px, remembered): eleven entries, defined in `nav.ts`. Pages that belong together share an entry and show as tabs at the top of the page (`.subnav`): Home (Home, Briefing, Breaking, Live wire), Ask your news, Local, U.S., World, Sports, Topics (Discover, Technology, Gaming, 3D Printing, All topics), Following (Following, Project Radar, Saved, History), Watch lists (Deal, Rumor, Opportunities), Weather, Settings (Settings, Sources, Interests, Self-check). Add a new page to a group before adding a twelfth entry. Refresh sits at the bottom.
+- **Right now panel** (312px, collapsible, remembered): weather, live developments, Project Radar. Only on Home and Briefing.
 - **Content**: max width 1180px. Pages start with a masthead (eyebrow, serif title, one-line description).
-- **Article screen**: headline, byline and evidence badge, a Rumor Watch banner when relevant, then the summary. Facts are grouped by evidence label, followed by timeline, coverage comparison and analysis. An "at a glance" rail sits on the right.
+- **Article screen**: headline, byline and evidence badge, a Rumor Watch banner when relevant, the summary, then the local AI's analysis (or one status line: ready, waiting for the graphics card, not enough information), facts grouped by evidence label, timeline, and a folded outlet comparison. Each analysis line opens the article sentence behind it (`.proof`); a wavy underline means none was found. The rail holds one coverage box; empty boxes are left out.
 
 ## 5. Components
 
@@ -105,7 +105,7 @@ Headlines are always serif and UI is always sans. Body copy in article summaries
 | Error (screen) | `ErrorBoundary`: "This screen hit a problem", the message, Try again or Go to Home. Other screens keep working. |
 | Error (section) | `InlineError`: red-tinted row with detail and Retry (for example, scores unavailable). |
 | Offline | Amber banner at the top of content: "You're offline. Showing stories saved on this PC." |
-| Unreachable feeds | Truehorn status in the top bar shows "N feeds unreachable". Details are under Truehorn Intelligence and Sources. |
+| Unreachable feeds | Truehorn status in the top bar shows "N feeds unreachable". Details are under Self-check and Sources. |
 | Demo | Amber banner: "Demo mode: these are made-up sample stories… illustrative, not real news." |
 | Planned features | Labeled "Planned" in plain text. Never mocked up with sample data. |
 

@@ -11,6 +11,7 @@ export interface StoryCard extends Story {
   developing: boolean
   breaking: boolean
   reasons: string[]
+  ai?: 'ready' | 'waiting'
   rumor?: { status: RumorStatus; reason: string }
   coverage: Partial<Record<OutletKind, number>>
 }
@@ -118,7 +119,11 @@ export interface CategoryPref {
 export interface Note {
   note: string
   model: string
+  /** The larger model that went over names and actions, if one has. */
+  checked: string | null
   sections: { whyItMatters?: string; impact?: string; background?: string; outcomes?: string; raw: string }
+  /** The article sentence behind each line, by the line itself. */
+  proofs: Record<string, { articleId: string; sourceName: string; url: string; quote: string; match: 'close' | 'loose' } | null>
 }
 export interface WireItem {
   id: string
@@ -127,15 +132,30 @@ export interface WireItem {
   sourceName: string
   category: string
   publishedAt: number
+  mark?: 'news' | 'opinion'
   isOpinion: boolean
   storyId: string | null
   imageUrl?: string | null
 }
+export type AiState = 'ready' | 'working' | 'waiting' | 'thin' | 'unclear' | 'idle' | 'off'
+export interface AiStory { state: AiState; message: string }
+export interface AskResult {
+  question: string
+  answer: { text: string; passage: number; quote: string }[]
+  passages: { articleId: string; sourceName: string; url: string; title: string; publishedAt: number; text: string; storyId?: string | null }[]
+  model: string | null
+  message: string
+  canForce: boolean
+  searched: number
+  since: number | null
+}
+
 export interface StoryDetail {
   story: Story
   articles: (Omit<Article, 'minhash' | 'simhash'> & { sourceName: string; official: boolean; kind: OutletKind })[]
   balance: { kind: OutletKind; outlets: string[] }[]
   note: Note | null
+  ai: AiStory
   feedback: number
   saved: boolean
   related: { id: string; title: string; badge: Story['badge']; lastUpdated: number; imageUrl?: string | null }[]
@@ -173,7 +193,7 @@ export interface Settings {
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
-  ai: { enabled: boolean; baseUrl: string; models: string[] }
+  ai: { enabled: boolean; baseUrl: string; models: string[]; ahead: boolean }
   preferredSources: string[]
   blockedSources: string[]
   customCategories: CustomCategory[]
@@ -186,6 +206,8 @@ export interface Settings {
   weather: { enabled: boolean; place: string; lat: number; lon: number }
   backup: { enabled: boolean; keep: number; folder: string | null }
   updateUrl: string
+  autoInstall: boolean
+  notifyBroken: boolean
   setupDone: boolean
   accent: string | null
   glassByTheme: Partial<Record<ThemeMode, boolean>>
@@ -195,6 +217,8 @@ export interface Settings {
   rainSpeed: 'slow' | 'normal' | 'fast'
   /** Hex color of the falling characters; default green. */
   rainColor: string
+  /** Animated wallpaper behind the app; null until one is picked. */
+  wallpaper: { scene: string; see: number; fps: 30 | 60; pauseAway: boolean; options: Record<string, Record<string, number | boolean | string>> } | null
   places: Place[]
   muteWords: string[]
   watches: string[]
@@ -234,7 +258,7 @@ export interface UniversalResults {
 }
 export type DealKind = 'real-low' | 'good' | 'normal' | 'fake-sale' | 'always-sale' | 'raised-first' | 'learning' | 'no-price'
 export interface DealVerdict { kind: DealKind; reason: string; typical: number | null; low90: number | null; low90At: number | null; high90: number | null; belowTypical: number | null; historyDays: number; targetHit: boolean }
-export interface DealLink { id: string; url: string; store: string; image: string | null; lastRead: number | null; lastError: string | null; manual?: boolean }
+export interface DealLink { id: string; url: string; store: string; image: string | null; lastRead: number | null; lastError: string | null; blocked?: boolean; manual?: boolean }
 export interface DealItem { id: string; title: string; createdAt: number; target: number | null; links: DealLink[]; illustrative?: boolean; group?: string; brand?: string | null; rating?: number | null; reviews?: number | null; specs?: Record<string, string> }
 export interface BetterOption { id: string; title: string; price: number; reasons: string[]; score: number }
 export interface DealLinkView { link: DealLink; points: { at: number; price: number; listPrice: number | null }[]; current: number | null; listPrice: number | null; verdict: DealVerdict }
@@ -252,6 +276,9 @@ export interface SlapEvent { number: number | null; name: string; day: number; v
 export interface WwePastEvent { name: string; day: number; venue: string; city: string; page: string | null }
 export interface WweMatch { result: string; stipulation: string; time: string; preshow: boolean }
 export interface LiveCheck { group: string; name: string; ok: boolean; ms: number; detail: string }
+export type CheckState = 'ok' | 'problem' | 'manual' | 'waiting' | 'off'
+export interface CheckRow { group: string; name: string; state: CheckState; detail: string }
+export interface SelfCheck { at: number; rows: CheckRow[] }
 export interface FeedRepair { id: string; name: string; from: string; to: string; at: number }
 export interface StorageInfo { bytes: number; articles: number; stories: number; saved: number; history: number; lastCompact: number | null }
 export type AiStatus = ModelStatus & { enabled: boolean }
@@ -327,6 +354,11 @@ interface Bw {
   cleanUp(): Promise<{ removed: number; compacted: boolean }>
   feedRepairs(): Promise<FeedRepair[]>
   repairFeeds(): Promise<FeedRepair[]>
+  ask(question: string, force?: boolean): Promise<AskResult>
+  aiState(id: string): Promise<AiStory>
+  markOpinion(articleId: string, label: 'news' | 'opinion' | null): Promise<void>
+  selfCheck(run?: boolean): Promise<SelfCheck | null>
+  testAlert(): Promise<void>
   liveCheck(): Promise<LiveCheck[]>
   diagnostics(save?: boolean): Promise<{ checks: LiveCheck[]; saved: string | null; file: string }>
   exportData(): Promise<string | null>
@@ -349,7 +381,7 @@ interface Bw {
   installUpdate(): Promise<void>
   brand(): Promise<BrandInfo>
   openBrandFolder(): Promise<string>
-  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired', cb: (payload: unknown) => void): () => void
+  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired' | 'noteReady', cb: (payload: unknown) => void): () => void
 }
 
 declare global {

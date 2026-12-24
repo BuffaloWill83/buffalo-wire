@@ -17,6 +17,4 @@ export interface ModelProvider {
   detect(): Promise<ModelStatus>
   /** Short "why this matters" note grounded only in the story's extracted text. */
   impactNote(story: Story, articleTexts: string[]): Promise<string>
-  /** Optional sentence embeddings for semantic matching. */
-  embed?(texts: string[]): Promise<number[][]>
 }
