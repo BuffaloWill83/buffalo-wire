@@ -60,7 +60,9 @@ export function run(host: HTMLElement, def: SceneDef, first: Opts, fpsLimit = 30
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault()
       if (stopped) return
+      clearTimeout(retry)
       retry = setTimeout(() => {
+        if (stopped) return
         const old = canvas
         scene = null
         build()
