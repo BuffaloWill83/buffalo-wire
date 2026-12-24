@@ -39,6 +39,8 @@ export interface StoryCard extends Story {
   /** Fast-spreading: first seen in the last 3 hours and already 3+ independent outlets. */
   breaking: boolean
   /** Plain-language reasons this story is shown to you, most personal first. */
+  /** Set while the local AI's analysis is ready or in line; absent otherwise. */
+  ai?: 'ready' | 'waiting'
   reasons: string[]
   /** Set when Rumor Watch tracks this story; the UI shows the rumor status instead of "corroborated". */
   rumor?: { status: Rumor['status']; reason: string }
@@ -1535,13 +1537,15 @@ export class Service {
           rows.push({ group: AI, name: 'Model', state: 'problem', detail: e instanceof Error ? e.message : String(e) })
         }
       }
-      rows.push(traceRow(AI, 'Story analysis', true, seen(this.db, 'analysis'), 'None written yet. Open a story and choose Generate analysis.', now))
+      rows.push(traceRow(AI, 'Story analysis', true, seen(this.db, 'analysis'), 'None written yet. Open a story and choose “Write the analysis”.', now))
+      rows.push(traceRow(AI, 'Ask your news', true, seen(this.db, 'ask'), 'No question answered yet.', now))
       if (s.ai.ahead && this.aiRetry) rows.push({ group: AI, name: 'Top stories ahead of time', state: 'waiting', detail: 'Waiting while another program uses the graphics card. It looks again every 5 minutes.' })
       else rows.push(traceRow(AI, 'Top stories ahead of time', s.ai.ahead, seen(this.db, 'ahead'), 'None yet. It runs after a refresh when the graphics card is free.', now))
       rows.push(traceRow(AI, 'Second look at opinion', true, seen(this.db, 'opinion'), 'Has not run yet.', now))
     }
     const marks = this.db.listOpinionMarks()
-    rows.push({ group: 'Opinion filter', name: 'Your corrections', state: marks.length ? 'ok' : 'waiting', detail: marks.length ? `${marks.length} saved as examples to tune the filter with.` : 'None yet. Use "Wrong label?" next to an article.' })
+    const learned = this.learnedCount()
+    rows.push({ group: 'Opinion filter', name: 'Your corrections', state: marks.length ? 'ok' : 'waiting', detail: marks.length ? `${marks.length} saved. ${learned ? `They decided the label of ${learned} similar recent ${learned === 1 ? 'article' : 'articles'}.` : 'No similar recent articles to apply them to yet.'}` : 'None yet. Use “Wrong label?” on an article to add one.' })
 
     rows.push(...dealRows(this.db.listDealItems().filter((i) => !i.illustrative).map((i) => ({ title: i.title, links: i.links.map((l) => ({ ...l, typedAt: this.db.dealPrices(l.id).at(-1)?.at ?? null })) })), now))
 

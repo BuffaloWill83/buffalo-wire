@@ -122,7 +122,39 @@ export function StoryMeta({ s, compact }: { s: StoryCard; compact?: boolean }) {
       <CoverageBar s={s} />
       {!compact && s.officialSources > 0 && <span className="meta-text">{s.officialSources} official</span>}
       <span className="meta-text">{ago(s.lastUpdated)}</span>
+      <AiTag s={s} />
+      <FeedbackButtons s={s} />
     </div>
+  )
+}
+
+/** Only shown when it says something: the analysis is ready, or in line for the graphics card. */
+export function AiTag({ s }: { s: Pick<StoryCard, 'ai'> }) {
+  if (!s.ai) return null
+  return s.ai === 'ready' ? (
+    <span className="ai-tag" title="The local AI has analyzed this story"><Icon name="spark" size={11} /> Analysis ready</span>
+  ) : (
+    <span className="ai-tag waiting" title="Will be written once nothing else is using the graphics card"><Icon name="clock" size={11} /> Analysis waiting</span>
+  )
+}
+
+/** One tap: more or less like this. The card dims (see styles) and stays put, so a slip can be undone. */
+export function FeedbackButtons({ s }: { s: Pick<StoryCard, 'id' | 'feedback'> }) {
+  const [v, setV] = useState(s.feedback)
+  useEffect(() => setV(s.feedback), [s.id, s.feedback])
+  const vote = (e: React.MouseEvent, next: number) => {
+    e.stopPropagation()
+    const was = v
+    setV(next)
+    bw().feedback(s.id, next).catch(() => setV(was))
+  }
+  if (v < 0)
+    return <span className="fb fb-gone" onClick={(e) => e.stopPropagation()}>You'll see less like this <button className="link-btn" onClick={(e) => vote(e, 0)}>Undo</button></span>
+  return (
+    <span className="fb">
+      <button className={'fb-btn' + (v > 0 ? ' on' : '')} title={v > 0 ? 'You asked for more like this. Tap to undo.' : 'More like this'} aria-label="More like this" aria-pressed={v > 0} onClick={(e) => vote(e, v > 0 ? 0 : 1)}><Icon name="more" size={14} /></button>
+      <button className="fb-btn" title="Less like this" aria-label="Less like this" onClick={(e) => vote(e, -1)}><Icon name="less" size={14} /></button>
+    </span>
   )
 }
 

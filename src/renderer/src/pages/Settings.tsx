@@ -87,6 +87,7 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       <header className="masthead">
         <h1 className="page-title">Settings</h1>
       </header>
+      <SectionMenu />
 
       <div className="panel">
         <div className="panel-title">Appearance</div>
@@ -190,14 +191,12 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       </div>
 
       <div className="panel">
-        <div className="panel-title">Personalize</div>
-        <Row label="Sources" hint="Feeds, owners, official, preferred and blocked sources."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'sources' })}>Manage sources</button></Row>
-        <Row label="Interests" hint="Topics to move up or down."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'interests' })}>Edit interests</button></Row>
+        <div className="panel-title">Topics and projects</div>
         <Row label="Categories" hint="Follow, hide, reorder, and make your own from keywords."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'categories' })}>Edit categories</button></Row>
         <Row label="Projects" hint="What Project Radar watches for."><button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'radar' })}>Edit projects</button></Row>
       </div>
 
-      <div className="panel">
+      <div className="panel" id="alerts-startup">
         <div className="panel-title"><Icon name="bell" size={16} /> Alerts and startup</div>
         <p className="muted panel-intro">Windows notifications. Each alert is shown once; nothing is shown for stories you have already seen.</p>
         {([
@@ -283,12 +282,9 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
         <Row label="Reading history" hint="Used for Reading History only, never for ranking.">
           <button className="btn btn-quiet btn-sm" onClick={() => go({ page: 'history' })}>View or clear</button>
         </Row>
-        <Row label="Profiles and sync" hint="Separate profiles for each person on this PC, and optional sync between your devices.">
-          <span className="tag">Planned</span>
-        </Row>
       </div>
 
-      <div className="panel">
+      <div className="panel" id="local-ai">
         <div className="panel-title"><Icon name="spark" size={16} /> Local AI <span className="tag">optional</span></div>
         <p className="muted panel-intro">
           Everything works without this. If <a onClick={() => bw().openExternal('https://ollama.com/download')}>Ollama</a> is installed on this PC, Buffalo
@@ -350,4 +346,14 @@ export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus
       </div>
     </div>
   )
+}
+
+/** Jump list built from the panels on the page, so a new panel shows up here by itself. */
+function SectionMenu() {
+  const [items, setItems] = useState<{ el: Element; label: string }[]>([])
+  useEffect(() => {
+    const t = setTimeout(() => setItems([...document.querySelectorAll('.content-inner .panel > .panel-title')].map((el) => ({ el: el.parentElement!, label: [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim() })).filter((x) => x.label)), 50)
+    return () => clearTimeout(t)
+  }, [])
+  return <div className="chips settings-menu">{items.map((x) => <button key={x.label} className="chip" onClick={() => x.el.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{x.label}</button>)}</div>
 }

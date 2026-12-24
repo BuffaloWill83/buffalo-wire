@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ago, bw, type SearchHit, type Settings } from '../api'
 import { Icon } from './Icon'
-import { MAIN_NAV, MORE_NAV, type Route } from '../nav'
+import { ALL_PAGES, isQuestion, routeOf, type Route } from '../nav'
 import { SportMark, useSportLogos } from './SportArt'
 
 interface Item {
@@ -14,13 +14,6 @@ interface Item {
   keys?: string
   run: () => void
 }
-
-const EXTRA_PAGES: [Route['page'], string, string][] = [
-  ['settings', 'Settings', 'settings'],
-  ['sources', 'Sources and feed health', 'categories'],
-  ['interests', 'Interests', 'star'],
-  ['search', 'Search', 'search']
-]
 
 const LEAGUE_NAMES: Record<string, string> = { nfl: 'NFL', ncaaf: 'College football', nba: 'NBA', wnba: 'WNBA', nhl: 'NHL', mlb: 'MLB', mls: 'MLS', epl: 'Premier League', nascar: 'NASCAR', f1: 'Formula 1', indycar: 'IndyCar', ufc: 'UFC', boxing: 'Boxing', wwe: 'WWE', slap: 'Power Slap' }
 
@@ -75,6 +68,7 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
     ]
     if (term && !actionsOnly)
       actions.unshift({ id: 'a:follow', group: 'Actions', label: `Follow "${term}" as a topic`, icon: 'plus', run: close(() => void bw().setInterest(term, 1)) },
+        { id: 'a:ask', group: 'Actions', label: `Ask your news: "${term}"`, icon: 'ask', run: close(() => go({ page: 'ask', query: term })) },
         { id: 'a:search', group: 'Actions', label: `Search all stories for "${term}"`, icon: 'search', run: close(() => go({ page: 'search', query: term })) })
     if (!actionsOnly) {
       for (const f of s?.sports.follows ?? [])
@@ -85,17 +79,15 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
             go({ page: 'center', center: 'sports' })
           }) })
       for (const h of hits) out.push({ id: 's:' + h.id, group: 'Stories', label: h.title, hint: ago(h.publishedAt), icon: 'book', run: close(() => go({ page: 'search', query: term, storyId: h.storyId })) })
-      const pages = [...MAIN_NAV, ...MORE_NAV, ...EXTRA_PAGES] as [string, string, string][]
-      for (const [key, label, icon] of pages)
-        if (match(label, key))
-          out.push({ id: 'p:' + key, group: 'Pages', label, icon, run: close(() => {
-            const center = key.startsWith('center:') ? (key.slice(7) as Route['center']) : undefined
-            go({ page: center ? 'center' : (key as Route['page']), center })
-          }) })
+      for (const [key, label, icon] of [...ALL_PAGES, ['search', 'Search', 'search'] as (typeof ALL_PAGES)[number]])
+        if (match(label, key)) out.push({ id: 'p:' + key, group: 'Pages', label, icon, run: close(() => go(routeOf(key))) })
     }
-    out.push(...actions.filter((a) => a.id === 'a:follow' || a.id === 'a:search' || match(a.label, a.hint)))
+    out.push(...actions.filter((a) => a.id === 'a:follow' || a.id === 'a:ask' || a.id === 'a:search' || match(a.label, a.hint)))
+    // A question goes to "Ask your news" first.
+    const asking = isQuestion(term)
     const order = { Teams: 0, Stories: 1, Pages: 2, Actions: 3 }
-    return out.sort((a, b) => order[a.group] - order[b.group]).slice(0, 18)
+    const place = (i: Item) => (asking && i.id === 'a:ask' ? -1 : order[i.group])
+    return out.sort((a, b) => place(a) - place(b)).slice(0, 18)
   }, [term, actionsOnly, hits, s, go, onClose, refresh, toggleSidebar])
 
   useEffect(() => {
@@ -118,7 +110,7 @@ export function CommandBar({ open, onClose, go, refresh, toggleSidebar }: { open
       <div className="cmd" role="dialog" aria-label="Command bar" onKeyDown={onKey}>
         <label className="cmd-input">
           <Icon name="search" size={18} />
-          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search pages, teams, stories, or type > for actions" aria-label="Search or run a command" />
+          <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search pages, teams and stories, ask a question, or type > for actions" aria-label="Search or run a command" />
           <kbd>Esc</kbd>
         </label>
         <div className="cmd-list" ref={list} role="listbox">

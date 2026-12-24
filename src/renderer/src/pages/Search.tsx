@@ -50,6 +50,7 @@ export function Search({ go, initial }: { go: Go; initial: string }) {
         <button className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Searching…' : 'Search'}</button>
         {term && <button type="button" className={'btn btn-quiet btn-sm' + (watching ? ' on' : '')} title="Get an alert when a new story mentions this" onClick={toggleWatch}><Icon name="bell" size={14} /> {watching ? 'Alerting' : 'Alert me'}</button>}
       </form>
+      {term && <button className="link-btn" onClick={() => go({ page: 'ask', query: term })}><Icon name="ask" size={13} /> Ask your news about “{term}” instead</button>}
       {res && total === 0 && <div className="empty"><h3>No matches</h3><p>Try fewer or different words.</p></div>}
 
       {res && (res.projects.length > 0 || res.categories.length > 0) && (

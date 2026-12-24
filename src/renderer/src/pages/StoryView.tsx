@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { StoryFact } from 'truehorn'
-import { ago, bw, clockTime, errMsg, type AiStatus, type Note, type OutletKind, type RadarHit, type StoryDetail } from '../api'
+import { ago, bw, clockTime, errMsg, type AiStory, type Note, type OutletKind, type RadarHit, type StoryDetail } from '../api'
 import type { Go } from '../nav'
 import { Badge, Evidence, RumorStatusPill, StoryBadge } from '../components/Badge'
 import { CoverageBar, CoverageLegend, Kicker, SourceAvatar, StoryImage } from '../components/Bits'
@@ -17,7 +17,7 @@ function readMinutes(articles: Art[]): number {
 
 export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () => void }) {
   const [d, setD] = useState<StoryDetail | null | undefined>(undefined)
-  const [ai, setAi] = useState<AiStatus | null>(null)
+  const [ai, setAi] = useState<AiStory | null>(null)
   const [note, setNote] = useState<Note | null>(null)
   const [noteBusy, setNoteBusy] = useState(false)
   const [noteErr, setNoteErr] = useState<string | null>(null)
@@ -38,17 +38,19 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   const [radar, setRadar] = useState<RadarHit[]>([])
 
   // Written in the background while this story is open.
-  useEffect(() => bw().on('noteReady', (sid) => { if (sid === id) void bw().story(id).then((x) => x?.note && setNote(x.note)) }), [id])
+  useEffect(() => bw().on('noteReady', (sid) => { if (sid === id) void bw().story(id).then((x) => x && (setNote(x.note), setAi(x.ai))) }), [id])
   useEffect(() => setFull(false), [id])
   useEffect(() => {
     void bw().story(id).then((x) => {
       setD(x)
       setNote(x?.note ?? null)
+      setAi(x?.ai ?? null)
       setFeedback(x?.feedback ?? 0)
       setSaved(!!x?.saved)
       setFollowing(!!x?.followed)
     })
-    void bw().aiStatus().then(setAi)
+    // The first look at the model happens in the background; ask again once that is known.
+    void bw().aiStatus().then(() => bw().aiState(id)).then(setAi)
     void bw().radar().then((r) => setRadar(r.filter((h) => h.story.id === id)))
   }, [id])
 
@@ -84,6 +86,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
       setNoteErr(errMsg(e))
     } finally {
       setNoteBusy(false)
+      void bw().aiState(id).then(setAi)
     }
   }
   const vote = async (v: number) => {
@@ -94,6 +97,11 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
   const toggleSave = async () => {
     await bw().setSaved(id, !saved)
     setSaved(!saved)
+  }
+
+  const openArticle = (aid: string) => {
+    setReading(aid)
+    setTimeout(() => document.getElementById('art-' + aid)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }
 
   let factIndex = 0
@@ -133,8 +141,8 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
         <button className="btn btn-quiet" title="Hide everything but the article (Esc to leave)" onClick={() => setReadingMode(true)}><Icon name="briefing" size={15} /> Reading mode</button>
         <button className={'btn btn-quiet' + (following ? ' on' : '')} title="Get an alert when new details are confirmed or a rumor's status changes" onClick={async () => (await bw().follow(id, !following), setFollowing(!following))}><Icon name="bell" size={15} /> {following ? 'Following' : 'Follow story'}</button>
         <button className={'btn btn-quiet' + (saved ? ' on' : '')} onClick={toggleSave}><Icon name="saved" size={15} /> {saved ? 'Saved' : 'Save'}</button>
-        <button className={'icon-btn' + (feedback > 0 ? ' on' : '')} title="More like this" onClick={() => vote(1)}><Icon name="up" size={16} /></button>
-        <button className={'icon-btn' + (feedback < 0 ? ' on' : '')} title="Less like this" onClick={() => vote(-1)}><Icon name="down" size={16} /></button>
+        <button className={'icon-btn' + (feedback > 0 ? ' on' : '')} title="More like this" onClick={() => vote(1)}><Icon name="more" size={16} /></button>
+        <button className={'icon-btn' + (feedback < 0 ? ' on' : '')} title="Less like this" onClick={() => vote(-1)}><Icon name="less" size={16} /></button>
       </div>
 
       <header className={'article-head' + (story.imageUrl ? ' has-hero' : '')}>
@@ -170,21 +178,38 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
 
       <div className="article-grid">
         <div className="article-main">
-          {(story.whyItMatters || story.bigPicture) && (
-            <section className="context-lines top">
-              {story.whyItMatters && <div className="ctx ctx-why"><div className="ctx-label">Why it matters</div><p>{story.whyItMatters}</p></div>}
-              {story.bigPicture && <div className="ctx ctx-big"><div className="ctx-label">The big picture</div><p>{story.bigPicture}</p></div>}
-              <p className="meta-text">Sentences quoted from the coverage, not written by Truehorn. Guesses about the future are left out.</p>
-            </section>
-          )}
-
           <section className="article-summary">
             <h2 className="section-title">Summary</h2>
             {story.summary.length ? (
               <ul className="summary-list">{story.summary.map((x, i) => <li key={i}>{x}</li>)}</ul>
             ) : <p className="muted">Not enough article text to summarize yet.</p>}
-            <p className="meta-text">Extracted from the coverage, not rewritten.</p>
+            <p className="meta-text">The articles' own sentences, not rewritten.</p>
           </section>
+
+          <section className="analysis">
+            <h2 className="section-title"><Evidence kind="analysis" /> Truehorn analysis</h2>
+            {note ? (
+              <>
+                <AnalysisPart title="Why it matters" text={s?.whyItMatters} proofs={note.proofs} onRead={openArticle} />
+                <AnalysisPart title="Actual impact" text={s?.impact} proofs={note.proofs} onRead={openArticle} />
+                <AnalysisPart title="Background and context" text={s?.background} proofs={note.proofs} onRead={openArticle} />
+                <AnalysisPart title="What may come next" speculation text={s?.outcomes} proofs={note.proofs} onRead={openArticle} />
+                {[s?.whyItMatters, s?.impact, s?.background, s?.outcomes].every(isBlank) && <p className="muted">Nothing the model wrote held up against the articles.</p>}
+                <div className="meta-text">Written by {note.model} on this PC. {Object.keys(note.proofs).length > 0 && 'Tap a line to see the article sentence behind it. '}It can still be wrong. <button className="link-btn" disabled={noteBusy} onClick={() => makeNote(true)}>{noteBusy ? 'Writing…' : 'Write it again'}</button></div>
+              </>
+            ) : (
+              <AiStatusBox ai={ai} busy={noteBusy} onWrite={() => makeNote()} onSetup={() => go({ page: 'settings', query: 'local-ai' })} />
+            )}
+            {noteErr && <p className="error-text">{noteErr}</p>}
+          </section>
+
+          {(story.whyItMatters || story.bigPicture) && (
+            <section className="context-lines top">
+              {story.whyItMatters && <div className="ctx ctx-why"><div className="ctx-label">Why it matters</div><p>{story.whyItMatters}</p></div>}
+              {story.bigPicture && <div className="ctx ctx-big"><div className="ctx-label">The big picture</div><p>{story.bigPicture}</p></div>}
+              <p className="meta-text">Quoted from the coverage.</p>
+            </section>
+          )}
 
           <section>
             <h2 className="section-title">Important facts</h2>
@@ -199,39 +224,11 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
             )}
           </section>
 
-          <section className="analysis">
-            <h2 className="section-title"><Evidence kind="analysis" /> Truehorn analysis</h2>
-            {!ai?.enabled || !ai?.activeModel ? (
-              <div className="unavailable">
-                <b>Not available.</b> Why it matters, impact, background and possible outcomes need the optional local model (Ollama). Truehorn leaves them empty rather than guessing.
-                <button className="link-btn" onClick={() => go({ page: 'settings' })}>Set up local AI <Icon name="chevronRight" size={13} /></button>
-              </div>
-            ) : !note ? (
-              <div className="unavailable">
-                Generated on request by {ai.activeModel} on this PC, from this story's text only.
-                <button className="btn btn-quiet" disabled={noteBusy} onClick={() => makeNote()}>{noteBusy ? 'Analyzing… (the first one can take 2 minutes while the model loads)' : 'Generate analysis'}</button>
-              </div>
-            ) : (
-              <>
-                <AnalysisPart title="Why it matters" text={s?.whyItMatters} />
-                <AnalysisPart title="Actual impact" text={s?.impact} />
-                <AnalysisPart title="Background and context" text={s?.background} />
-                <div className="analysis-part speculation">
-                  <div className="ap-title"><Evidence kind="speculation" /> Potential future outcomes</div>
-                  <p>{s?.outcomes ?? 'Not enough information.'}</p>
-                </div>
-                {!s?.whyItMatters && !s?.impact && <p className="pre">{note.note}</p>}
-                <div className="meta-text">Model: {note.model} · may be wrong · <button className="link-btn" disabled={noteBusy} onClick={() => makeNote(true)}>{noteBusy ? 'Analyzing…' : 'Regenerate'}</button></div>
-              </>
-            )}
-            {noteErr && <p className="error-text">{noteErr}</p>}
-          </section>
-
           <section>
             <h2 className="section-title"><Icon name="timeline" size={16} /> Story development timeline</h2>
             <ol className="timeline">
               {byTime.map((a) => (
-                <li key={a.id} className={a.opinion.isOpinion ? 'is-opinion' : ''}>
+                <li key={a.id} id={'art-' + a.id} className={a.opinion.isOpinion ? 'is-opinion' : ''}>
                   <span className="tl-dot" />
                   <div className="tl-when">{clockTime(a.publishedAt)}</div>
                   <div className="tl-what">
@@ -241,7 +238,7 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
                       {a.id === byTime[0]?.id && <span className="tag tag-interest">First report</span>}
                       {a.official && a.id === byTime.find((x) => x.official)?.id && <span className="tag tag-official">Official confirmation</span>}
                       <span className="tag">{a.kind}</span>
-                      <OpinionLabel key={`${a.id}${a.opinion.user ?? ''}`} id={a.id} isOpinion={a.opinion.isOpinion} mark={a.opinion.user} reasons={a.opinion.reasons} showNews />
+                      <OpinionLabel key={`${a.id}${a.opinion.user ?? ''}`} id={a.id} isOpinion={a.opinion.isOpinion} mark={a.opinion.user} learned={!!a.opinion.learned} reasons={a.opinion.reasons} showNews />
                       {a.duplicateOf && <span className="tag" title="Same text as another outlet; not counted as independent">Wire copy</span>}
                       {a.textFromFeed && <span className="tag" title="Full page couldn't be read">Feed text</span>}
                       <button className="link-btn" onClick={() => setReading(reading === a.id ? null : a.id)}>{reading === a.id ? 'Close' : 'Read here'}</button>
@@ -254,65 +251,59 @@ export function StoryView({ id, go, onBack }: { id: string; go: Go; onBack: () =
             </ol>
           </section>
 
-          <section>
-            <h2 className="section-title"><Icon name="compare" size={16} /> Source comparison</h2>
+          <details className="fold">
+            <summary><Icon name="compare" size={16} /> Compare the outlets side by side</summary>
             <SourceTable articles={articles} facts={story.facts} />
-          </section>
+          </details>
         </div>
 
         <aside className="article-rail">
           <div className="rail-box">
             <div className="rail-title">Coverage</div>
-            <CoverageBar s={covCard} wide />
-            <CoverageLegend s={{ coverage }} />
+            <Balance balance={d.balance ?? []} />
+            <p className="meta-text glance-line">
+              {[
+                [story.officialSources, 'official source', 'official sources'],
+                [verified.length, 'detail confirmed by several outlets', 'details confirmed by several outlets'],
+                [disputed.length, 'disputed detail', 'disputed details'],
+                [articles.filter((a) => a.opinion.isOpinion).length, 'opinion piece', 'opinion pieces']
+              ].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(' · ')}
+            </p>
             <button className="link-btn" onClick={() => setFull(true)}>See full coverage <Icon name="chevronRight" size={12} /></button>
           </div>
 
-          <div className="rail-box">
-            <div className="rail-title">Related stories</div>
-            {d.related.length === 0 ? <p className="meta-text">None right now.</p> : d.related.map((r) => (
-              <button key={r.id} className="rail-related" onClick={() => go({ page: 'home', storyId: r.id })}>
-                <StoryImage story={{ imageUrl: r.imageUrl ?? undefined, title: r.title }} ratio="4 / 3" className="rr-img" />
-                <span className="rr-text"><span className="rr-title">{r.title}</span><span className="meta-text">{ago(r.lastUpdated)}</span></span>
-              </button>
-            ))}
-          </div>
-
-          <div className="rail-box">
-            <div className="rail-title">At a glance</div>
-            <div className="glance">
-              <Glance n={story.independentOutlets} label="independent outlets" tone={story.independentOutlets >= 2 ? 'ok' : 'warn'} />
-              <Glance n={story.officialSources} label="official sources" tone={story.officialSources ? 'info' : undefined} />
-              <Glance n={verified.length} label="verified facts" tone={verified.length ? 'ok' : undefined} />
-              <Glance n={disputed.length} label="disputed" tone={disputed.length ? 'bad' : undefined} />
-              <Glance n={reported.length} label="reported claims" />
-              <Glance n={articles.filter((a) => a.opinion.isOpinion).length} label="opinion pieces" />
+          {radar.length > 0 && (
+            <div className="rail-box">
+              <div className="rail-title"><Icon name="radar" size={13} /> Your projects</div>
+              {radar.map((h) => (
+                <div key={h.project.id} className="rail-item">
+                  <b>{h.project.name}</b>
+                  <span className="meta-text">mentions {h.matchedKeywords.map((k) => `“${k}”`).join(', ')}</span>
+                </div>
+              ))}
             </div>
-          </div>
+          )}
 
-          <div className="rail-box">
-            <div className="rail-title">Source balance</div>
-            <Balance balance={d.balance ?? []} />
-          </div>
+          {d.related.length > 0 && (
+            <div className="rail-box">
+              <div className="rail-title">Related stories</div>
+              {d.related.map((r) => (
+                <button key={r.id} className="rail-related" onClick={() => go({ page: 'home', storyId: r.id })}>
+                  <StoryImage story={{ imageUrl: r.imageUrl ?? undefined, title: r.title }} ratio="4 / 3" className="rr-img" />
+                  <span className="rr-text"><span className="rr-title">{r.title}</span><span className="meta-text">{ago(r.lastUpdated)}</span></span>
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="rail-box">
-            <div className="rail-title"><Icon name="radar" size={13} /> Project connections</div>
-            {radar.length === 0 ? <p className="meta-text">No monitored project mentions this story.</p> : radar.map((h) => (
-              <div key={h.project.id} className="rail-item">
-                <b>{h.project.name}</b>
-                <span className="meta-text">mentions {h.matchedKeywords.map((k) => `“${k}”`).join(', ')}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="rail-box legend">
-            <div className="rail-title">How to read the labels</div>
+          <details className="rail-box legend">
+            <summary className="rail-title">What the labels mean</summary>
             <div><Evidence kind="verified" /> <span className="meta-text">Same value from 2+ independent owners.</span></div>
             <div><Evidence kind="reported" /> <span className="meta-text">Attributed, one outlet so far.</span></div>
             <div><Evidence kind="disputed" /> <span className="meta-text">Independent outlets disagree.</span></div>
             <div><Evidence kind="analysis" /> <span className="meta-text">Local AI interpretation.</span></div>
             <div><Evidence kind="speculation" /> <span className="meta-text">Hasn't happened. Never a fact.</span></div>
-          </div>
+          </details>
         </aside>
       </div>
       {full && <FullCoverage d={d} onClose={() => setFull(false)} onRead={(aid) => (setFull(false), setReading(aid), setTimeout(() => document.querySelector('.reader')?.scrollIntoView({ block: 'center' }), 50))} go={go} />}
@@ -402,20 +393,50 @@ function Balance({ balance }: { balance: StoryDetail['balance'] }) {
   )
 }
 
-function AnalysisPart({ title, text }: { title: string; text?: string }) {
+const isBlank = (t?: string) => !t || /^Not enough information/.test(t)
+
+/** One part of the analysis. Each line opens the article sentence it rests on, or says that none was found. */
+function AnalysisPart({ title, text, proofs, speculation, onRead }: { title: string; text?: string; proofs: Note['proofs']; speculation?: boolean; onRead: (articleId: string) => void }) {
+  const [open, setOpen] = useState<string | null>(null)
+  if (isBlank(text)) return null
+  const lines = Object.keys(proofs).filter((k) => text!.includes(k)).sort((a, b) => text!.indexOf(a) - text!.indexOf(b))
+  const p = open ? proofs[open] : null
   return (
-    <div className="analysis-part">
-      <div className="ap-title">{title}</div>
-      <p>{text ?? 'Not enough information.'}</p>
+    <div className={'analysis-part' + (speculation ? ' speculation' : '')}>
+      <div className="ap-title">{speculation && <Evidence kind="speculation" />} {title}</div>
+      <p>
+        {!lines.length ? text : lines.map((l) => (
+          <span key={l}><button className={'proof-line' + (open === l ? ' on' : '') + (proofs[l] ? '' : ' unproven')} aria-expanded={open === l} title={proofs[l] ? 'Show where this comes from' : 'No article sentence says this closely'} onClick={() => setOpen(open === l ? null : l)}>{l}</button> </span>
+        ))}
+      </p>
+      {open && (p ? (
+        <blockquote className="proof">
+          <div className="proof-src"><SourceAvatar name={p.sourceName} size={16} /> <b>{p.sourceName}</b> <span className="meta-text">{p.match === 'close' ? 'says this' : 'says something close, check it yourself'}</span></div>
+          “{p.quote}”
+          <div><button className="link-btn" onClick={() => onRead(p.articleId)}>Read the article</button> <button className="link-btn" onClick={() => bw().openExternal(p.url)}>Original <Icon name="external" size={11} /></button></div>
+        </blockquote>
+      ) : (
+        <blockquote className="proof none">No sentence in the articles comes close to this line. Treat it as the model's own reading.</blockquote>
+      ))}
     </div>
   )
 }
 
-function Glance({ n, label, tone }: { n: number; label: string; tone?: 'ok' | 'bad' | 'warn' | 'info' }) {
+const AI_LABEL: Record<AiStory['state'], string> = { ready: 'Ready', working: 'Being written', waiting: 'Waiting for the graphics card', thin: 'Not enough information', unclear: 'No usable result', idle: 'Not written yet', off: 'Local AI is off' }
+
+/** Where this story stands with the local AI, and the one thing you can do about it. */
+function AiStatusBox({ ai, busy, onWrite, onSetup }: { ai: AiStory | null; busy: boolean; onWrite: () => void; onSetup: () => void }) {
+  if (!ai) return <div className="ai-box" />
+  const state = busy ? 'working' : ai.state
   return (
-    <div className={'glance-item' + (tone ? ` t-${tone}` : '')}>
-      <span className="glance-n">{n}</span>
-      <span className="glance-l">{label}</span>
+    <div className={'ai-box s-' + state}>
+      <span className="ai-dot" />
+      <div className="grow">
+        <b>{AI_LABEL[state]}</b>
+        <div className="meta-text">{busy ? 'About half a minute. The first one can take 2 minutes while the model loads.' : state === 'idle' ? "The local AI can explain why it matters, from this story's articles only." : ai.message}</div>
+      </div>
+      {state === 'off' && <button className="btn btn-quiet btn-sm" onClick={onSetup}>Set up local AI</button>}
+      {['idle', 'waiting', 'unclear'].includes(state) && <button className="btn btn-quiet btn-sm" title={state === 'waiting' ? 'May slow down whatever is using the graphics card' : undefined} onClick={onWrite}>{state === 'waiting' ? 'Write it now anyway' : state === 'unclear' ? 'Try again' : 'Write the analysis'}</button>}
     </div>
   )
 }

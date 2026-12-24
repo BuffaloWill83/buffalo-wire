@@ -1,5 +1,8 @@
 // Consistent stroke icon set (20px grid, 1.6 stroke). No icon font needed.
 const PATHS: Record<string, string> = {
+  ask: 'M3.5 4h13v9.5H9l-3.5 3v-3h-2zM7 7.2h6M7 10h4',
+  more: 'M7 9v7.5H4V9zM7 9l3-6c1.4 0 2 .9 2 2v2.5h4l-1 9H7',
+  less: 'M7 11V3.5H4V11zM7 11l3 6c1.4 0 2-.9 2-2v-2.5h4l-1-9H7',
   home: 'M3.5 9 10 3.5 16.5 9v7.5h-4.5v-5h-4v5H3.5z',
   briefing: 'M5 3h10v14H5zM8 7h4M8 10h4M8 13h2',
   breaking: 'M11 2.5 4.5 11H10l-1 6.5L15.5 9H10z',

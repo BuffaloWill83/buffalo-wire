@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { askTerms, checkAnswer, findPassages, findProof, learnFrom, mixedUp, processItem, withLearned, type AskArticle, type OpinionVerdict } from 'truehorn'
+import { ALL_PAGES, isQuestion, keyOf, NAV, routeOf } from '../renderer/src/nav'
 import { Db } from './db'
 import { Service } from './service'
 
@@ -157,5 +158,18 @@ describe('asking', () => {
     const p = findPassages('Ecuador flooding', [art('a', 'Ecuador flooding', 'Flooding in Ecuador has killed 19 people.'), art('b', 'Ecuador flooding aid', 'The European Union pledged $1.3 million after the flooding in Ecuador.')])
     const [l] = checkAnswer(['The European Union pledged $1.3 million. [2]'], p)
     expect(p[l.passage].articleId).toBe('b')
+  })
+})
+
+describe('finding your way around', () => {
+  it('has every page in exactly one place in the menu', () => {
+    const keys = ALL_PAGES.map(([k]) => k)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(NAV.length).toBeLessThanOrEqual(11)
+    for (const k of keys) expect(keyOf(routeOf(k))).toBe(k)
+  })
+  it('tells a question from words to search for', () => {
+    for (const q of ['What did the council decide?', 'who won the Colts game', 'Colts playoff chances?']) expect(isQuestion(q)).toBe(true)
+    for (const q of ['Colts', 'Raspberry Pi 5', 'who', 'is this']) expect(isQuestion(q)).toBe(false)
   })
 })
