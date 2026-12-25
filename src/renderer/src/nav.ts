@@ -16,11 +16,13 @@ export type NavKey = Page | `center:${NonNullable<Route['center']>}`
 /** Page, its name, its icon. Entries named center:<id> are the topic centers. */
 export type NavPage = [NavKey, string, string]
 
+export interface NavGroup { label: string; icon: string; pages: NavPage[] }
+
 /**
  * The sidebar. Pages that belong together share one entry and show as tabs at the top of the page,
  * so everything is at most two clicks away. The first page is the one the entry opens.
  */
-export const NAV: { label: string; icon: string; pages: NavPage[] }[] = [
+export const NAV: NavGroup[] = [
   { label: 'Home', icon: 'home', pages: [['home', 'Home', 'home'], ['briefing', 'Briefing', 'briefing'], ['breaking', 'Breaking', 'breaking'], ['live', 'Live wire', 'live']] },
   { label: 'Ask your news', icon: 'ask', pages: [['ask', 'Ask your news', 'ask']] },
   { label: 'Local', icon: 'pin', pages: [['local', 'Local', 'pin']] },

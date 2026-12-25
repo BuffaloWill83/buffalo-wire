@@ -190,6 +190,8 @@ export interface Settings {
   yourName: string
   /** Home section order and which ones are hidden. */
   home: { order: HomeSection[]; hidden: HomeSection[] }
+  /** Menu order, and the entries and page tabs taken out of it. Entries go by the key of their first page. */
+  nav: { order: string[]; hidden: string[]; hiddenTabs: string[] }
   hideOpinion: boolean
   extractPages: boolean
   keepDays: number
@@ -197,7 +199,7 @@ export interface Settings {
   preferredSources: string[]
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; alerts: Record<string, TeamAlertPrefs>; closeOnly: boolean; liveCard: boolean }
+  sports: { /** Off = no sports anywhere: menu, Home, stories, scores and alerts. Teams are kept. */ on: boolean; leagues: string[]; teams: string[]; spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; alerts: Record<string, TeamAlertPrefs>; closeOnly: boolean; liveCard: boolean }
   quietHours: { on: boolean; from: string; to: string }
   notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean; scores: boolean }
   closeToTray: boolean

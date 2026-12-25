@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ago, bw, HOME_SECTIONS, todayLabel, type CatchUp, type FollowedRow, type HomeData, type HomeSection, type Settings, type StoryCard, type WeatherData, type LiveGames } from '../api'
+import { ago, bw, todayLabel, type CatchUp, type FollowedRow, type HomeData, type HomeSection, type Settings, type StoryCard, type WeatherData, type LiveGames } from '../api'
 import type { Go } from '../nav'
+import { sectionOrder, useLayout } from '../layout'
 import { StoryBadge } from '../components/Badge'
 import { AvatarStack, CoverageBar, Empty, Kicker, LiveTag, SectionHead, Skeleton, StoryImage, StoryMeta, WhyLine } from '../components/Bits'
 import { Icon } from '../components/Icon'
@@ -10,8 +11,9 @@ import { LiveGameCards } from '../components/LiveGames'
 type Tab = 'foryou' | 'local' | 'us' | 'world' | 'following'
 
 /** Home: the lead story, then the sections the person chose, in their order. */
-export function Home({ data, go, refreshing, lastRefresh, weather, live }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null; weather?: WeatherData | null; live?: LiveGames }) {
+export function Home({ data, go, refreshing, lastRefresh, weather, live, onCustomize, onSportsOff }: { data: HomeData | null; go: Go; refreshing: boolean; lastRefresh: number | null; weather?: WeatherData | null; live?: LiveGames; onCustomize: () => void; onSportsOff: () => void }) {
   const open = (s: StoryCard) => go({ page: 'home', storyId: s.id })
+  const layout = useLayout()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [today, setToday] = useState<CatchUp | null>(null)
   const [follows, setFollows] = useState<FollowedRow[]>([])
@@ -53,8 +55,8 @@ export function Home({ data, go, refreshing, lastRefresh, weather, live }: { dat
     }
     return out
   }
-  const order = sectionOrder(settings)
-  const hidden = new Set(settings?.home.hidden ?? [])
+  const order = sectionOrder(layout.home)
+  const hidden = new Set(layout.home.hidden)
   const cover = !!lead.imageUrl
 
   const render = (id: HomeSection) => {
@@ -214,8 +216,8 @@ export function Home({ data, go, refreshing, lastRefresh, weather, live }: { dat
         </div>
       )}
       <Masthead data={data} lastRefresh={lastRefresh} />
-      {live && <LiveGameCards data={live} go={go} />}
-      {!hidden.has('myteams') && <MyTeams go={go} version={version} playing={live?.games.filter((g) => g.phase === 'live').map((g) => g.key)} />}
+      {layout.sportsOn && live && <LiveGameCards data={live} go={go} />}
+      {layout.sportsOn && !hidden.has('myteams') && <MyTeams go={go} onSportsOff={onSportsOff} version={version} playing={live?.games.filter((g) => g.phase === 'live').map((g) => g.key)} />}
 
       {/* Lead story */}
       <article className={'lead' + (cover ? ' cover' : ' no-photo')} onClick={() => open(lead)}>
@@ -248,19 +250,10 @@ export function Home({ data, go, refreshing, lastRefresh, weather, live }: { dat
       {order.filter((id) => !hidden.has(id)).map(render)}
 
       <div className="home-foot">
-        <button className="link-btn" onClick={() => go({ page: 'settings' })}><Icon name="pencil" size={12} /> Customize Home</button>
+        <button className="link-btn" onClick={onCustomize}><Icon name="pencil" size={12} /> Customize Home</button>
       </div>
     </div>
   )
-}
-
-/** The saved order, with any section added in a later version appended. */
-export function sectionOrder(s: Settings | null): HomeSection[] {
-  const saved = (s?.home.order ?? []).filter((x) => HOME_SECTIONS.includes(x))
-  // Sections added in an update go in at their default spot, not at the bottom.
-  const out = [...saved]
-  HOME_SECTIONS.forEach((x, i) => !out.includes(x) && out.splice(Math.min(i, out.length), 0, x))
-  return out
 }
 
 function greeting(name: string): string {
