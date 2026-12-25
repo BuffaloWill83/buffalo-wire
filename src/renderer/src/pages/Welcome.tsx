@@ -6,7 +6,7 @@ import { AiSetupButton, PlaceSearch, Switch } from '../components/SetupBits'
 import { SportMark, useSportLogos } from '../components/SportArt'
 
 const STEPS = ['Your town', 'Teams', 'Topics', 'Look and alerts'] as const
-const LEAGUE_CHIPS: [string, string][] = [['nfl', 'NFL'], ['nba', 'NBA'], ['ncaaf', 'College football'], ['mlb', 'MLB'], ['nhl', 'NHL'], ['wnba', 'WNBA'], ['mls', 'MLS'], ['epl', 'Premier League']]
+const LEAGUE_CHIPS: [string, string][] = [['nfl', 'NFL'], ['nba', 'NBA'], ['ncaaf', 'College football'], ['mlb', 'MLB'], ['nhl', 'NHL'], ['wnba', 'WNBA'], ['mls', 'MLS'], ['epl', 'Premier League'], ['ncaam', "Men's college basketball"], ['ncaaw', "Women's college basketball"], ['laliga', 'La Liga'], ['bundesliga', 'Bundesliga'], ['seriea', 'Serie A'], ['ligamx', 'Liga MX'], ['nwsl', 'NWSL'], ['ufl', 'UFL']]
 
 /** First-run setup, one step at a time. Everything here can be changed later in Settings. */
 export function Welcome({ onDone }: { onDone: () => void }) {

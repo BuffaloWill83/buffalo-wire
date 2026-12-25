@@ -1,3 +1,4 @@
+import { periodLabel } from '../components/LiveGames'
 import { useEffect, useState } from 'react'
 import { ago, bw, errMsg, type CenterData, type CenterId, type Game, type ScoreBoard, type StandingGroup, type StoryCard } from '../api'
 import type { Go } from '../nav'
@@ -216,7 +217,7 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
           </tbody>
         </table>
       )}
-      {g.situation && <div className="situation"><b>{g.situation.text}</b>{g.situation.lastPlay && <span className="meta-text"> · Last play: {g.situation.lastPlay}</span>}</div>}
+      {(g.situation?.text || g.situation?.lastPlay) && <div className="situation"><b>{g.situation.text}</b>{g.situation.lastPlay && <span className="meta-text">{g.situation.text ? ' · ' : ''}Last play: {g.situation.lastPlay}</span>}</div>}
       {g.leaders && g.leaders.length > 0 && (
         <ul className="leaders">
           {g.leaders.slice(0, 3).map((l) => <li key={l.category + l.name}><span className="ld-cat">{l.category}</span><Face name={l.name} src={l.photo} sport={g.league} size={26} /><b>{l.name}</b>{l.teamAbbr && <span className="meta-text">{l.teamAbbr}</span>}<span className="ld-val">{l.value}</span></li>)}
@@ -226,11 +227,4 @@ function ScoreCard({ g, favorites }: { g: Game; favorites: string[] }) {
       {(g.venue || (g.state === 'pre' && g.odds)) && <div className="event-facts">{g.venue && <span><Icon name="pin" size={13} /> {g.venue}</span>}{g.state === 'pre' && g.odds && <span>Line {g.odds}</span>}</div>}
     </div>
   )
-}
-
-function periodLabel(league: string, i: number): string {
-  if (league === 'nhl') return i < 3 ? String(i + 1) : 'OT'
-  if (league === 'mlb') return String(i + 1)
-  if (league === 'mls') return i < 2 ? (i === 0 ? '1H' : '2H') : 'ET'
-  return i < 4 ? String(i + 1) : 'OT'
 }

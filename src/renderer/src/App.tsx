@@ -35,6 +35,7 @@ import { Region } from './pages/Region'
 import { Sports } from './pages/Sports'
 import { ErrorBoundary, OfflineBanner } from './components/States'
 import { CommandBar } from './components/CommandBar'
+import { LivePill, useLiveGames } from './components/LiveGames'
 import type { UpdateState } from './api'
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -93,6 +94,7 @@ export function App() {
   const [weather, setWeather] = useState<WeatherData | null>(null)
   const [splash, setSplash] = useState(true)
   const [followNew, setFollowNew] = useState(0)
+  const live = useLiveGames()
   const rainOn = useCodeRainActive()
   const [revealing, setRevealing] = useState(false)
   const [setupDone, setSetupDone] = useState<boolean | null>(null)
@@ -257,7 +259,7 @@ export function App() {
   const page = (() => {
     if (route.storyId) return <StoryView id={route.storyId} go={go} onBack={() => setRoute({ ...route, storyId: null })} />
     switch (route.page) {
-      case 'home': return <Home data={home} go={go} refreshing={!!progress} lastRefresh={lastRefresh} weather={weather} />
+      case 'home': return <Home data={home} go={go} refreshing={!!progress} lastRefresh={lastRefresh} weather={weather} live={live} />
       case 'briefing': return <Briefing data={home} go={go} version={version} />
       case 'breaking': return <Breaking go={go} version={version} />
       case 'discover': return <Discover data={home} go={go} version={version} />
@@ -333,6 +335,7 @@ export function App() {
           <button type="button" className="kbd-btn" title="Command bar: pages, teams, stories and actions" onClick={() => setCmdOpen(true)}><kbd>Ctrl K</kbd></button>
         </form>
         <div className="topbar-actions">
+          <LivePill games={live.games} onOpen={() => go({ page: 'home' })} />
           <WeatherPill w={weather} onClick={() => go({ page: 'weather' })} />
           {breaking.length > 0 && (
             <button className="breaking-pill" onClick={() => go({ page: 'breaking' })} title="Stories spreading fast across independent outlets">

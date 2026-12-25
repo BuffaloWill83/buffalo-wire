@@ -21,11 +21,11 @@ function darkVariant(url: string): string | null {
  * The team's real logo from the scores feed (ESPN's CDN), loaded when shown and kept in the
  * app's web cache. A colored monogram badge if there is no logo or it fails to load.
  */
-export function TeamLogo({ t, size = 32 }: { t: Pick<Team, 'logo' | 'abbr' | 'name' | 'color'>; size?: number }) {
+export function TeamLogo({ t, size = 32, now }: { /** Load right away, for a logo at the top of the page. */ now?: boolean; t: Pick<Team, 'logo' | 'abbr' | 'name' | 'color'>; size?: number }) {
   const dark = t.logo ? darkVariant(t.logo) : null
   const [stage, setStage] = useState(0) // 0: dark variant, 1: regular logo, 2: monogram
   const src = !t.logo ? null : stage === 0 && dark ? dark : stage <= 1 ? t.logo : null
-  if (src) return <img className="team-logo" src={src} width={size} height={size} alt="" title={t.name} referrerPolicy="no-referrer" loading="lazy" onError={() => setStage((x) => (x === 0 && dark ? 1 : 2))} />
+  if (src) return <img className="team-logo" src={src} width={size} height={size} alt="" title={t.name} referrerPolicy="no-referrer" loading={now ? 'eager' : 'lazy'} onError={() => setStage((x) => (x === 0 && dark ? 1 : 2))} />
   const bg = t.color ?? '#555'
   return (
     <span className="team-mono" style={{ width: size, height: size, background: bg, color: ink(bg), fontSize: Math.round(size * 0.34) }} title={t.name}>

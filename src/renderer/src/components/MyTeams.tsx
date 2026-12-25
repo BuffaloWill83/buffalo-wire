@@ -48,7 +48,7 @@ function TeamCard({ c, onOpen }: { c: MyTeamCard; onOpen: () => void }) {
   const lost = post && !mineSide.winner && (g.home.winner || g.away.winner)
   const when = live ? `Live · ${g.detail}` : post ? `Final · ${new Date(g.start).toLocaleDateString([], { weekday: 'short' })}` : dayTime(g.start)
   const foot = live
-    ? g.situation?.text ?? (c.next && c.next !== g ? `Next: ${dayTime(c.next.start)}` : [c.record, c.standing].filter(Boolean).join(' · '))
+    ? g.situation?.text || (c.next && c.next !== g ? `Next: ${dayTime(c.next.start)}` : [c.record, c.standing].filter(Boolean).join(' · '))
     : post
       ? c.next ? `Next: ${dayTime(c.next.start)}` : [c.record, c.standing].filter(Boolean).join(' · ')
       : c.last ? `Last: ${lastLine(c.last, c)}` : [c.record, c.standing].filter(Boolean).join(' · ')
@@ -72,7 +72,7 @@ function lastLine(g: Game, c: MyTeamCard): string {
 }
 
 /** Home: a strip with each followed team's live game, next game or last score. */
-export function MyTeams({ go, version }: { go: Go; version: number }) {
+export function MyTeams({ go, version, playing = [] }: { go: Go; version: number; /** Games with their own live card above. */ playing?: string[] }) {
   const [data, setData] = useState<{ cards: MyTeamCard[]; illustrative: boolean } | null>(null)
   useEffect(() => {
     let stop = false
@@ -90,7 +90,8 @@ export function MyTeams({ go, version }: { go: Go; version: number }) {
       clearTimeout(timer)
     }
   }, [version])
-  if (!data || data.cards.length === 0) return null
+  const cards = (data?.cards ?? []).filter((c) => !c.live || !playing.includes(c.live.id))
+  if (!data || cards.length === 0) return null
   const open = (c: MyTeamCard) => {
     localStorage.setItem('bw.sport', c.league)
     localStorage.setItem('bw.sportTab', 'following')
@@ -105,7 +106,7 @@ export function MyTeams({ go, version }: { go: Go; version: number }) {
         <button className="link-btn" onClick={() => (localStorage.setItem('bw.sportTab', 'following'), go({ page: 'center', center: 'sports' }))}>Edit teams</button>
       </div>
       <div className="mt-row">
-        {data.cards.slice(0, 6).map((c) => <TeamCard key={c.key} c={c} onOpen={() => open(c)} />)}
+        {cards.slice(0, 6).map((c) => <TeamCard key={c.key} c={c} onOpen={() => open(c)} />)}
       </div>
     </section>
   )

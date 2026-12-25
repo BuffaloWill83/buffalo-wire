@@ -197,7 +197,7 @@ export interface Settings {
   preferredSources: string[]
   blockedSources: string[]
   customCategories: CustomCategory[]
-  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; alerts: Record<string, TeamAlertPrefs>; closeOnly: boolean }
+  sports: { leagues: string[]; teams: string[]; spoilerFree: boolean; /** Teams, drivers, players and fighters you follow, by sport. */ follows: { sport: string; name: string }[]; alerts: Record<string, TeamAlertPrefs>; closeOnly: boolean; liveCard: boolean }
   quietHours: { on: boolean; from: string; to: string }
   notify: { breaking: boolean; radar: boolean; followed: boolean; weather: boolean; feeds: boolean; briefings: boolean; watches: boolean; deals: boolean; scores: boolean }
   closeToTray: boolean
@@ -271,6 +271,8 @@ export interface WweEvent { id: string; name: string; url: string; date: string 
 export interface RaceEvent { id: string; series: string; name: string; start: number; track: string | null; state: 'pre' | 'in' | 'post'; results: { pos: number; name: string; car: string | null; photo?: string | null }[]; tv?: string[] }
 export interface TeamAlertPrefs { start: boolean; scores: boolean; final: boolean }
 export const DEFAULT_TEAM_ALERTS: TeamAlertPrefs = { start: true, scores: false, final: true }
+export interface LiveGame { key: string; league: string; leagueName: string; game: Game; mine: ('home' | 'away')[]; phase: 'soon' | 'live' | 'final'; checkedAt: number; stale: boolean }
+export interface LiveGames { games: LiveGame[]; illustrative: boolean }
 export interface MyTeamCard { key: string; league: string; name: string; abbr: string; logo: string | null; color: string | null; record: string | null; standing: string | null; live: Game | null; next: Game | null; last: Game | null }
 export interface SlapEvent { number: number | null; name: string; day: number; venue: string; city: string; url: string }
 export interface WwePastEvent { name: string; day: number; venue: string; city: string; page: string | null }
@@ -338,6 +340,7 @@ interface Bw {
   teamInfo(league: string, name: string, force?: boolean): Promise<TeamInfo | null>
   boxing(force?: boolean): Promise<{ events: FightEvent[]; error: string | null; illustrative: boolean }>
   wweEvents(force?: boolean): Promise<{ events: WweEvent[]; error: string | null; illustrative: boolean }>
+  liveGames(): Promise<LiveGames>
   sportLogos(): Promise<Record<string, { logo: string | null; dark: string | null }>>
   art(kind: 'person' | 'team' | 'channel', name: string, sport?: string): Promise<string | null>
   races(id: string, force?: boolean): Promise<{ events: RaceEvent[]; error: string | null; illustrative: boolean }>
@@ -381,7 +384,7 @@ interface Bw {
   installUpdate(): Promise<void>
   brand(): Promise<BrandInfo>
   openBrandFolder(): Promise<string>
-  on(channel: 'progress' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired' | 'noteReady', cb: (payload: unknown) => void): () => void
+  on(channel: 'progress' | 'live' | 'refreshed' | 'error' | 'navigate' | 'weather' | 'aiSetup' | 'update' | 'away' | 'feedsRepaired' | 'noteReady', cb: (payload: unknown) => void): () => void
 }
 
 declare global {

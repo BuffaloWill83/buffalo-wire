@@ -4,7 +4,7 @@ import { Icon } from './Icon'
 import { Row, Switch } from './SetupBits'
 import { SportMark, useSportLogos } from './SportArt'
 
-export const TEAM_LEAGUES = ['nfl', 'ncaaf', 'nba', 'wnba', 'nhl', 'mlb', 'mls', 'epl']
+export const TEAM_LEAGUES = ['nfl', 'ncaaf', 'nba', 'wnba', 'nhl', 'mlb', 'mls', 'epl', 'ncaam', 'ncaaw', 'laliga', 'bundesliga', 'seriea', 'ligamx', 'nwsl', 'ufl']
 
 /** Settings > Score alerts: start, scores and final for each followed team, quiet hours. */
 export function ScoreAlertsPanel({ s, setS }: { s: Settings; setS: (s: Settings) => void }) {
@@ -16,7 +16,8 @@ export function ScoreAlertsPanel({ s, setS }: { s: Settings; setS: (s: Settings)
   return (
     <div className="panel" id="alerts">
       <div className="panel-title"><Icon name="sports" size={16} /> Score alerts</div>
-      <p className="muted panel-intro">Windows notifications for the teams you follow. Scores are checked every minute only while one of their games is live or about to start.</p>
+      <p className="muted panel-intro">Windows notifications for the teams you follow. While one of their games is on, its score is read every 15 to 30 seconds.</p>
+      <Row label="Live game card" hint="When a team you follow is playing, show the score on Home and in the top bar."><Switch checked={s.sports.liveCard} onChange={(v) => setS({ ...s, sports: { ...s.sports, liveCard: v } })} /></Row>
       <Row label="Score alerts"><Switch checked={s.notify.scores} onChange={(v) => setS({ ...s, notify: { ...s.notify, scores: v } })} /></Row>
       {teams.length === 0 ? (
         <p className="meta-text">Follow a team under Sports › Following and it shows up here.</p>

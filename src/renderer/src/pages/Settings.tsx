@@ -35,7 +35,7 @@ const SECTION_LABEL: Record<HomeSection, [string, string]> = {
 
 const ACCENTS = ['#e9a53c', '#c98b4e', '#d2694a', '#5fa8d3', '#6bbf7a', '#b48ee0']
 
-const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA']]
+const LEAGUES: [string, string][] = [['nfl', 'NFL'], ['nhl', 'NHL'], ['nba', 'NBA'], ['mlb', 'MLB'], ['ncaaf', 'College Football'], ['mls', 'MLS'], ['wnba', 'WNBA'], ['ncaam', "Men's College Basketball"], ['ncaaw', "Women's College Basketball"], ['epl', 'Premier League'], ['laliga', 'La Liga'], ['bundesliga', 'Bundesliga'], ['seriea', 'Serie A'], ['ligamx', 'Liga MX'], ['nwsl', 'NWSL'], ['ufl', 'UFL']]
 
 export function SettingsPage({ go, onAi, section }: { go: Go; onAi: (a: AiStatus) => void; section?: string }) {
   const [s, setS] = useState<Settings | null>(null)

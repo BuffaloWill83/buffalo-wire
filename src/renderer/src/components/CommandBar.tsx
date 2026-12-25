@@ -15,7 +15,7 @@ interface Item {
   run: () => void
 }
 
-const LEAGUE_NAMES: Record<string, string> = { nfl: 'NFL', ncaaf: 'College football', nba: 'NBA', wnba: 'WNBA', nhl: 'NHL', mlb: 'MLB', mls: 'MLS', epl: 'Premier League', nascar: 'NASCAR', f1: 'Formula 1', indycar: 'IndyCar', ufc: 'UFC', boxing: 'Boxing', wwe: 'WWE', slap: 'Power Slap' }
+const LEAGUE_NAMES: Record<string, string> = { nfl: 'NFL', ncaaf: 'College football', nba: 'NBA', wnba: 'WNBA', nhl: 'NHL', mlb: 'MLB', mls: 'MLS', epl: 'Premier League', ncaam: "Men's college basketball", ncaaw: "Women's college basketball", laliga: 'La Liga', bundesliga: 'Bundesliga', seriea: 'Serie A', ligamx: 'Liga MX', nwsl: 'NWSL', ufl: 'UFL', nascar: 'NASCAR', f1: 'Formula 1', indycar: 'IndyCar', ufc: 'UFC', boxing: 'Boxing', wwe: 'WWE', slap: 'Power Slap' }
 
 /**
  * Ctrl+K: one box that finds pages, followed teams and stories, and runs actions.
