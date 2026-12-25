@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { bw, type Game, type MyTeamCard } from '../api'
 import type { Go } from '../nav'
 import { TvList } from './SportArt'
+import { gameResult } from '../gameResult'
 
 const dayTime = (t: number) => {
   const d = new Date(t)
@@ -44,8 +45,7 @@ function TeamCard({ c, onOpen }: { c: MyTeamCard; onOpen: () => void }) {
   const live = g.state === 'in'
   const post = g.state === 'post'
   const mineSide = isMine(g.home) ? g.home : g.away
-  const won = post && mineSide.winner
-  const lost = post && !mineSide.winner && (g.home.winner || g.away.winner)
+  const result = post ? gameResult(mineSide, mineSide === g.home ? g.away : g.home) : null
   const when = live ? `Live · ${g.detail}` : post ? `Final · ${new Date(g.start).toLocaleDateString([], { weekday: 'short' })}` : dayTime(g.start)
   const foot = live
     ? g.situation?.text || (c.next && c.next !== g ? `Next: ${dayTime(c.next.start)}` : [c.record, c.standing].filter(Boolean).join(' · '))
@@ -56,7 +56,7 @@ function TeamCard({ c, onOpen }: { c: MyTeamCard; onOpen: () => void }) {
     <button className={'mt-card' + (live ? ' live' : '')} onClick={onOpen} title={`${c.name}: schedule, scores and standings`}>
       <div className="mt-top">
         <span className={'mt-when' + (live ? ' live' : post ? '' : ' soon')}>{when}</span>
-        {post ? (won || lost) && <span className={'mt-wl' + (won ? ' w' : ' l')}>{won ? 'W' : 'L'}</span> : <TvList names={(g.tv ?? [g.broadcast ?? '']).filter(Boolean).slice(0, 1)} />}
+        {post ? result && <span className={'mt-wl ' + result.toLowerCase()}>{result}</span> : <TvList names={(g.tv ?? [g.broadcast ?? '']).filter(Boolean).slice(0, 1)} />}
       </div>
       <Line t={g.away} mine={isMine(g.away)} showScore={live || post} />
       <Line t={g.home} mine={isMine(g.home)} showScore={live || post} />
@@ -68,7 +68,9 @@ function TeamCard({ c, onOpen }: { c: MyTeamCard; onOpen: () => void }) {
 function lastLine(g: Game, c: MyTeamCard): string {
   const mine = g.home.abbr === c.abbr || g.home.name === c.name ? g.home : g.away
   const other = mine === g.home ? g.away : g.home
-  return `${mine.winner ? 'W' : 'L'} ${mine.score ?? ''}-${other.score ?? ''} ${mine === g.home ? 'vs' : 'at'} ${other.abbr || other.name}`
+  const where = `${mine === g.home ? 'vs' : 'at'} ${other.abbr || other.name}`
+  const result = gameResult(mine, other)
+  return result ? `${result} ${mine.score ?? ''}-${other.score ?? ''} ${where}` : where
 }
 
 /** Home: a strip with each followed team's live game, next game or last score. */
