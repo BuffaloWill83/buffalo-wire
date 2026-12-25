@@ -5,6 +5,7 @@ import { Row, Switch } from '../components/SetupBits'
 import { run } from './engine'
 import { SCENES, sceneById, withDefaults } from './index'
 import { savePhoto } from './photo'
+import codecity from './thumbs/codecity.webp'
 import firework from './thumbs/fireworks.jpg'
 import hearth from './thumbs/hearth.jpg'
 import lights from './thumbs/lights.jpg'
@@ -14,7 +15,7 @@ import village from './thumbs/village.jpg'
 import { DEFAULT_WALLPAPER, type Opts, type OptValue, type SceneDef, type WallpaperPrefs } from './types'
 import { announce, viewWallpaper } from './WallpaperLayer'
 
-const THUMB: Record<string, string> = { rain, neon, lights, village, hearth, fireworks: firework }
+const THUMB: Record<string, string> = { rain, neon, codecity, lights, village, hearth, fireworks: firework }
 
 function Range({ value, label, onChange }: { value: number; label: string; onChange: (v: number) => void }) {
   return <input className="wall-range" type="range" min={0} max={100} value={value} aria-label={label} style={{ '--at': `${value}%` } as React.CSSProperties} onChange={(e) => onChange(Number(e.target.value))} />

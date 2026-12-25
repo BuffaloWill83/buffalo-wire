@@ -18,6 +18,8 @@ export interface Stage {
   pictures: Record<string, Picture>
   /** Small pictures redrawn every frame (a light level map, a sheet of sparks). */
   live?: Record<string, HTMLCanvasElement>
+  /** Pictures are seen at a steep angle, so keep them sharp along it. */
+  slanted?: boolean
   /** Lists of numbers for `uniform vec4 name[n]`. */
   lists?: Record<string, Float32Array>
   /** Runs before each frame: move things along and set uniforms. */
@@ -104,6 +106,7 @@ export function stage(canvas: HTMLCanvasElement, first: Opts, spec: Stage): Scen
   gl.enableVertexAttribArray(0)
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
 
+  const angled = spec.slanted ? gl.getExtension('EXT_texture_filter_anisotropic') : null
   const at: Record<string, WebGLUniformLocation | null> = {}
   const where = (n: string) => (at[n] ??= gl.getUniformLocation(p, n))
   const set: Setter = (n, ...v) => {
@@ -121,6 +124,7 @@ export function stage(canvas: HTMLCanvasElement, first: Opts, spec: Stage): Scen
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      if (angled) gl.texParameterf(gl.TEXTURE_2D, angled.TEXTURE_MAX_ANISOTROPY_EXT, 8)
     }
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic)

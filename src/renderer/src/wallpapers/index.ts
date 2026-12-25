@@ -1,4 +1,5 @@
 import { pictures } from './art'
+import { codecity } from './codecity'
 import { fireworks } from './fireworks'
 import { hearth } from './hearth'
 import { lights } from './lights'
@@ -23,6 +24,13 @@ export const SCENES: SceneDef[] = [
   {
     id: 'neon', name: 'Neon City', group: 'everyday', scale: 0.85, create: neon, load: pictures({ photo: 'neon' }),
     controls: [range('rain', 'Rain', 60), range('glow', 'Neon glow', 55), range('mist', 'Mist', 50), range('speed', 'Speed', 45)]
+  },
+  {
+    id: 'codecity', name: 'Code City', group: 'everyday', scale: 0.85, create: codecity, load: pictures({ photo: 'codecity' }),
+    controls: [
+      { key: 'color', label: 'Color', kind: 'choice', def: 'green', choices: [['green', 'Green'], ['cyan', 'Cyan'], ['amber', 'Amber'], ['violet', 'Violet'], ['red', 'Red']] },
+      range('amount', 'Amount of code', 65), range('speed', 'Falling speed', 40), range('fly', 'Flying speed', 35), range('glow', 'Glow', 50), range('haze', 'Haze', 45)
+    ]
   },
   {
     id: 'lights', name: 'Christmas Lights', group: 'holiday', scale: 0.85, create: lights, load: pictures({ photo: 'lights' }),
