@@ -3,6 +3,7 @@ import type { Picture } from './stage'
 // The still pictures, each loaded only when its scene is picked. They are built in as text ("inline") because
 // the installed app opens from a plain file, and the graphics card refuses pictures read from other files.
 const FILES = {
+  'codecity': () => import('./thumbs/codecity.webp?inline'),
   'neon': () => import('./art/neon.webp?inline'),
   'lights': () => import('./art/lights.webp?inline'),
   'village': () => import('./art/village.webp?inline'),
