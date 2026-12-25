@@ -1,3 +1,4 @@
+import type { Picture } from './stage'
 import type { Opts, Scene, SceneDef } from './types'
 
 export interface Running {
@@ -35,13 +36,6 @@ export function run(host: HTMLElement, def: SceneDef, first: Opts, fpsLimit = 30
   const size = () => {
     const w = host.clientWidth || 1
     const h = host.clientHeight || 1
-    if (def.pixelated) {
-      // Whole-number pixels: each one covers the same number of screen pixels
-      const px = Math.max(1, Math.round(Math.max(w / 480, h / 290)))
-      canvas.style.width = Math.ceil(w / px) * px + 'px'
-      canvas.style.height = Math.ceil(h / px) * px + 'px'
-      return [Math.ceil(w / px), Math.ceil(h / px)]
-    }
     const k = Math.min(def.scale, 1600 / Math.max(w, h)) * quality
     return [Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))]
   }
@@ -54,7 +48,7 @@ export function run(host: HTMLElement, def: SceneDef, first: Opts, fpsLimit = 30
 
   const build = () => {
     canvas = document.createElement('canvas')
-    canvas.className = 'wall-canvas' + (def.pixelated ? ' pixel' : '')
+    canvas.className = 'wall-canvas'
     canvas.setAttribute('aria-hidden', 'true')
     // The graphics card can drop a page's 3D work when another program needs the memory. Start again after.
     canvas.addEventListener('webglcontextlost', (e) => {
@@ -69,19 +63,30 @@ export function run(host: HTMLElement, def: SceneDef, first: Opts, fpsLimit = 30
         old.remove()
       }, 4000)
     })
+    // A picture arrived late: show it even while holding still
+    canvas.addEventListener('wall-redraw', () => (held || reduced()) && scene?.frame(clock, 0))
     host.append(canvas)
     seen = 0
-    try {
-      scene = def.create(canvas, opts)
-      fit()
-      bright()
-      // Settle the scene so it never opens empty
-      for (let i = 0; i < 40; i++) scene.frame((clock += 1 / 20), 1 / 20)
-      seen = 1
-    } catch (e) {
-      console.warn('Wallpaper could not start:', e)
-      scene = null
+    const mine = canvas
+    const start = (pics: Record<string, Picture>) => {
+      // Stopped, or rebuilt, while the pictures were loading
+      if (stopped || canvas !== mine) return
+      try {
+        scene = def.create(canvas, opts, pics)
+        fit()
+        bright()
+        // Settle the scene so it never opens empty
+        const from = performance.now()
+        for (let i = 0; i < 40 && performance.now() - from < 400; i++) scene.frame((clock += 1 / 20), 1 / 20)
+        seen = 1
+        canvas.classList.add('ready')
+      } catch (e) {
+        console.warn('Wallpaper could not start:', e)
+        scene = null
+      }
     }
+    if (def.load) def.load(opts).then(start, (e) => console.warn('Wallpaper pictures could not load:', e))
+    else start({})
   }
 
   const loop = (now: number) => {
@@ -89,8 +94,8 @@ export function run(host: HTMLElement, def: SceneDef, first: Opts, fpsLimit = 30
     const gap = now - last
     if (gap < 1000 / fps - 3) return
     last = now
-    if (!scene || gap > 500) return
-    if (++seen > 60 && !def.pixelated) {
+    if (!scene) return
+    if (++seen > 60) {
       slow += gap > (1000 / fps) * 1.7 ? 1 : -0.5
       if (slow < 0) slow = 0
       if (slow > 45 && quality > 0.5) {
@@ -99,8 +104,9 @@ export function run(host: HTMLElement, def: SceneDef, first: Opts, fpsLimit = 30
         fit()
       }
     }
-    clock += gap / 1000
-    scene.frame(clock, Math.min(0.1, gap / 1000))
+    // A long gap (a busy computer, waking up) counts as one short step, so things never jump
+    const dt = Math.min(0.1, gap / 1000)
+    scene.frame((clock += dt), dt)
   }
   const sync = () => {
     cancelAnimationFrame(raf)

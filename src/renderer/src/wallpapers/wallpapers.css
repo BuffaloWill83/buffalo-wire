@@ -1,7 +1,6 @@
 /* Animated wallpapers: the layer behind the app, how panes let it through, and the Settings panel. */
 .wall-full { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #05060c; }
 .wall-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
-.wall-canvas.pixel { image-rendering: pixelated; }
 
 /* --wall-see runs 0 to 1. Light themes keep more of their own color so dark text stays readable. */
 :root { --wall-see: 0.5; --wall-pane: calc(90% - 50% * var(--wall-see)); --wall-card: calc(94% - 22% * var(--wall-see)); }
@@ -49,3 +48,5 @@
 .wall-range:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 6px; }
 .wall-actions { display: flex; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
 #wallpapers { scroll-margin-top: 64px; }
+/* Six places behind the rain don't fit on one line in a narrow window. */
+#wallpapers .segmented { flex-wrap: wrap; }
