@@ -1,6 +1,7 @@
 // The Truehorn pipeline: feeds -> extraction -> opinion check -> summary/facts -> dedupe -> stories.
 // Storage is supplied by the host app through TruehornStore, so the engine stays reusable.
 
+import { withoutStandIns } from './photos'
 import type { Article, FeedItem, Source, Story } from './types'
 import { fetchFeed, fetchText } from './feeds'
 import { extractArticle } from './extract'
@@ -123,7 +124,7 @@ export function markDuplicates(fresh: Article[], pool: Article[]): void {
 
 export function buildStories(articles: Article[], sources: Source[], windowHours = 48): Story[] {
   const srcMap = new Map(sources.map((s) => [s.id, s]))
-  return clusterArticles(articles, { windowHours }).map((c) => buildStory(c, srcMap))
+  return clusterArticles(withoutStandIns(articles), { windowHours }).map((c) => buildStory(c, srcMap))
 }
 
 /** Articles already retried for a photo in this session, so each is only fetched once more. */
